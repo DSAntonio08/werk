@@ -1,0 +1,74 @@
+import { z } from "zod";
+
+export const ApprovalPolicy = z.enum(["read-only", "ask", "auto"]);
+export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>;
+
+export const PendingAction = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("exec"), command: z.string(), reason: z.string().optional() }),
+  z.object({ kind: z.literal("write"), path: z.string(), preview: z.string() }),
+]);
+export type PendingAction = z.infer<typeof PendingAction>;
+
+export const Usage = z.object({
+  inputTokens: z.number(),
+  outputTokens: z.number(),
+});
+export type Usage = z.infer<typeof Usage>;
+
+// Client -> Core
+
+export const ClientMsg = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("session.message"), text: z.string().min(1) }),
+  z.object({
+    type: z.literal("approval.respond"),
+    requestId: z.string(),
+    decision: z.enum(["approve", "reject"]),
+    note: z.string().optional(),
+  }),
+  z.object({ type: z.literal("session.cancel") }),
+]);
+export type ClientMsg = z.infer<typeof ClientMsg>;
+
+// Core -> Client. Every event carries a per-session, monotonically increasing
+// `seq` so clients can resume a stream after reconnecting.
+
+const base = { sessionId: z.string(), seq: z.number().int().nonnegative() };
+
+export const CoreEvent = z.discriminatedUnion("type", [
+  z.object({ ...base, type: z.literal("turn.started") }),
+  z.object({ ...base, type: z.literal("assistant.delta"), text: z.string() }),
+  z.object({
+    ...base,
+    type: z.literal("tool.started"),
+    callId: z.string(),
+    tool: z.string(),
+    input: z.unknown(),
+  }),
+  z.object({ ...base, type: z.literal("tool.output"), callId: z.string(), chunk: z.string() }),
+  z.object({
+    ...base,
+    type: z.literal("tool.finished"),
+    callId: z.string(),
+    ok: z.boolean(),
+    summary: z.string(),
+  }),
+  z.object({
+    ...base,
+    type: z.literal("approval.request"),
+    requestId: z.string(),
+    action: PendingAction,
+  }),
+  z.object({
+    ...base,
+    type: z.literal("turn.finished"),
+    status: z.enum(["completed", "failed", "cancelled", "step-limit"]),
+    error: z.string().optional(),
+    usage: Usage,
+  }),
+]);
+export type CoreEvent = z.infer<typeof CoreEvent>;
+
+type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
+
+/** A CoreEvent before the session stamps it with `sessionId` and `seq`. */
+export type CoreEventInput = DistributiveOmit<CoreEvent, "sessionId" | "seq">;

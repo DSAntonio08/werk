@@ -1,0 +1,42 @@
+import type { ApprovalPolicy } from "@roku/protocol";
+
+export type Decision = "allow" | "ask" | "deny";
+
+// Read-only commands that are safe to run without asking under the "ask" policy.
+const SAFE_COMMANDS = [
+  /^(ls|pwd|cat|head|tail|wc|file|stat|which|echo|tree|du|df)(\s|$)/,
+  /^(rg|grep|find|fd)(\s|$)/,
+  /^git (status|diff|log|show|branch|rev-parse|ls-files|blame)(\s|$)/,
+];
+
+// Always asked about, even under the "auto" policy.
+const DANGEROUS_COMMANDS = [
+  /\brm\s+(-[a-z]*r[a-z]*f|-[a-z]*f[a-z]*r)\b/i,
+  /\bsudo\b/,
+  /\bgit\s+push\b/,
+  /\bgit\s+reset\s+--hard\b/,
+  /\bgit\s+clean\b.*-[a-z]*f/,
+  /\b(curl|wget)\b.*\|\s*(ba|z)?sh\b/,
+  /\bchmod\s+-R\b/,
+  /\bmkfs\b|\bdd\s+if=/,
+];
+
+// Shell metacharacters that could chain or redirect a "safe" command into something else.
+const CHAINING = /[;&|><`$()]/;
+
+export function decideExec(policy: ApprovalPolicy, command: string): Decision {
+  const cmd = command.trim();
+  if (policy === "read-only") return isSafe(cmd) ? "allow" : "deny";
+  if (DANGEROUS_COMMANDS.some((re) => re.test(cmd))) return "ask";
+  if (policy === "auto") return "allow";
+  return isSafe(cmd) ? "allow" : "ask";
+}
+
+export function decideWrite(policy: ApprovalPolicy): Decision {
+  if (policy === "read-only") return "deny";
+  return policy === "auto" ? "allow" : "ask";
+}
+
+function isSafe(cmd: string): boolean {
+  return !CHAINING.test(cmd) && SAFE_COMMANDS.some((re) => re.test(cmd));
+}

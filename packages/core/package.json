@@ -1,0 +1,24 @@
+{
+  "name": "@roku/core",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc -p .",
+    "test": "node --import tsx --test test/*.test.ts"
+  },
+  "dependencies": {
+    "@ai-sdk/anthropic": "^4.0.67",
+    "@ai-sdk/openai": "^4.0.79",
+    "@roku/protocol": "workspace:*",
+    "@roku/sandbox": "workspace:*",
+    "ai": "^7.0.120",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@ai-sdk/provider": "^4.0.19"
+  }
+}

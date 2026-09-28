@@ -1,0 +1,237 @@
+import { randomUUID } from "node:crypto";
+import {
+  ClientMsg,
+  type ApprovalPolicy,
+  type CoreEvent,
+  type CoreEventInput,
+  type PendingAction,
+  type Usage,
+} from "@roku/protocol";
+import type { Sandbox } from "@roku/sandbox";
+import { streamText, type LanguageModel, type ModelMessage, type ToolResultPart } from "ai";
+import { buildSystemPrompt } from "./prompt.ts";
+import { modelToolSet, tools, type ToolContext, type ToolName, type ToolResult } from "./tools.ts";
+
+export interface SessionOptions {
+  model: LanguageModel;
+  sandbox: Sandbox;
+  policy?: ApprovalPolicy;
+  /** Maximum model calls per user turn. */
+  maxSteps?: number;
+  id?: string;
+  onEvent: (event: CoreEvent) => void;
+}
+
+type ApprovalDecision = { approved: boolean; note?: string };
+
+interface PendingCall {
+  toolCallId: string;
+  toolName: string;
+  input: unknown;
+  error?: string;
+}
+
+export class Session {
+  readonly id: string;
+  private readonly opts: Required<Omit<SessionOptions, "id">>;
+  private readonly messages: ModelMessage[] = [];
+  private readonly approvals = new Map<string, (d: ApprovalDecision) => void>();
+  private systemPrompt: string | undefined;
+  private abort: AbortController | undefined;
+  private seq = 0;
+
+  constructor(opts: SessionOptions) {
+    this.id = opts.id ?? randomUUID();
+    this.opts = { policy: "ask", maxSteps: 50, ...opts };
+  }
+
+  get running(): boolean {
+    return this.abort !== undefined;
+  }
+
+  /** Entry point for all client messages, regardless of transport. */
+  async handle(raw: unknown): Promise<void> {
+    const msg = ClientMsg.parse(raw);
+    switch (msg.type) {
+      case "session.message":
+        return this.runTurn(msg.text);
+      case "approval.respond":
+        this.approvals.get(msg.requestId)?.({ approved: msg.decision === "approve", note: msg.note });
+        this.approvals.delete(msg.requestId);
+        return;
+      case "session.cancel":
+        this.cancel();
+        return;
+    }
+  }
+
+  cancel(): void {
+    this.abort?.abort();
+    for (const resolve of this.approvals.values()) resolve({ approved: false, note: "Cancelled by user" });
+    this.approvals.clear();
+  }
+
+  private emit(event: CoreEventInput): void {
+    this.opts.onEvent({ ...event, sessionId: this.id, seq: this.seq++ } as CoreEvent);
+  }
+
+  private async runTurn(text: string): Promise<void> {
+    if (this.running) throw new Error("A turn is already running in this session");
+    const abort = new AbortController();
+    this.abort = abort;
+    const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+
+    this.emit({ type: "turn.started" });
+    this.messages.push({ role: "user", content: text });
+
+    try {
+      this.systemPrompt ??= await buildSystemPrompt(this.opts.sandbox, this.opts.policy);
+
+      for (let step = 0; step < this.opts.maxSteps; step++) {
+        const calls = await this.modelStep(abort.signal, usage);
+        if (calls.length === 0) {
+          this.emit({ type: "turn.finished", status: "completed", usage });
+          return;
+        }
+        const results: ToolResultPart[] = [];
+        for (const call of calls) results.push(await this.runTool(call, abort.signal));
+        this.messages.push({ role: "tool", content: results });
+      }
+      this.emit({ type: "turn.finished", status: "step-limit", usage });
+    } catch (err) {
+      this.repairHistory();
+      if (abort.signal.aborted) this.emit({ type: "turn.finished", status: "cancelled", usage });
+      else this.emit({ type: "turn.finished", status: "failed", error: errorMessage(err), usage });
+    } finally {
+      this.abort = undefined;
+    }
+  }
+
+  /** One model call. Streams text to the client and returns the tool calls the model made. */
+  private async modelStep(signal: AbortSignal, usage: Usage): Promise<PendingCall[]> {
+    const result = streamText({
+      model: this.opts.model,
+      system: this.systemPrompt,
+      messages: this.messages,
+      tools: modelToolSet(),
+      abortSignal: signal,
+    });
+
+    const calls: PendingCall[] = [];
+    let streamError: unknown;
+    for await (const part of result.fullStream) {
+      switch (part.type) {
+        case "text-delta":
+          this.emit({ type: "assistant.delta", text: part.text });
+          break;
+        case "tool-call":
+          calls.push({
+            toolCallId: part.toolCallId,
+            toolName: part.toolName,
+            input: part.input,
+            error: part.invalid ? errorMessage(part.error) : undefined,
+          });
+          break;
+        case "finish":
+          usage.inputTokens += part.totalUsage.inputTokens ?? 0;
+          usage.outputTokens += part.totalUsage.outputTokens ?? 0;
+          break;
+        case "error":
+          streamError ??= part.error;
+          break;
+      }
+    }
+    if (signal.aborted) throw new Error("aborted");
+    if (streamError) throw streamError;
+
+    const responseMessages = await result.responseMessages;
+    this.messages.push(...responseMessages);
+
+    // The SDK already answers some invalid calls itself; don't answer those twice.
+    const answered = new Set(
+      responseMessages.flatMap((m) =>
+        m.role === "tool" ? m.content.flatMap((p) => (p.type === "tool-result" ? [p.toolCallId] : [])) : [],
+      ),
+    );
+    return calls.filter((c) => !answered.has(c.toolCallId));
+  }
+
+  private async runTool(call: PendingCall, signal: AbortSignal): Promise<ToolResultPart> {
+    const { toolCallId, toolName } = call;
+    const reply = (output: ToolResultPart["output"]): ToolResultPart => ({
+      type: "tool-result",
+      toolCallId,
+      toolName,
+      output,
+    });
+    const finish = (r: ToolResult) => {
+      this.emit({ type: "tool.finished", callId: toolCallId, ok: r.ok, summary: r.summary });
+      return reply({ type: "text", value: r.output });
+    };
+
+    this.emit({ type: "tool.started", callId: toolCallId, tool: toolName, input: call.input });
+
+    const def = tools[toolName as ToolName];
+    if (!def) return finish(failure(`Unknown tool "${toolName}"`));
+    if (call.error) return finish(failure(`Invalid arguments: ${call.error}`));
+
+    const parsed = def.schema.safeParse(call.input);
+    if (!parsed.success) return finish(failure(`Invalid arguments: ${parsed.error.message}`));
+    const input = parsed.data as never;
+
+    const ctx: ToolContext = {
+      sandbox: this.opts.sandbox,
+      policy: this.opts.policy,
+      signal,
+      onOutput: (chunk) => this.emit({ type: "tool.output", callId: toolCallId, chunk }),
+    };
+
+    try {
+      const gate = "approval" in def && def.approval ? await def.approval(input, ctx) : null;
+      if (gate?.decision === "deny") {
+        this.emit({ type: "tool.finished", callId: toolCallId, ok: false, summary: "Blocked by read-only policy" });
+        return reply({ type: "execution-denied", reason: `The "${this.opts.policy}" approval policy does not allow this action.` });
+      }
+      if (gate?.decision === "ask") {
+        const decision = await this.requestApproval(gate.action);
+        if (!decision.approved) {
+          this.emit({ type: "tool.finished", callId: toolCallId, ok: false, summary: "Rejected by user" });
+          const note = decision.note ? ` User's note: ${decision.note}` : "";
+          return reply({ type: "execution-denied", reason: `The user rejected this action.${note}` });
+        }
+      }
+      return finish(await def.run(input, ctx));
+    } catch (err) {
+      if (signal.aborted) throw err;
+      return finish(failure(errorMessage(err)));
+    }
+  }
+
+  private requestApproval(action: PendingAction): Promise<ApprovalDecision> {
+    const requestId = randomUUID();
+    return new Promise((resolve) => {
+      this.approvals.set(requestId, resolve);
+      this.emit({ type: "approval.request", requestId, action });
+    });
+  }
+
+  /**
+   * After a failed or cancelled turn, drop an unanswered trailing assistant message so the
+   * history stays valid (every tool call must have a result) for the next turn.
+   */
+  private repairHistory(): void {
+    const last = this.messages.at(-1);
+    const hasToolCalls =
+      last?.role === "assistant" && Array.isArray(last.content) && last.content.some((p) => p.type === "tool-call");
+    if (hasToolCalls) this.messages.pop();
+  }
+}
+
+function failure(message: string): ToolResult {
+  return { ok: false, output: `Error: ${message}`, summary: message };
+}
+
+function errorMessage(err: unknown): string {
+  if (err instanceof Error) return err.message;
+  return typeof err === "string" ? err : JSON.stringify(err);
+}

@@ -1,0 +1,25 @@
+{
+  "name": "roku",
+  "private": true,
+  "type": "module",
+  "packageManager": "pnpm@8.6.2",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "desktop": "pnpm --filter @roku/desktop dev",
+    "desktop:build": "pnpm --filter @roku/desktop build",
+    "cli": "pnpm --silent --filter @roku/cli start",
+    "typecheck": "turbo run typecheck",
+    "test": "turbo run test"
+  },
+  "pnpm": {
+    "onlyBuiltDependencies": ["electron", "esbuild"]
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.0",
+    "tsx": "^4.23.15",
+    "turbo": "^2.11.5",
+    "typescript": "^5.9.3"
+  }
+}
