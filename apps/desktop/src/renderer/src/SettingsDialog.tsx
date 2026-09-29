@@ -1,5 +1,7 @@
 import { useState } from "react";
 import type { AppSettings, SettingsUpdate } from "../../shared/api";
+import { applyTheme, loadTheme, THEMES, type Theme } from "./theme";
+import { Alert, Badge, Button, Dialog, Field, Input, Select } from "./ui";
 
 export function SettingsDialog({
   settings,
@@ -14,6 +16,7 @@ export function SettingsDialog({
   const [openaiKey, setOpenaiKey] = useState("");
   const [model, setModel] = useState(settings.model);
   const [error, setError] = useState<string | null>(null);
+  const [theme, setTheme] = useState<Theme>(loadTheme);
 
   const save = async () => {
     const update: SettingsUpdate = { model };
@@ -27,16 +30,18 @@ export function SettingsDialog({
   };
 
   return (
-    <div className="overlay" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+    <Dialog onClose={onClose}>
       <form
-        className="dialog"
+        className="settings-form"
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <h2>Settings</h2>
-        <p className="hint">Keys are encrypted with your OS keychain and stay on this computer. Add at least one.</p>
+        <div className="dialog-header">
+          <h2>Settings</h2>
+          <p className="muted">Keys are encrypted with your OS keychain and stay on this computer. Add at least one.</p>
+        </div>
 
         <KeyField
           label="Anthropic API key"
@@ -53,28 +58,44 @@ export function SettingsDialog({
           onClear={() => void onSave({ openaiKey: "" })}
         />
 
-        <label>
-          Model
-          <input
+        <Field label="Model" hint="Leave empty to pick a default from the keys you've added.">
+          <Input
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            placeholder="Default: anthropic:claude-sonnet-5-5 or openai:gpt-5.5"
+            placeholder="anthropic:claude-sonnet-5-5 or openai:gpt-5.5"
             spellCheck={false}
           />
-        </label>
+        </Field>
 
-        {error && <div className="notice error">{error}</div>}
+        <Field label="Theme" hint="Applies immediately.">
+          <Select
+            value={theme}
+            onChange={(e) => {
+              const next = e.target.value as Theme;
+              setTheme(next);
+              applyTheme(next);
+            }}
+          >
+            {THEMES.map((t) => (
+              <option key={t.value} value={t.value}>
+                {t.label}
+              </option>
+            ))}
+          </Select>
+        </Field>
+
+        {error && <Alert tone="error">{error}</Alert>}
 
         <div className="dialog-actions">
-          <button type="button" onClick={onClose}>
+          <Button variant="ghost" onClick={onClose}>
             Cancel
-          </button>
-          <button type="submit" className="primary">
+          </Button>
+          <Button type="submit" variant="primary">
             Save
-          </button>
+          </Button>
         </div>
       </form>
-    </div>
+    </Dialog>
   );
 }
 
@@ -92,23 +113,29 @@ function KeyField({
   onClear: () => void;
 }) {
   return (
-    <label>
-      {label}
+    <Field
+      label={
+        <span className="key-label">
+          {label}
+          {hasKey && (
+            <Badge tone="success" dot>
+              Saved
+            </Badge>
+          )}
+        </span>
+      }
+    >
       <div className="key-row">
-        <input
+        <Input
           type="password"
           value={value}
           onChange={(e) => onChange(e.target.value)}
-          placeholder={hasKey ? "Saved (enter a new key to replace it)" : "Not set"}
+          placeholder={hasKey ? "Enter a new key to replace it" : "Not set"}
           autoComplete="off"
           spellCheck={false}
         />
-        {hasKey && (
-          <button type="button" onClick={onClear}>
-            Remove
-          </button>
-        )}
+        {hasKey && <Button onClick={onClear}>Remove</Button>}
       </div>
-    </label>
+    </Field>
   );
 }

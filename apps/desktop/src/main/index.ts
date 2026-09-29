@@ -9,7 +9,7 @@ import { SettingsStore } from "./settings";
 let win: BrowserWindow | null = null;
 let settings: SettingsStore;
 let session: Session | null = null;
-let sessionInfo: SessionInfo = { sessionId: null, modelLabel: null, sandbox: null, error: null };
+let sessionInfo: SessionInfo = { sessionId: null, modelLabel: null, contextWindow: null, sandbox: null, error: null };
 
 function createWindow(): void {
   win = new BrowserWindow({
@@ -18,7 +18,7 @@ function createWindow(): void {
     minWidth: 640,
     minHeight: 480,
     title: "Roku",
-    backgroundColor: "#15161a",
+    backgroundColor: "#ece9e2",
     titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
     webPreferences: {
       preload: join(__dirname, "../preload/index.js"),
@@ -54,10 +54,10 @@ function restartSession(): SessionInfo {
 
   const workspace = settings.workspace;
   if (!workspace) {
-    sessionInfo = { sessionId: null, modelLabel: null, sandbox: null, error: null };
+    sessionInfo = { sessionId: null, modelLabel: null, contextWindow: null, sandbox: null, error: null };
   } else {
     try {
-      const { model, label } = resolveModel(settings.model || undefined, settings.apiKeys());
+      const { model, label, contextWindow } = resolveModel(settings.model || undefined, settings.apiKeys());
       const sandbox = new LocalSandbox({ root: workspace });
       session = new Session({
         model,
@@ -65,9 +65,9 @@ function restartSession(): SessionInfo {
         policy: settings.policy,
         onEvent: (event: CoreEvent) => sendToRenderer(IPC.event, event),
       });
-      sessionInfo = { sessionId: session.id, modelLabel: label, sandbox: sandbox.description, error: null };
+      sessionInfo = { sessionId: session.id, modelLabel: label, contextWindow, sandbox: sandbox.description, error: null };
     } catch (err) {
-      sessionInfo = { sessionId: null, modelLabel: null, sandbox: null, error: (err as Error).message };
+      sessionInfo = { sessionId: null, modelLabel: null, contextWindow: null, sandbox: null, error: (err as Error).message };
     }
   }
   sendToRenderer(IPC.sessionChanged, sessionInfo);

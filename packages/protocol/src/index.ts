@@ -51,7 +51,11 @@ export const CoreEvent = z.discriminatedUnion("type", [
     callId: z.string(),
     ok: z.boolean(),
     summary: z.string(),
+    /** The result the model saw, possibly truncated. Absent when the tool never ran. */
+    output: z.string().optional(),
   }),
+  /** How many tokens the conversation occupies in the model's context window, after each model call. */
+  z.object({ ...base, type: z.literal("context.updated"), contextTokens: z.number().int().nonnegative() }),
   z.object({
     ...base,
     type: z.literal("approval.request"),

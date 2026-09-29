@@ -20,6 +20,8 @@ export interface SettingsUpdate {
 export interface SessionInfo {
   sessionId: string | null;
   modelLabel: string | null;
+  /** The model's context window in tokens. */
+  contextWindow: number | null;
   sandbox: string | null;
   /** Why no session could be started, e.g. a missing API key. */
   error: string | null;

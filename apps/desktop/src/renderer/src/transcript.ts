@@ -18,7 +18,12 @@ export type Item =
 export interface Transcript {
   items: Item[];
   running: boolean;
+  /** Token totals for the whole chat. */
   usage: Usage;
+  /** Usage of the most recent finished turn. */
+  lastTurn: Usage | null;
+  /** Tokens the conversation currently occupies in the context window. */
+  contextTokens: number;
 }
 
 export type Action =
@@ -28,12 +33,18 @@ export type Action =
   | { type: "answered"; requestId: string; approved: boolean }
   | { type: "error"; text: string };
 
-export const emptyTranscript: Transcript = { items: [], running: false, usage: { inputTokens: 0, outputTokens: 0 } };
+export const emptyTranscript: Transcript = {
+  items: [],
+  running: false,
+  usage: { inputTokens: 0, outputTokens: 0 },
+  lastTurn: null,
+  contextTokens: 0,
+};
 
 let nextId = 0;
 const localId = () => `local-${nextId++}`;
 
-const MAX_TOOL_OUTPUT = 20_000;
+const MAX_TOOL_OUTPUT = 50_000;
 
 export function reduce(state: Transcript, action: Action): Transcript {
   switch (action.type) {
@@ -82,8 +93,13 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
 
     case "tool.finished":
       return update(state, e.callId, (item) =>
-        item.kind === "tool" ? { ...item, status: e.ok ? "ok" : "error", summary: e.summary } : item,
+        item.kind === "tool"
+          ? { ...item, status: e.ok ? "ok" : "error", summary: e.summary, output: e.output ?? item.output }
+          : item,
       );
+
+    case "context.updated":
+      return { ...state, contextTokens: e.contextTokens };
 
     case "approval.request":
       return {
@@ -105,7 +121,7 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
       if (e.status === "step-limit") {
         items.push({ kind: "notice", id: localId(), tone: "info", text: "Stopped after reaching the step limit. Send a message to continue." });
       }
-      return { items, running: false, usage };
+      return { ...state, items, running: false, usage, lastTurn: e.usage };
     }
   }
 }

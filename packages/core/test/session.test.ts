@@ -63,12 +63,23 @@ test("runs an approved write and continues the loop until the model stops", asyn
   assert.equal(model.doStreamCalls.length, 2);
   assert.deepEqual(
     events.map((e) => e.type),
-    ["turn.started", "tool.started", "approval.request", "tool.finished", "assistant.delta", "turn.finished"],
+    [
+      "turn.started",
+      "context.updated",
+      "tool.started",
+      "approval.request",
+      "tool.finished",
+      "assistant.delta",
+      "context.updated",
+      "turn.finished",
+    ],
   );
+  const contextSizes = events.flatMap((e) => (e.type === "context.updated" ? [e.contextTokens] : []));
+  assert.deepEqual(contextSizes, [15, 15]);
   const finished = events.at(-1);
   assert.equal(finished?.type === "turn.finished" && finished.status, "completed");
   assert.deepEqual(finished?.type === "turn.finished" && finished.usage, { inputTokens: 20, outputTokens: 10 });
-  assert.deepEqual(events.map((e) => e.seq), [0, 1, 2, 3, 4, 5]);
+  assert.deepEqual(events.map((e) => e.seq), events.map((_, i) => i));
 });
 
 test("a rejected action is reported to the model with the user's note", async () => {

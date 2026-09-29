@@ -12,6 +12,9 @@ import { streamText, type LanguageModel, type ModelMessage, type ToolResultPart 
 import { buildSystemPrompt } from "./prompt.ts";
 import { modelToolSet, tools, type ToolContext, type ToolName, type ToolResult } from "./tools.ts";
 
+/** Cap on tool output copied into events, so large reads don't flood clients. */
+const MAX_EVENT_OUTPUT = 50_000;
+
 export interface SessionOptions {
   model: LanguageModel;
   sandbox: Sandbox;
@@ -132,10 +135,15 @@ export class Session {
             error: part.invalid ? errorMessage(part.error) : undefined,
           });
           break;
-        case "finish":
-          usage.inputTokens += part.totalUsage.inputTokens ?? 0;
-          usage.outputTokens += part.totalUsage.outputTokens ?? 0;
+        case "finish": {
+          const input = part.totalUsage.inputTokens ?? 0;
+          const output = part.totalUsage.outputTokens ?? 0;
+          usage.inputTokens += input;
+          usage.outputTokens += output;
+          // Each call resends the whole conversation, so this call's input plus its reply is the context size.
+          if (input > 0) this.emit({ type: "context.updated", contextTokens: input + output });
           break;
+        }
         case "error":
           streamError ??= part.error;
           break;
@@ -165,7 +173,8 @@ export class Session {
       output,
     });
     const finish = (r: ToolResult) => {
-      this.emit({ type: "tool.finished", callId: toolCallId, ok: r.ok, summary: r.summary });
+      const output = r.output.length > MAX_EVENT_OUTPUT ? `${r.output.slice(0, MAX_EVENT_OUTPUT)}\n[truncated]` : r.output;
+      this.emit({ type: "tool.finished", callId: toolCallId, ok: r.ok, summary: r.summary, output });
       return reply({ type: "text", value: r.output });
     };
 

@@ -12,6 +12,25 @@ export type Provider = keyof typeof DEFAULT_MODELS;
 export interface ResolvedModel {
   model: LanguageModel;
   label: string;
+  /** Context window size in tokens. Approximate for models we don't know. */
+  contextWindow: number;
+}
+
+const DEFAULT_CONTEXT_WINDOW: Record<Provider, number> = {
+  anthropic: 200_000,
+  openai: 400_000,
+};
+
+/** Known exceptions to the provider default, matched by model id prefix. */
+const CONTEXT_WINDOWS: [prefix: string, tokens: number][] = [
+  ["gpt-4o", 128_000],
+  ["gpt-4.1", 1_047_576],
+  ["o3", 200_000],
+  ["o4", 200_000],
+];
+
+function contextWindowFor(provider: Provider, id: string): number {
+  return CONTEXT_WINDOWS.find(([prefix]) => id.startsWith(prefix))?.[1] ?? DEFAULT_CONTEXT_WINDOW[provider];
 }
 
 export interface ApiKeys {
@@ -52,5 +71,5 @@ export function resolveModel(spec = process.env.ROKU_MODEL, keys: ApiKeys = {}):
 
   const id = modelId ?? DEFAULT_MODELS[provider];
   const model = provider === "anthropic" ? createAnthropic({ apiKey })(id) : createOpenAI({ apiKey })(id);
-  return { model, label: `${provider}:${id}` };
+  return { model, label: `${provider}:${id}`, contextWindow: contextWindowFor(provider, id) };
 }
