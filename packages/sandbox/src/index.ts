@@ -5,6 +5,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 
 export interface ExecOptions {
+  /** Workspace path to run in; defaults to the first mount. */
+  cwd?: string;
   timeoutMs?: number;
   signal?: AbortSignal;
   onChunk?: (chunk: string) => void;
@@ -17,22 +19,43 @@ export interface ExecResult {
   truncated: boolean;
 }
 
+/** A folder the agent can work in. */
+export interface Mount {
+  /** First path segment that addresses this folder when the workspace has several. */
+  readonly name: string;
+  /** Absolute, symlink-resolved folder path. */
+  readonly path: string;
+}
+
+export interface Location {
+  mount: Mount;
+  /** Absolute, symlink-resolved path inside the mount. */
+  abs: string;
+}
+
+/**
+ * The folders an agent may read and write. With one mount, workspace paths are relative to it.
+ * With several, they start with a mount name ("api/src/index.ts"), as if the folders sat side by side.
+ */
 export interface Sandbox {
-  /** Absolute, symlink-resolved workspace root. */
-  readonly root: string;
+  readonly mounts: readonly Mount[];
   /** Human-readable description of the isolation in effect. */
   readonly description: string;
-  /** Resolves a workspace-relative path, throwing if it escapes the root. */
-  resolve(relPath: string): string;
-  readFile(relPath: string): Promise<string>;
-  writeFile(relPath: string, data: string): Promise<void>;
+  /** Resolves a workspace path to an absolute one, throwing if it falls outside every mount. */
+  resolve(workspacePath: string): string;
+  /** Like `resolve`, except the root of a multi-folder workspace expands to every mount. */
+  locate(workspacePath: string): Location[];
+  readFile(workspacePath: string): Promise<string>;
+  writeFile(workspacePath: string, data: string): Promise<void>;
   exec(command: string, opts?: ExecOptions): Promise<ExecResult>;
 }
 
 export type IsolationMode = "auto" | "seatbelt" | "none";
 
 export interface LocalSandboxOptions {
-  root: string;
+  /** A single folder. Ignored when `mounts` is given. */
+  root?: string;
+  mounts?: { name: string; path: string }[];
   isolation?: IsolationMode;
   allowNetwork?: boolean;
   maxOutputBytes?: number;
@@ -43,14 +66,22 @@ const DEFAULT_MAX_OUTPUT = 64 * 1024;
 const SEATBELT_BIN = "/usr/bin/sandbox-exec";
 
 export class LocalSandbox implements Sandbox {
-  readonly root: string;
+  readonly mounts: readonly Mount[];
   readonly description: string;
   private readonly useSeatbelt: boolean;
   private readonly allowNetwork: boolean;
   private readonly maxOutputBytes: number;
 
   constructor(opts: LocalSandboxOptions) {
-    this.root = realpathSync(path.resolve(opts.root));
+    const mounts = opts.mounts ?? (opts.root ? [{ name: path.basename(path.resolve(opts.root)), path: opts.root }] : []);
+    if (mounts.length === 0) throw new Error("A sandbox needs at least one folder");
+    const names = new Set<string>();
+    this.mounts = mounts.map(({ name, path: dir }) => {
+      if (!name || name === "." || name === ".." || /[\\/]/.test(name)) throw new Error(`Invalid folder name: "${name}"`);
+      if (names.has(name)) throw new Error(`Duplicate folder name: "${name}"`);
+      names.add(name);
+      return { name, path: realpathSync(path.resolve(dir)) };
+    });
     this.allowNetwork = opts.allowNetwork ?? false;
     this.maxOutputBytes = opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT;
 
@@ -65,32 +96,64 @@ export class LocalSandbox implements Sandbox {
       : "no OS isolation: commands run with your user's full permissions";
   }
 
-  resolve(relPath: string): string {
-    const abs = path.resolve(this.root, relPath);
-    // Resolve symlinks on the deepest existing ancestor so links can't point outside the root.
+  resolve(workspacePath: string): string {
+    if (this.mounts.length > 1 && isRootPath(workspacePath)) {
+      throw new Error(`The workspace root only holds folders. Start the path with one of: ${this.folderList()}`);
+    }
+    return this.locateOne(workspacePath).abs;
+  }
+
+  locate(workspacePath: string): Location[] {
+    if (this.mounts.length > 1 && isRootPath(workspacePath)) return this.mounts.map((mount) => ({ mount, abs: mount.path }));
+    return [this.locateOne(workspacePath)];
+  }
+
+  async readFile(workspacePath: string): Promise<string> {
+    return readFile(this.resolve(workspacePath), "utf8");
+  }
+
+  async writeFile(workspacePath: string, data: string): Promise<void> {
+    const abs = this.resolve(workspacePath);
+    await mkdir(path.dirname(abs), { recursive: true });
+    await writeFile(abs, data, "utf8");
+  }
+
+  private locateOne(workspacePath: string): Location {
+    let abs: string;
+    let candidates: readonly Mount[];
+    if (this.mounts.length === 1) {
+      candidates = this.mounts;
+      abs = path.resolve(this.mounts[0]!.path, workspacePath);
+    } else if (path.isAbsolute(workspacePath)) {
+      candidates = this.mounts;
+      abs = path.resolve(workspacePath);
+    } else {
+      const norm = path.normalize(workspacePath);
+      const cut = norm.indexOf(path.sep);
+      const head = cut === -1 ? norm : norm.slice(0, cut);
+      const mount = this.mounts.find((m) => m.name === head);
+      if (head === "..") throw new Error(`Path is outside the workspace: ${workspacePath}`);
+      if (!mount) throw new Error(`Path must start with a workspace folder (${this.folderList()}): ${workspacePath}`);
+      candidates = [mount];
+      abs = path.resolve(mount.path, cut === -1 ? "." : norm.slice(cut + 1));
+    }
+    // Resolve symlinks on the deepest existing ancestor so links can't point outside the mount.
     let existing = abs;
     while (!existsSync(existing)) existing = path.dirname(existing);
     const real = path.join(realpathSync(existing), path.relative(existing, abs));
-    if (real !== this.root && !real.startsWith(this.root + path.sep)) {
-      throw new Error(`Path is outside the workspace: ${relPath}`);
-    }
-    return real;
+    const mount = candidates.find((m) => real === m.path || real.startsWith(m.path + path.sep));
+    if (!mount) throw new Error(`Path is outside the workspace: ${workspacePath}`);
+    return { mount, abs: real };
   }
 
-  async readFile(relPath: string): Promise<string> {
-    return readFile(this.resolve(relPath), "utf8");
-  }
-
-  async writeFile(relPath: string, data: string): Promise<void> {
-    const abs = this.resolve(relPath);
-    await mkdir(path.dirname(abs), { recursive: true });
-    await writeFile(abs, data, "utf8");
+  private folderList(): string {
+    return this.mounts.map((m) => `${m.name}/`).join(", ");
   }
 
   exec(command: string, opts: ExecOptions = {}): Promise<ExecResult> {
     const [file, args] = this.buildCommand(command);
     const child = spawn(file, args, {
-      cwd: this.root,
+      cwd: opts.cwd === undefined ? this.mounts[0]!.path : this.resolve(opts.cwd),
       env: process.env,
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
@@ -146,7 +209,7 @@ export class LocalSandbox implements Sandbox {
   }
 
   private seatbeltProfile(): string {
-    const writable = [this.root, realpathSync(tmpdir()), "/private/tmp", "/private/var/folders"];
+    const writable = [...this.mounts.map((m) => m.path), realpathSync(tmpdir()), "/private/tmp", "/private/var/folders"];
     const home = process.env.HOME;
     // Package managers and build tools write to these caches.
     if (home) {
@@ -167,6 +230,11 @@ export class LocalSandbox implements Sandbox {
         : ["(deny network*)", '(allow network* (local unix-socket))', '(allow network* (remote unix-socket))']),
     ].join("\n");
   }
+}
+
+function isRootPath(p: string): boolean {
+  const norm = path.normalize(p);
+  return norm === "." || norm === "./" || norm === "";
 }
 
 /** Keeps the head and tail of a long stream, dropping the middle. */

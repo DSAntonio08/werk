@@ -1,43 +1,39 @@
-import { Alert, Badge, Button, FeatureCard, FolderIcon, SettingsIcon, type Tone } from "./ui";
+import type { ReactNode } from "react";
+import type { Project, ThreadSummary } from "../../shared/api";
+import { relativeTime } from "./Sidebar";
+import { Alert, Button, FeatureCard, FolderIcon, SettingsIcon, ShieldIcon } from "./ui";
 
-const SUGGESTIONS: { tone: Tone; title: string; body: string; prompt: string }[] = [
+const STARTERS: { label: string; prompt: string }[] = [
   {
-    tone: "accent-1",
-    title: "Map the codebase",
-    body: "A guided tour of the structure, entry points and key modules.",
+    label: "Explain the codebase",
     prompt: "Give me a tour of this codebase: its structure, entry points, and the key modules and how they fit together.",
   },
   {
-    tone: "accent-2",
-    title: "Hunt for bugs",
-    body: "Find likely defects and unhandled edge cases, with suggested fixes.",
-    prompt:
-      "Look through this project for likely bugs or unhandled edge cases, and explain the most important ones with suggested fixes.",
+    label: "Find bugs",
+    prompt: "Look through this project for likely bugs or unhandled edge cases, and explain the most important ones with suggested fixes.",
   },
   {
-    tone: "accent-3",
-    title: "Write tests",
-    body: "Add coverage where it matters most and is thinnest today.",
+    label: "Add tests",
     prompt: "Find the most important code in this project that lacks tests, and write tests for it.",
   },
   {
-    tone: "accent-4",
-    title: "Tidy up",
-    body: "Spot dead code, duplication and names that could be clearer.",
+    label: "Suggest cleanups",
     prompt: "Review this project for dead code, duplication, and unclear naming, and propose a short list of cleanups.",
   },
 ];
 
-export function Welcome({ onOpenFolder }: { onOpenFolder: () => void }) {
+export function Welcome({ onCreateProject }: { onCreateProject: () => void }) {
   return (
     <div className="home">
       <div className="hero">
         <span className="eyebrow">Welcome to Roku</span>
-        <h1 className="display">A coding agent that works in your folder.</h1>
-        <p className="hero-body">Pick a project to get started. Roku reads and edits code only inside the folder you choose.</p>
-        <Button variant="primary" size="lg" onClick={onOpenFolder}>
+        <h1 className="display">A coding agent that works in your folders.</h1>
+        <p className="hero-body">
+          Create a project to get started. A project is one or more folders, and Roku reads and edits code only inside them.
+        </p>
+        <Button variant="primary" size="lg" onClick={onCreateProject}>
           <FolderIcon />
-          Open folder
+          Create project
         </Button>
       </div>
       <div className="feature-grid three">
@@ -55,7 +51,17 @@ export function Welcome({ onOpenFolder }: { onOpenFolder: () => void }) {
   );
 }
 
-export function StartError({ error, onOpenSettings }: { error: string; onOpenSettings: () => void }) {
+export function StartError({
+  error,
+  source,
+  onOpenSettings,
+  onEditProject,
+}: {
+  error: string;
+  source: "project" | "settings" | null;
+  onOpenSettings: () => void;
+  onEditProject: () => void;
+}) {
   return (
     <div className="home">
       <div className="hero">
@@ -64,44 +70,83 @@ export function StartError({ error, onOpenSettings }: { error: string; onOpenSet
         <div className="hero-alert">
           <Alert tone="error">{error}</Alert>
         </div>
-        <Button variant="primary" size="lg" onClick={onOpenSettings}>
-          <SettingsIcon />
-          Open settings
-        </Button>
+        {source === "project" ? (
+          <Button variant="primary" size="lg" onClick={onEditProject}>
+            <FolderIcon />
+            Edit project
+          </Button>
+        ) : (
+          <Button variant="primary" size="lg" onClick={onOpenSettings}>
+            <SettingsIcon />
+            Open settings
+          </Button>
+        )}
       </div>
     </div>
   );
 }
 
-export function Suggestions({
-  workspaceName,
+/** An empty thread: the project it works in, the composer front and centre, and a way back to recent work. */
+export function NewThread({
+  project,
+  recent,
   sandbox,
-  disabled,
+  composer,
   onPick,
 }: {
-  workspaceName: string;
+  project: Project;
+  recent: ThreadSummary[];
   sandbox: string | null;
-  disabled: boolean;
+  composer: ReactNode;
+  /** Puts a starter prompt in the composer for the user to edit and send. */
   onPick: (prompt: string) => void;
 }) {
   return (
-    <div className="home">
-      <div className="hero">
-        <span className="eyebrow">{workspaceName}</span>
-        <h1 className="display">What should we build today?</h1>
-        {sandbox && (
-          <Badge outline mono>
-            {sandbox}
-          </Badge>
-        )}
-      </div>
-      <div className="feature-grid">
-        {SUGGESTIONS.map((s) => (
-          <FeatureCard key={s.title} tone={s.tone} title={s.title} disabled={disabled} onClick={() => onPick(s.prompt)}>
-            <p>{s.body}</p>
-          </FeatureCard>
+    <div className="start">
+      <header className="start-header">
+        <h1 className="start-title">{project.name}</h1>
+        <p className="start-folders">
+          {project.folders.map((f) => (
+            <span key={f.path} className="start-folder" title={f.path}>
+              <FolderIcon size={12} />
+              {f.name}
+            </span>
+          ))}
+        </p>
+      </header>
+
+      {composer}
+
+      <div className="start-starters">
+        {STARTERS.map((s) => (
+          <button key={s.label} className="start-starter" onClick={() => onPick(s.prompt)}>
+            {s.label}
+          </button>
         ))}
       </div>
+
+      {recent.length > 0 && (
+        <section className="start-recent">
+          <h2 className="start-section">Recent</h2>
+          <ul>
+            {recent.map((t) => (
+              <li key={t.id}>
+                <button className="start-thread" onClick={() => void window.roku.openThread(t.id)}>
+                  <span className="start-thread-title">{t.title}</span>
+                  <span className="start-thread-time">{relativeTime(t.updatedAt)}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      {sandbox && (
+        <p className="start-sandbox">
+          <ShieldIcon size={12} />
+          {sandbox}
+        </p>
+      )}
     </div>
   );
 }

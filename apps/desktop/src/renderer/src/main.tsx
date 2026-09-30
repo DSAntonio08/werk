@@ -1,11 +1,11 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import { App } from "./App";
-import { applyTheme, loadTheme } from "./theme";
+import { applyTheme } from "./theme";
 import "./styles.css";
 
 document.body.dataset.platform = window.roku.platform;
-applyTheme(loadTheme());
+applyTheme();
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>

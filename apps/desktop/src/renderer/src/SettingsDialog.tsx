@@ -1,7 +1,6 @@
 import { useState } from "react";
 import type { AppSettings, SettingsUpdate } from "../../shared/api";
-import { applyTheme, loadTheme, THEMES, type Theme } from "./theme";
-import { Alert, Badge, Button, Dialog, Field, Input, Select } from "./ui";
+import { Alert, Badge, Button, Dialog, Field, Input } from "./ui";
 
 export function SettingsDialog({
   settings,
@@ -16,7 +15,6 @@ export function SettingsDialog({
   const [openaiKey, setOpenaiKey] = useState("");
   const [model, setModel] = useState(settings.model);
   const [error, setError] = useState<string | null>(null);
-  const [theme, setTheme] = useState<Theme>(loadTheme);
 
   const save = async () => {
     const update: SettingsUpdate = { model };
@@ -65,23 +63,6 @@ export function SettingsDialog({
             placeholder="anthropic:claude-sonnet-5-5 or openai:gpt-5.5"
             spellCheck={false}
           />
-        </Field>
-
-        <Field label="Theme" hint="Applies immediately.">
-          <Select
-            value={theme}
-            onChange={(e) => {
-              const next = e.target.value as Theme;
-              setTheme(next);
-              applyTheme(next);
-            }}
-          >
-            {THEMES.map((t) => (
-              <option key={t.value} value={t.value}>
-                {t.label}
-              </option>
-            ))}
-          </Select>
         </Field>
 
         {error && <Alert tone="error">{error}</Alert>}

@@ -22,6 +22,10 @@ export interface SessionOptions {
   /** Maximum model calls per user turn. */
   maxSteps?: number;
   id?: string;
+  /** Conversation to resume, as previously read from `history`. */
+  history?: ModelMessage[];
+  /** `seq` of the first event, so a resumed session continues its numbering. */
+  firstSeq?: number;
   onEvent: (event: CoreEvent) => void;
 }
 
@@ -36,20 +40,30 @@ interface PendingCall {
 
 export class Session {
   readonly id: string;
-  private readonly opts: Required<Omit<SessionOptions, "id">>;
+  private readonly opts: Required<Omit<SessionOptions, "id" | "history" | "firstSeq">>;
   private readonly messages: ModelMessage[] = [];
   private readonly approvals = new Map<string, (d: ApprovalDecision) => void>();
   private systemPrompt: string | undefined;
   private abort: AbortController | undefined;
-  private seq = 0;
+  private seq: number;
 
-  constructor(opts: SessionOptions) {
-    this.id = opts.id ?? randomUUID();
+  constructor({ id, history, firstSeq, ...opts }: SessionOptions) {
+    this.id = id ?? randomUUID();
     this.opts = { policy: "ask", maxSteps: 50, ...opts };
+    this.seq = firstSeq ?? 0;
+    if (history) {
+      this.messages.push(...history);
+      this.repairHistory();
+    }
   }
 
   get running(): boolean {
     return this.abort !== undefined;
+  }
+
+  /** The conversation so far, in a form that can be passed back as `history`. */
+  get history(): readonly ModelMessage[] {
+    return this.messages;
   }
 
   /** Entry point for all client messages, regardless of transport. */
@@ -84,7 +98,7 @@ export class Session {
     this.abort = abort;
     const usage: Usage = { inputTokens: 0, outputTokens: 0 };
 
-    this.emit({ type: "turn.started" });
+    this.emit({ type: "turn.started", text });
     this.messages.push({ role: "user", content: text });
 
     try {
@@ -219,13 +233,16 @@ export class Session {
   private requestApproval(action: PendingAction): Promise<ApprovalDecision> {
     const requestId = randomUUID();
     return new Promise((resolve) => {
-      this.approvals.set(requestId, resolve);
+      this.approvals.set(requestId, (decision) => {
+        this.emit({ type: "approval.resolved", requestId, approved: decision.approved });
+        resolve(decision);
+      });
       this.emit({ type: "approval.request", requestId, action });
     });
   }
 
   /**
-   * After a failed or cancelled turn, drop an unanswered trailing assistant message so the
+   * After a failed or cancelled turn, or when resuming an interrupted one, drop an unanswered trailing assistant message so the
    * history stays valid (every tool call must have a result) for the next turn.
    */
   private repairHistory(): void {

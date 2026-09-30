@@ -27,10 +27,9 @@ export interface Transcript {
 }
 
 export type Action =
-  | { type: "reset" }
-  | { type: "user"; text: string }
+  /** Replaces the transcript with one rebuilt from a thread's saved events. */
+  | { type: "load"; events: CoreEvent[] }
   | { type: "event"; event: CoreEvent }
-  | { type: "answered"; requestId: string; approved: boolean }
   | { type: "error"; text: string };
 
 export const emptyTranscript: Transcript = {
@@ -48,14 +47,8 @@ const MAX_TOOL_OUTPUT = 50_000;
 
 export function reduce(state: Transcript, action: Action): Transcript {
   switch (action.type) {
-    case "reset":
-      return emptyTranscript;
-    case "user":
-      return { ...state, running: true, items: [...state.items, { kind: "user", id: localId(), text: action.text }] };
-    case "answered":
-      return update(state, action.requestId, (item) =>
-        item.kind === "approval" ? { ...item, status: action.approved ? "approved" : "rejected" } : item,
-      );
+    case "load":
+      return action.events.reduce(applyEvent, emptyTranscript);
     case "error":
       return {
         ...state,
@@ -70,7 +63,7 @@ export function reduce(state: Transcript, action: Action): Transcript {
 function applyEvent(state: Transcript, e: CoreEvent): Transcript {
   switch (e.type) {
     case "turn.started":
-      return { ...state, running: true };
+      return { ...state, running: true, items: [...state.items, { kind: "user", id: localId(), text: e.text }] };
 
     case "assistant.delta": {
       const last = state.items.at(-1);
@@ -106,6 +99,11 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
         ...state,
         items: [...state.items, { kind: "approval", id: e.requestId, action: e.action, status: "pending" }],
       };
+
+    case "approval.resolved":
+      return update(state, e.requestId, (item) =>
+        item.kind === "approval" ? { ...item, status: e.approved ? "approved" : "rejected" } : item,
+      );
 
     case "turn.finished": {
       const usage = {

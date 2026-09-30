@@ -8,7 +8,30 @@ const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", ".cursorrules"];
 const MAX_INSTRUCTIONS_CHARS = 20_000;
 
 export async function buildSystemPrompt(sandbox: Sandbox, policy: ApprovalPolicy): Promise<string> {
-  const [topLevel, instructions] = await Promise.all([listTopLevel(sandbox.root), readInstructions(sandbox.root)]);
+  const mounts = sandbox.mounts;
+  const multi = mounts.length > 1;
+  const folders = await Promise.all(
+    mounts.map(async (m) => {
+      const prefix = multi ? `${m.name}/` : "";
+      const [entries, instructions] = await Promise.all([listTopLevel(m.path), readInstructions(m.path, prefix)]);
+      return { prefix, entries, instructions };
+    }),
+  );
+  const topLevel = multi ? folders.map((f) => `## ${f.prefix}\n${f.entries}`).join("\n\n") : folders[0]!.entries;
+  const instructions = folders
+    .map((f) => f.instructions)
+    .filter(Boolean)
+    .join("\n\n")
+    .slice(0, MAX_INSTRUCTIONS_CHARS);
+  const first = mounts[0]!;
+  const workspace = multi
+    ? [
+        "- Workspace folders:",
+        ...mounts.map((m) => `  - ${m.name}/ (${m.path})`),
+        `- Paths start with a folder name, e.g. ${first.name}/README.md. The workspace root itself only holds these folders.`,
+        `- Shell commands run in ${first.name}/ unless you pass cwd.`,
+      ].join("\n")
+    : `- Workspace root: ${first.path}\n- All paths are relative to the workspace root.`;
 
   return `You are Roku, a coding agent working inside the user's repository. You read code, make changes and run commands using the tools provided.
 
@@ -21,11 +44,10 @@ export async function buildSystemPrompt(sandbox: Sandbox, policy: ApprovalPolicy
 - When done, reply with a short summary of what you changed and how you verified it.
 
 # Environment
-- Workspace root: ${sandbox.root}
+${workspace}
 - Platform: ${process.platform} (${os.release()}), shell commands run via ${process.platform === "win32" ? "cmd.exe" : process.env.SHELL ?? "/bin/sh"}
 - Sandbox: ${sandbox.description}
 - Approval policy: ${policy}${policy === "read-only" ? " (file writes and non-read-only commands will be rejected)" : ""}
-- All paths are relative to the workspace root.
 
 # Top-level entries
 ${topLevel}${instructions ? `\n\n# Project instructions\n${instructions}` : ""}`;
@@ -43,13 +65,13 @@ async function listTopLevel(root: string): Promise<string> {
   );
 }
 
-async function readInstructions(root: string): Promise<string> {
+async function readInstructions(root: string, prefix: string): Promise<string> {
   const parts: string[] = [];
   for (const name of INSTRUCTION_FILES) {
     try {
       const text = await readFile(path.join(root, name), "utf8");
-      parts.push(`## ${name}\n${text.trim()}`);
+      parts.push(`## ${prefix}${name}\n${text.trim()}`);
     } catch {}
   }
-  return parts.join("\n\n").slice(0, MAX_INSTRUCTIONS_CHARS);
+  return parts.join("\n\n");
 }

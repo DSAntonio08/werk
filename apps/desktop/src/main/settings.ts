@@ -5,14 +5,15 @@ import { app, safeStorage } from "electron";
 import type { AppSettings, SettingsUpdate } from "../shared/api";
 
 interface StoredSettings {
-  workspace: string | null;
+  /** The single folder older versions opened; migrated into a project on first launch. */
+  workspace?: string | null;
   model: string;
   policy: ApprovalPolicy;
   /** API keys, encrypted with the OS keychain via safeStorage and base64-encoded. */
   keys: { anthropic?: string; openai?: string };
 }
 
-const DEFAULTS: StoredSettings = { workspace: null, model: "", policy: "ask", keys: {} };
+const DEFAULTS: StoredSettings = { model: "", policy: "ask", keys: {} };
 
 export class SettingsStore {
   private readonly file = join(app.getPath("userData"), "settings.json");
@@ -25,11 +26,6 @@ export class SettingsStore {
         this.data = { ...DEFAULTS, ...JSON.parse(readFileSync(this.file, "utf8")) };
       } catch {}
     }
-    if (this.data.workspace && !existsSync(this.data.workspace)) this.data.workspace = null;
-  }
-
-  get workspace(): string | null {
-    return this.data.workspace;
   }
 
   get model(): string {
@@ -44,9 +40,14 @@ export class SettingsStore {
     return { anthropic: this.decrypt(this.data.keys.anthropic), openai: this.decrypt(this.data.keys.openai) };
   }
 
-  setWorkspace(dir: string): void {
-    this.data.workspace = dir;
-    this.save();
+  /** Returns the legacy workspace folder, if any, and forgets it. */
+  takeLegacyWorkspace(): string | null {
+    const dir = this.data.workspace ?? null;
+    if (this.data.workspace !== undefined) {
+      delete this.data.workspace;
+      this.save();
+    }
+    return dir && existsSync(dir) ? dir : null;
   }
 
   update(u: SettingsUpdate): void {
@@ -60,7 +61,6 @@ export class SettingsStore {
   toPublic(): AppSettings {
     const keys = this.apiKeys();
     return {
-      workspace: this.data.workspace,
       model: this.data.model,
       policy: this.data.policy,
       hasAnthropicKey: Boolean(keys.anthropic || process.env.ANTHROPIC_API_KEY),

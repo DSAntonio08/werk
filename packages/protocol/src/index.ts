@@ -35,7 +35,8 @@ export type ClientMsg = z.infer<typeof ClientMsg>;
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative() };
 
 export const CoreEvent = z.discriminatedUnion("type", [
-  z.object({ ...base, type: z.literal("turn.started") }),
+  /** Carries the user's message so a transcript can be rebuilt from events alone. */
+  z.object({ ...base, type: z.literal("turn.started"), text: z.string() }),
   z.object({ ...base, type: z.literal("assistant.delta"), text: z.string() }),
   z.object({
     ...base,
@@ -62,6 +63,7 @@ export const CoreEvent = z.discriminatedUnion("type", [
     requestId: z.string(),
     action: PendingAction,
   }),
+  z.object({ ...base, type: z.literal("approval.resolved"), requestId: z.string(), approved: z.boolean() }),
   z.object({
     ...base,
     type: z.literal("turn.finished"),

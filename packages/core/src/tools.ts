@@ -50,7 +50,7 @@ export const tools = {
       "Read a text file from the workspace. Returns lines prefixed with 1-based line numbers. " +
       "Use offset/limit to page through large files.",
     schema: z.object({
-      path: z.string().describe("Path relative to the workspace root"),
+      path: z.string().describe("Workspace path of the file"),
       offset: z.number().int().min(1).optional().describe("First line to read (1-based)"),
       limit: z.number().int().min(1).max(MAX_READ_LINES).optional(),
     }),
@@ -74,21 +74,15 @@ export const tools = {
     description:
       "List files in the workspace, respecting .gitignore. Optionally filter with a glob like '**/*.ts'.",
     schema: z.object({
-      path: z.string().optional().describe("Directory relative to the workspace root (default: root)"),
+      path: z.string().optional().describe("Directory in the workspace (default: the workspace root)"),
       glob: z.string().optional(),
     }),
     async run({ path: dir = ".", glob }, { sandbox, signal }) {
-      const abs = sandbox.resolve(dir);
-      let files: string[];
-      try {
-        const args = ["--files", "--hidden", "-g", "!.git", ...(glob ? ["-g", glob] : [])];
-        const { stdout } = await execFileAsync("rg", args, { cwd: abs, signal, maxBuffer: 16 * 1024 * 1024 });
-        files = stdout.split("\n").filter(Boolean).sort();
-      } catch (err) {
-        // rg exits 1 when nothing matches.
-        if ((err as { code?: unknown }).code === 1) files = [];
-        else if ((err as { code?: unknown }).code === "ENOENT") files = await walk(abs, glob);
-        else throw err;
+      const locations = sandbox.locate(dir);
+      const files: string[] = [];
+      for (const { mount, abs } of locations) {
+        const found = await listFiles(abs, glob, signal);
+        files.push(...(locations.length > 1 ? found.map((f) => `${mount.name}/${f}`) : found));
       }
       const shown = files.slice(0, MAX_LIST_ENTRIES);
       const more = files.length > shown.length ? `\n\n[${files.length - shown.length} more files not shown]` : "";
@@ -105,22 +99,28 @@ export const tools = {
       ignore_case: z.boolean().optional(),
     }),
     async run({ pattern, path: p = ".", glob, ignore_case }, { sandbox, signal }) {
-      const target = sandbox.resolve(p);
-      const args = ["-n", "--no-heading", "--color=never", "--max-columns=300", "-g", "!.git", "--hidden"];
+      const args = ["-n", "--no-heading", "--with-filename", "--color=never", "--max-columns=300", "-g", "!.git", "--hidden"];
       if (ignore_case) args.push("-i");
       if (glob) args.push("-g", glob);
-      args.push("-e", pattern, path.relative(sandbox.root, target) || ".");
-      try {
-        const { stdout } = await execFileAsync("rg", args, { cwd: sandbox.root, signal, maxBuffer: 16 * 1024 * 1024 });
-        const count = stdout.split("\n").filter(Boolean).length;
-        const out = stdout.length > MAX_SEARCH_CHARS ? `${stdout.slice(0, MAX_SEARCH_CHARS)}\n[output truncated]` : stdout;
-        return ok(out, `Found ${count} matches for /${pattern}/`);
-      } catch (err) {
-        const e = err as { code?: unknown; stderr?: string };
-        if (e.code === 1) return ok("(no matches)", `No matches for /${pattern}/`);
-        if (e.code === "ENOENT") return fail("ripgrep (rg) is not installed");
-        return fail(e.stderr?.trim() || String(err));
+      const multi = sandbox.mounts.length > 1;
+      let stdout = "";
+      for (const { mount, abs } of sandbox.locate(p)) {
+        try {
+          const target = path.relative(mount.path, abs) || ".";
+          const r = await execFileAsync("rg", [...args, "-e", pattern, target], { cwd: mount.path, signal, maxBuffer: 16 * 1024 * 1024 });
+          stdout += multi ? r.stdout.replace(/^(?:\.\/)?(?=.)/gm, `${mount.name}/`) : r.stdout;
+        } catch (err) {
+          const e = err as { code?: unknown; stderr?: string };
+          // rg exits 1 when nothing matches.
+          if (e.code === 1) continue;
+          if (e.code === "ENOENT") return fail("ripgrep (rg) is not installed");
+          return fail(e.stderr?.trim() || String(err));
+        }
       }
+      if (!stdout) return ok("(no matches)", `No matches for /${pattern}/`);
+      const count = stdout.split("\n").filter(Boolean).length;
+      const out = stdout.length > MAX_SEARCH_CHARS ? `${stdout.slice(0, MAX_SEARCH_CHARS)}\n[output truncated]` : stdout;
+      return ok(out, `Found ${count} matches for /${pattern}/`);
     },
   }),
 
@@ -169,17 +169,18 @@ export const tools = {
 
   run_command: define({
     description:
-      "Run a shell command in the workspace root and return its combined stdout/stderr and exit code. " +
+      "Run a shell command and return its combined stdout/stderr and exit code. " +
       "Use for builds, tests, git and package managers. Commands are non-interactive.",
     schema: z.object({
       command: z.string().min(1),
+      cwd: z.string().optional().describe("Workspace directory to run in (default: the first workspace folder)"),
       timeout_ms: z.number().int().min(1000).max(600_000).optional(),
     }),
     async approval({ command }, { policy }) {
       return { decision: decideExec(policy, command), action: { kind: "exec", command } };
     },
-    async run({ command, timeout_ms }, { sandbox, signal, onOutput }) {
-      const r = await sandbox.exec(command, { timeoutMs: timeout_ms, signal, onChunk: onOutput });
+    async run({ command, cwd, timeout_ms }, { sandbox, signal, onOutput }) {
+      const r = await sandbox.exec(command, { cwd, timeoutMs: timeout_ms, signal, onChunk: onOutput });
       const status = r.timedOut ? "timed out" : `exit code ${r.exitCode}`;
       const output = `${r.output || "(no output)"}\n\n[${status}]`;
       return { ok: !r.timedOut && r.exitCode === 0, output, summary: `\`${command}\` → ${status}` };
@@ -206,6 +207,19 @@ function editPreview(oldStr: string, newStr: string): string {
 
 function clip(s: string, max: number): string {
   return s.length > max ? `${s.slice(0, max)}\n…` : s;
+}
+
+async function listFiles(dir: string, glob: string | undefined, signal: AbortSignal): Promise<string[]> {
+  try {
+    const args = ["--files", "--hidden", "-g", "!.git", ...(glob ? ["-g", glob] : [])];
+    const { stdout } = await execFileAsync("rg", args, { cwd: dir, signal, maxBuffer: 16 * 1024 * 1024 });
+    return stdout.split("\n").filter(Boolean).sort();
+  } catch (err) {
+    // rg exits 1 when nothing matches.
+    if ((err as { code?: unknown }).code === 1) return [];
+    if ((err as { code?: unknown }).code === "ENOENT") return walk(dir, glob);
+    throw err;
+  }
 }
 
 async function walk(root: string, glob?: string): Promise<string[]> {

@@ -2,9 +2,6 @@
 @import "@fontsource-variable/fraunces/full.css";
 @import "./tokens.css";
 @import "./themes/allbirds.css";
-@import "./themes/clay.css";
-@import "./themes/hoa.css";
-@import "./themes/hoa-night.css";
 @import "./components.css";
 
 *,

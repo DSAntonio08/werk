@@ -11,12 +11,20 @@ const api: RokuApi = {
   platform: process.platform,
   getSettings: () => ipcRenderer.invoke(IPC.getSettings),
   updateSettings: (update) => ipcRenderer.invoke(IPC.updateSettings, update),
-  chooseWorkspace: () => ipcRenderer.invoke(IPC.chooseWorkspace),
+  getWorkspace: () => ipcRenderer.invoke(IPC.getWorkspace),
+  pickFolders: () => ipcRenderer.invoke(IPC.pickFolders),
+  createProject: (input) => ipcRenderer.invoke(IPC.createProject, input),
+  updateProject: (id, input) => ipcRenderer.invoke(IPC.updateProject, id, input),
+  deleteProject: (id) => ipcRenderer.invoke(IPC.deleteProject, id),
+  newThread: (projectId) => ipcRenderer.invoke(IPC.newThread, projectId),
+  openThread: (id) => ipcRenderer.invoke(IPC.openThread, id),
+  renameThread: (id, title) => ipcRenderer.invoke(IPC.renameThread, id, title),
+  deleteThread: (id) => ipcRenderer.invoke(IPC.deleteThread, id),
   getSession: () => ipcRenderer.invoke(IPC.getSession),
-  newSession: () => ipcRenderer.invoke(IPC.newSession),
   send: (msg) => ipcRenderer.invoke(IPC.send, msg),
   onEvent: (listener) => subscribe(IPC.event, listener),
   onSessionChanged: (listener) => subscribe(IPC.sessionChanged, listener),
+  onWorkspaceChanged: (listener) => subscribe(IPC.workspaceChanged, listener),
 };
 
 contextBridge.exposeInMainWorld("roku", api);
