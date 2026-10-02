@@ -1,14 +1,15 @@
 import { randomUUID } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { basename, join, resolve } from "node:path";
-import type { SessionOptions } from "@roku/core";
-import type { CoreEvent } from "@roku/protocol";
+import { basename, join } from "node:path";
+import type { SessionOptions } from "@rokura/core";
+import type { CoreEvent } from "@rokura/protocol";
 import { app } from "electron";
 import type { Project, ProjectInput } from "../shared/api";
+import { migrateLegacyFolders, normalizeArtifacts, toPublicArtifact, type StoredArtifact } from "./artifacts";
 
 export type History = NonNullable<SessionOptions["history"]>;
 
-type StoredProject = Omit<Project, "folders"> & { folders: { name: string; path: string }[] };
+export type StoredProject = Omit<Project, "artifacts"> & { artifacts: StoredArtifact[] };
 
 export interface ThreadMeta {
   id: string;
@@ -16,6 +17,8 @@ export interface ThreadMeta {
   title: string;
   createdAt: number;
   updatedAt: number;
+  /** The model this thread runs on; absent for threads from before models were per-thread. */
+  modelId?: string;
 }
 
 export interface ThreadData {
@@ -23,7 +26,11 @@ export interface ThreadData {
   events: CoreEvent[];
 }
 
+const VERSION = 2;
+
 interface StoredWorkspace {
+  /** 1 (absent) stored `folders` on projects; 2 stores `artifacts`. */
+  version: number;
   projects: StoredProject[];
   threads: ThreadMeta[];
   activeProjectId: string | null;
@@ -36,15 +43,20 @@ const MAX_TITLE = 60;
 export class WorkspaceStore {
   private readonly file = join(app.getPath("userData"), "workspace.json");
   private readonly threadsDir = join(app.getPath("userData"), "threads");
-  private data: StoredWorkspace = { projects: [], threads: [], activeProjectId: null, activeThreadId: null };
+  private data: StoredWorkspace = { version: VERSION, projects: [], threads: [], activeProjectId: null, activeThreadId: null };
 
   constructor(legacyWorkspace: string | null) {
     if (existsSync(this.file)) {
+      let parsed: Partial<StoredWorkspace> | undefined;
       try {
-        this.data = { ...this.data, ...JSON.parse(readFileSync(this.file, "utf8")) };
+        parsed = JSON.parse(readFileSync(this.file, "utf8"));
       } catch {}
+      if (parsed) {
+        this.data = { ...this.data, version: 1, ...parsed };
+        if (this.data.version < VERSION) this.migrate();
+      }
     } else if (legacyWorkspace) {
-      this.createProject({ name: basename(legacyWorkspace), folders: [legacyWorkspace] });
+      this.createProject({ name: basename(legacyWorkspace), artifacts: [{ kind: "folder", path: legacyWorkspace }] });
     }
     if (!this.project(this.data.activeProjectId)) this.data.activeProjectId = this.data.projects[0]?.id ?? null;
     if (this.thread(this.data.activeThreadId)?.projectId !== this.data.activeProjectId) this.data.activeThreadId = null;
@@ -76,7 +88,7 @@ export class WorkspaceStore {
   }
 
   toPublicProject(p: StoredProject): Project {
-    return { ...p, folders: p.folders.map((f) => ({ ...f, missing: !existsSync(f.path) })) };
+    return { ...p, artifacts: p.artifacts.map(toPublicArtifact) };
   }
 
   setActive(projectId: string | null, threadId: string | null): void {
@@ -86,11 +98,11 @@ export class WorkspaceStore {
   }
 
   createProject(input: ProjectInput): StoredProject {
-    const folders = assignNames(input.folders, []);
+    const artifacts = normalizeArtifacts(input.artifacts, []);
     const project: StoredProject = {
       id: randomUUID(),
-      name: input.name.trim() || folders[0]?.name || "Untitled",
-      folders,
+      name: input.name.trim() || artifacts[0]?.name || "Untitled",
+      artifacts,
       createdAt: Date.now(),
     };
     this.data.projects.push(project);
@@ -98,14 +110,14 @@ export class WorkspaceStore {
     return project;
   }
 
-  /** Returns whether the folders changed. */
+  /** Returns whether the artifacts changed. */
   updateProject(id: string, input: ProjectInput): boolean {
     const project = this.project(id);
     if (!project) throw new Error("Project not found");
-    const folders = assignNames(input.folders, project.folders);
-    const changed = JSON.stringify(folders) !== JSON.stringify(project.folders);
-    project.name = input.name.trim() || folders[0]?.name || project.name;
-    project.folders = folders;
+    const artifacts = normalizeArtifacts(input.artifacts, project.artifacts);
+    const changed = JSON.stringify(artifacts) !== JSON.stringify(project.artifacts);
+    project.name = input.name.trim() || artifacts[0]?.name || project.name;
+    project.artifacts = artifacts;
     this.save();
     return changed;
   }
@@ -120,17 +132,17 @@ export class WorkspaceStore {
     return threadIds;
   }
 
-  createThread(projectId: string, firstMessage: string): ThreadMeta {
+  createThread(projectId: string, firstMessage: string, modelId?: string): ThreadMeta {
     const now = Date.now();
     const line = firstMessage.trim().split("\n")[0]!.trim();
     const title = line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1).trimEnd()}…` : line;
-    const thread: ThreadMeta = { id: randomUUID(), projectId, title: title || "New thread", createdAt: now, updatedAt: now };
+    const thread: ThreadMeta = { id: randomUUID(), projectId, title: title || "New thread", createdAt: now, updatedAt: now, modelId };
     this.data.threads.push(thread);
     this.save();
     return thread;
   }
 
-  updateThread(id: string, patch: Partial<Pick<ThreadMeta, "title" | "updatedAt">>): void {
+  updateThread(id: string, patch: Partial<Pick<ThreadMeta, "title" | "updatedAt" | "modelId">>): void {
     const thread = this.thread(id);
     if (!thread) return;
     Object.assign(thread, patch);
@@ -163,26 +175,21 @@ export class WorkspaceStore {
     return join(this.threadsDir, `${id}.json`);
   }
 
+  private migrate(): void {
+    this.data.projects = this.data.projects.map((p) => {
+      const legacy = p as StoredProject & { folders?: { name: string; path: string }[] };
+      const artifacts = migrateLegacyFolders(legacy);
+      if (!artifacts) return p;
+      const { folders: _, ...rest } = legacy;
+      return { ...rest, artifacts };
+    });
+    this.data.version = VERSION;
+    this.save();
+  }
+
   private save(): void {
     writeFileSync(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
   }
-}
-
-/** Gives each folder a unique name, keeping the names of folders the project already had. */
-function assignNames(paths: string[], existing: { name: string; path: string }[]): { name: string; path: string }[] {
-  const unique = [...new Set(paths.map((p) => resolve(p)))];
-  const kept = new Map(existing.filter((f) => unique.includes(f.path)).map((f) => [f.path, f.name]));
-  const used = new Set(kept.values());
-  return unique.map((path) => {
-    let name = kept.get(path);
-    if (!name) {
-      const base = basename(path).replace(/[\\/]/g, "") || "folder";
-      name = base;
-      for (let i = 2; used.has(name); i++) name = `${base}-${i}`;
-      used.add(name);
-    }
-    return { name, path };
-  });
 }
 
 /** Drops streamed tool output that a later `tool.finished` repeats, and merges consecutive text deltas. */

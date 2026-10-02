@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
-import { IPC, type RokuApi } from "../shared/api";
+import { IPC, type RokuraApi } from "../shared/api";
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {
   const handler = (_e: IpcRendererEvent, payload: T) => listener(payload);
@@ -7,10 +7,19 @@ function subscribe<T>(channel: string, listener: (payload: T) => void): () => vo
   return () => ipcRenderer.removeListener(channel, handler);
 }
 
-const api: RokuApi = {
+const api: RokuraApi = {
   platform: process.platform,
   getSettings: () => ipcRenderer.invoke(IPC.getSettings),
   updateSettings: (update) => ipcRenderer.invoke(IPC.updateSettings, update),
+  getProviders: () => ipcRenderer.invoke(IPC.getProviders),
+  addCredential: (input) => ipcRenderer.invoke(IPC.addCredential, input),
+  updateCredential: (id, update) => ipcRenderer.invoke(IPC.updateCredential, id, update),
+  removeCredential: (id) => ipcRenderer.invoke(IPC.removeCredential, id),
+  getCatalog: () => ipcRenderer.invoke(IPC.getCatalog),
+  addModels: (inputs) => ipcRenderer.invoke(IPC.addModels, inputs),
+  updateModel: (id, update) => ipcRenderer.invoke(IPC.updateModel, id, update),
+  removeModel: (id) => ipcRenderer.invoke(IPC.removeModel, id),
+  selectModel: (id) => ipcRenderer.invoke(IPC.selectModel, id),
   getWorkspace: () => ipcRenderer.invoke(IPC.getWorkspace),
   pickFolders: () => ipcRenderer.invoke(IPC.pickFolders),
   createProject: (input) => ipcRenderer.invoke(IPC.createProject, input),
@@ -27,4 +36,4 @@ const api: RokuApi = {
   onWorkspaceChanged: (listener) => subscribe(IPC.workspaceChanged, listener),
 };
 
-contextBridge.exposeInMainWorld("roku", api);
+contextBridge.exposeInMainWorld("rokura", api);

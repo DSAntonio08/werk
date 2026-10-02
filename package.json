@@ -1,5 +1,5 @@
 {
-  "name": "roku",
+  "name": "rokura",
   "private": true,
   "type": "module",
   "packageManager": "pnpm@8.6.2",
@@ -7,9 +7,9 @@
     "node": ">=20"
   },
   "scripts": {
-    "desktop": "pnpm --filter @roku/desktop dev",
-    "desktop:build": "pnpm --filter @roku/desktop build",
-    "cli": "pnpm --silent --filter @roku/cli start",
+    "desktop": "pnpm --filter @rokura/desktop dev",
+    "desktop:build": "pnpm --filter @rokura/desktop build",
+    "cli": "pnpm --silent --filter @rokura/cli start",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test"
   },

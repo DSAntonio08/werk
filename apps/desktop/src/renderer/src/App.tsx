@@ -1,22 +1,27 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { ApprovalPolicy } from "@roku/protocol";
+import type { ApprovalPolicy } from "@rokura/protocol";
 import type { AppSettings, Project, SessionInfo, Workspace } from "../../shared/api";
+import { capitalize, effortBars } from "./modelFormat";
 import { emptyTranscript, reduce, type Item } from "./transcript";
-import { SettingsDialog } from "./SettingsDialog";
+import { POLICIES, SETTINGS_TABS, SettingsPage, type SettingsTabId } from "./SettingsPage";
 import { NewThread, StartError, Welcome } from "./Home";
 import { CodeBlock, languageFor } from "./CodeBlock";
 import { ContextMeter } from "./ContextMeter";
 import { FileTree } from "./FileTree";
 import { Markdown } from "./Markdown";
-import { ProjectDialog } from "./ProjectDialog";
+import { artifactDetail } from "./artifacts";
+import { ProjectPage } from "./ProjectPage";
 import { Sidebar } from "./Sidebar";
+import { CircleAlertIcon } from "lucide-react";
 import {
   Alert,
+  AlertDescription,
   ArrowUpIcon,
   Badge,
   Button,
   CheckIcon,
-  ChevronDownIcon,
+  EffortIcon,
+  ChipSelect,
   ChevronRightIcon,
   ComposeIcon,
   FolderIcon,
@@ -27,20 +32,14 @@ import {
   SpinnerIcon,
   StopIcon,
   TerminalIcon,
+  Textarea,
   XIcon,
   cx,
 } from "./ui";
 
-const POLICIES: { value: ApprovalPolicy; label: string }[] = [
-  { value: "read-only", label: "Read only" },
-  { value: "ask", label: "Ask before changes" },
-  { value: "auto", label: "Auto (ask for risky commands)" },
-];
+const SIDEBAR_KEY = "rokura.sidebar";
 
-const SIDEBAR_KEY = "roku.sidebar";
-
-/** "anthropic:claude-sonnet-5-5" -> "claude-sonnet-5-5" */
-const modelName = (label: string) => label.slice(label.indexOf(":") + 1);
+const ADD_MODEL = "__add-model";
 
 export function App() {
   const [settings, setSettings] = useState<AppSettings | null>(null);
@@ -48,7 +47,8 @@ export function App() {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [transcript, dispatch] = useReducer(reduce, emptyTranscript);
   const [showSettings, setShowSettings] = useState(false);
-  /** undefined: closed; null: creating a new project. */
+  const [settingsTab, setSettingsTab] = useState<SettingsTabId>("models");
+  /** undefined: not shown; null: creating a new project. */
   const [editingProject, setEditingProject] = useState<Project | null | undefined>(undefined);
   const [draft, setDraft] = useState<{ text: string }>();
   const [sidebarOpen, setSidebarOpen] = useState(() => localStorage.getItem(SIDEBAR_KEY) !== "hidden");
@@ -58,25 +58,32 @@ export function App() {
   };
   // Background threads keep streaming events; only the open thread's belong in the transcript.
   const openThread = useRef<string | null>(null);
+  const openProject = useRef<string | null>(null);
 
   useEffect(() => {
     const showSession = (info: SessionInfo) => {
       openThread.current = info.threadId;
+      openProject.current = info.projectId;
       setSession(info);
       setDraft(undefined);
+      setEditingProject(undefined);
       dispatch({ type: "load", events: info.events });
     };
-    void window.roku.getSettings().then((s) => {
+    void window.rokura.getSettings().then((s) => {
       setSettings(s);
-      if (!s.hasAnthropicKey && !s.hasOpenaiKey) setShowSettings(true);
+      if (s.models.every((m) => m.keySource === "missing")) setShowSettings(true);
     });
-    void window.roku.getWorkspace().then(setWorkspace);
-    void window.roku.getSession().then(showSession);
-    const offEvent = window.roku.onEvent((event) => {
+    void window.rokura.getWorkspace().then(setWorkspace);
+    void window.rokura.getSession().then(showSession);
+    const offEvent = window.rokura.onEvent((event) => {
       if (event.sessionId === openThread.current) dispatch({ type: "event", event });
     });
-    const offSession = window.roku.onSessionChanged(showSession);
-    const offWorkspace = window.roku.onWorkspaceChanged(setWorkspace);
+    const offSession = window.rokura.onSessionChanged((info) => {
+      // Changing settings refreshes the session too; only navigating elsewhere should leave the settings page.
+      if (info.threadId !== openThread.current || info.projectId !== openProject.current) setShowSettings(false);
+      showSession(info);
+    });
+    const offWorkspace = window.rokura.onWorkspaceChanged(setWorkspace);
     return () => {
       offEvent();
       offSession();
@@ -87,22 +94,27 @@ export function App() {
   const send = useCallback(async (text: string) => {
     setDraft(undefined);
     try {
-      await window.roku.send({ type: "session.message", text });
+      await window.rokura.send({ type: "session.message", text });
     } catch (err) {
       dispatch({ type: "error", text: cleanIpcError(err) });
     }
   }, []);
 
   const answer = useCallback(async (requestId: string, approved: boolean, note?: string) => {
-    await window.roku.send({ type: "approval.respond", requestId, decision: approved ? "approve" : "reject", note });
+    await window.rokura.send({ type: "approval.respond", requestId, decision: approved ? "approve" : "reject", note });
   }, []);
 
   if (!settings || !workspace || !session) return null;
 
   const project = workspace.projects.find((p) => p.id === session.projectId);
   const thread = workspace.threads.find((t) => t.id === session.threadId);
+  const currentModel = settings.models.find((m) => m.id === session.modelId);
   const ready = Boolean(project && !session.error);
-  const newThread = () => project && void window.roku.newThread(project.id);
+  const showingProjectPage = editingProject !== undefined || showSettings;
+  const closeProjectPage = () => setEditingProject(undefined);
+  // Settings overlays the current view, so closing it returns to where the user was.
+  const openSettings = () => setShowSettings(true);
+  const newThread = () => project && void window.rokura.newThread(project.id);
   const editProject = () => project && setEditingProject(project);
 
   const composer = (docked: boolean) => (
@@ -112,29 +124,55 @@ export function App() {
       disabled={!ready}
       running={transcript.running}
       onSend={send}
-      onStop={() => void window.roku.send({ type: "session.cancel" })}
+      onStop={() => void window.rokura.send({ type: "session.cancel" })}
       left={
         <>
-          {session.modelLabel && (
-            <button className="composer-chip" onClick={() => setShowSettings(true)} title={`${session.modelLabel} (change in Settings)`}>
-              {modelName(session.modelLabel)}
-              <ChevronDownIcon size={11} />
-            </button>
+          {settings.models.length > 0 && (
+            <ChipSelect
+              title={session.modelLabel ?? "Model"}
+              label={currentModel?.name ?? "Choose a model"}
+              value={session.modelId ?? ""}
+              aria-label="Model"
+              onValueChange={async (value) => {
+                if (value === ADD_MODEL) {
+                  setSettingsTab("models");
+                  openSettings();
+                  return;
+                }
+                setSettings(await window.rokura.selectModel(value));
+              }}
+              groups={[...new Set(settings.models.map((m) => m.providerName))].map((provider) => ({
+                label: provider,
+                options: settings.models
+                  .filter((m) => m.providerName === provider)
+                  .map((m) => ({ value: m.id, label: m.name })),
+              }))}
+              options={[{ value: ADD_MODEL, label: "Add model…" }]}
+            />
           )}
-          <label className="composer-chip" title="Approval policy">
-            <ShieldIcon size={12} />
-            <select
-              value={settings.policy}
-              onChange={async (e) => setSettings(await window.roku.updateSettings({ policy: e.target.value as ApprovalPolicy }))}
-            >
-              {POLICIES.map((p) => (
-                <option key={p.value} value={p.value}>
-                  {p.label}
-                </option>
-              ))}
-            </select>
-            <ChevronDownIcon size={11} />
-          </label>
+          {currentModel?.reasoning && currentModel.effort && (
+            <ChipSelect
+              icon={<EffortIcon bars={effortBars(currentModel.reasoning, currentModel.effort)} size={12} />}
+              title="Reasoning effort"
+              label={currentModel.reasoning.via === "toggle" ? `Reasoning ${currentModel.effort}` : capitalize(currentModel.effort)}
+              value={currentModel.effort}
+              aria-label="Reasoning effort"
+              onValueChange={async (value) => setSettings(await window.rokura.updateModel(currentModel.id, { effort: value }))}
+              options={currentModel.reasoning.levels.map((l) => ({
+                value: l,
+                label: currentModel.reasoning!.via === "toggle" ? `Reasoning ${l}` : capitalize(l),
+              }))}
+            />
+          )}
+          <ChipSelect
+            icon={<ShieldIcon size={12} />}
+            title="Approval policy"
+            label={POLICIES.find((p) => p.value === settings.policy)?.label}
+            value={settings.policy}
+            aria-label="Approval policy"
+            onValueChange={async (value) => setSettings(await window.rokura.updateSettings({ policy: value as ApprovalPolicy }))}
+            options={POLICIES.map((p) => ({ value: p.value, label: p.label }))}
+          />
         </>
       }
       right={
@@ -157,46 +195,95 @@ export function App() {
       <div className="sidebar-shell" inert={!sidebarOpen}>
         <Sidebar
           workspace={workspace}
-          onNewProject={() => setEditingProject(null)}
-          onEditProject={setEditingProject}
+          creatingProject={editingProject === null}
+          onNewProject={() => {
+            setShowSettings(false);
+            setEditingProject(null);
+          }}
+          onEditProject={(p) => {
+            setShowSettings(false);
+            setEditingProject(p);
+          }}
+          onOpenSettings={() => openSettings()}
           onCollapse={toggleSidebar}
+          settingsTab={showSettings ? settingsTab : null}
+          onSettingsTab={setSettingsTab}
+          onCloseSettings={() => setShowSettings(false)}
         />
       </div>
 
       <div className="main">
         <header className="titlebar">
           <span className="sidebar-reveal" inert={sidebarOpen}>
-            <Button variant="ghost" size="sm" icon onClick={toggleSidebar} title="Show sidebar">
+            <Button variant="ghost" size="icon-sm" onClick={toggleSidebar} title="Show sidebar">
               <SidebarIcon size={15} />
             </Button>
           </span>
-          {project && (
+          {showSettings ? (
             <div className="breadcrumb">
-              <button className="breadcrumb-project" onClick={editProject} title={project.folders.map((f) => f.path).join("\n")}>
-                <FolderIcon size={14} />
-                <span className="breadcrumb-text">{project.name}</span>
-              </button>
+              <span className="breadcrumb-static">
+                <SettingsIcon size={14} />
+                <span className="breadcrumb-text">Settings</span>
+              </span>
               <ChevronRightIcon size={12} className="breadcrumb-sep" />
-              <span className="breadcrumb-text breadcrumb-thread">{thread?.title ?? "New thread"}</span>
+              <span className="breadcrumb-text breadcrumb-thread">
+                {SETTINGS_TABS.find((t) => t.id === settingsTab)?.label}
+              </span>
             </div>
+          ) : (
+            project && (
+              <div className="breadcrumb">
+                <button className="breadcrumb-project" onClick={editProject} title={project.artifacts.map(artifactDetail).join("\n")}>
+                  <FolderIcon size={14} />
+                  <span className="breadcrumb-text">{project.name}</span>
+                </button>
+                <ChevronRightIcon size={12} className="breadcrumb-sep" />
+                <span className="breadcrumb-text breadcrumb-thread">{thread?.title ?? "New thread"}</span>
+              </div>
+            )
           )}
           <div className="spacer" />
-          <Button variant="ghost" size="sm" icon onClick={newThread} disabled={!project} title="New thread">
-            <ComposeIcon size={15} />
-          </Button>
-          <Button variant="ghost" size="sm" icon onClick={() => setShowSettings(true)} title="Settings">
-            <SettingsIcon size={15} />
-          </Button>
+          {project && (
+            <Button variant="ghost" size="icon-sm" onClick={newThread} title="New thread">
+              <ComposeIcon size={15} />
+            </Button>
+          )}
+          {!sidebarOpen && (
+            <Button variant="ghost" size="icon-sm" onClick={() => openSettings()} title="Settings">
+              <SettingsIcon size={15} />
+            </Button>
+          )}
         </header>
 
         <main className="transcript">
-          {!project ? (
+          {showSettings ? (
+            <SettingsPage
+              settings={settings}
+              tab={settingsTab}
+              onClose={() => setShowSettings(false)}
+              onSave={async (update) => {
+                setSettings(await window.rokura.updateSettings(update));
+              }}
+              onCredentials={{
+                add: async (input) => void setSettings(await window.rokura.addCredential(input)),
+                update: async (id, update) => void setSettings(await window.rokura.updateCredential(id, update)),
+                remove: async (id) => void setSettings(await window.rokura.removeCredential(id)),
+              }}
+              onModels={{
+                add: async (inputs) => void setSettings(await window.rokura.addModels(inputs)),
+                update: async (id, update) => void setSettings(await window.rokura.updateModel(id, update)),
+                remove: async (id) => void setSettings(await window.rokura.removeModel(id)),
+              }}
+            />
+          ) : showingProjectPage ? (
+            <ProjectPage key={editingProject?.id ?? "new"} project={editingProject ?? undefined} onClose={closeProjectPage} />
+          ) : !project ? (
             <Welcome onCreateProject={() => setEditingProject(null)} />
           ) : session.error && transcript.items.length === 0 ? (
             <StartError
               error={session.error}
               source={session.errorSource}
-              onOpenSettings={() => setShowSettings(true)}
+              onOpenSettings={() => openSettings()}
               onEditProject={editProject}
             />
           ) : transcript.items.length === 0 ? (
@@ -212,29 +299,17 @@ export function App() {
           )}
         </main>
 
-        {project && session.error && transcript.items.length > 0 && (
+        {!showingProjectPage && project && session.error && transcript.items.length > 0 && (
           <div className="composer-dock">
-            <Alert tone="error">{session.error}</Alert>
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{session.error}</AlertDescription>
+            </Alert>
           </div>
         )}
 
-        {project && !session.error && transcript.items.length > 0 && composer(true)}
+        {!showingProjectPage && project && !session.error && transcript.items.length > 0 && composer(true)}
       </div>
-
-      {showSettings && (
-        <SettingsDialog
-          settings={settings}
-          onClose={() => setShowSettings(false)}
-          onSave={async (update) => {
-            setSettings(await window.roku.updateSettings(update));
-            setShowSettings(false);
-          }}
-        />
-      )}
-
-      {editingProject !== undefined && (
-        <ProjectDialog project={editingProject ?? undefined} onClose={() => setEditingProject(undefined)} />
-      )}
     </div>
   );
 }
@@ -255,8 +330,10 @@ function TranscriptView({
 
   return (
     <div className="items">
-      {items.map((item) => {
+      {groupItems(items).map((item) => {
         switch (item.kind) {
+          case "activity":
+            return <ActivityGroup key={item.id} items={item.items} />;
           case "user":
             return (
               <div key={item.id} className="msg msg-user">
@@ -269,14 +346,13 @@ function TranscriptView({
                 <Markdown text={item.text} />
               </div>
             );
-          case "tool":
-            return <ToolRow key={item.id} item={item} />;
           case "approval":
             return <ApprovalCard key={item.id} item={item} onAnswer={onAnswer} />;
           case "notice":
             return (
-              <Alert key={item.id} tone={item.tone}>
-                {item.text}
+              <Alert key={item.id} variant={item.tone === "error" ? "destructive" : "default"}>
+                {item.tone === "error" && <CircleAlertIcon />}
+                <AlertDescription>{item.text}</AlertDescription>
               </Alert>
             );
         }
@@ -288,6 +364,86 @@ function TranscriptView({
         </div>
       )}
       <div ref={end} />
+    </div>
+  );
+}
+
+type ActivityItem = Extract<Item, { kind: "tool" | "approval" }>;
+type Grouped = Exclude<Item, { kind: "tool" }> | { kind: "activity"; id: string; items: ActivityItem[] };
+
+/** Folds runs of tool calls (and already-answered approvals) into one collapsible line; pending approvals stay prominent. */
+function groupItems(items: Item[]): Grouped[] {
+  const out: Grouped[] = [];
+  for (const item of items) {
+    const quiet = item.kind === "tool" || (item.kind === "approval" && item.status !== "pending");
+    if (!quiet) {
+      out.push(item as Grouped);
+      continue;
+    }
+    const last = out.at(-1);
+    if (last?.kind === "activity") last.items.push(item as ActivityItem);
+    else out.push({ kind: "activity", id: `activity-${item.id}`, items: [item as ActivityItem] });
+  }
+  return out;
+}
+
+const TOOL_VERBS: Record<string, [string, string]> = {
+  read_file: ["read", "file"],
+  list_files: ["listed", "folder"],
+  run_command: ["ran", "command"],
+  search: ["searched", "time"],
+  grep: ["searched", "time"],
+  write_file: ["wrote", "file"],
+  edit_file: ["edited", "file"],
+};
+
+function activityLabel(items: ActivityItem[]): string {
+  const counts = new Map<string, number>();
+  for (const i of items) if (i.kind === "tool") counts.set(i.tool, (counts.get(i.tool) ?? 0) + 1);
+  const parts = [...counts].map(([tool, n]) => {
+    const [verb, noun] = TOOL_VERBS[tool] ?? [tool.replace(/_/g, " "), "time"];
+    return `${verb} ${n} ${noun}${n === 1 ? "" : "s"}`;
+  });
+  const text = parts.join(", ") || "Reviewed changes";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function ActivityGroup({ items }: { items: ActivityItem[] }) {
+  const tools = items.filter((i): i is Extract<Item, { kind: "tool" }> => i.kind === "tool");
+  const running = tools.some((t) => t.status === "running");
+  const failed = tools.filter((t) => t.status === "error").length;
+  return (
+    <details className="activity">
+      <summary>
+        <ChevronRightIcon size={12} className="activity-chevron" />
+        <span className="activity-label">{activityLabel(items)}</span>
+        {running ? (
+          <span className="activity-meta">
+            <SpinnerIcon size={11} />
+          </span>
+        ) : failed > 0 ? (
+          <span className="activity-meta activity-failed">{failed} failed</span>
+        ) : null}
+      </summary>
+      <div className="activity-body">
+        {items.map((item) =>
+          item.kind === "tool" ? <ToolRow key={item.id} item={item} /> : <ResolvedApproval key={item.id} item={item} />,
+        )}
+      </div>
+    </details>
+  );
+}
+
+function ResolvedApproval({ item }: { item: Extract<Item, { kind: "approval" }> }) {
+  const { action } = item;
+  const verdict = item.status === "approved" ? "Approved" : "Rejected";
+  return (
+    <div className={cx("tool", "approval-line", item.status === "rejected" && "approval-line-rejected")}>
+      <div className="approval-line-row">
+        <span className="tool-status">{item.status === "approved" ? <CheckIcon size={12} /> : <XIcon size={12} />}</span>
+        <span className="tool-name">{verdict}</span>
+        <span className="tool-detail">{action.kind === "exec" ? action.command : action.path}</span>
+      </div>
     </div>
   );
 }
@@ -350,14 +506,14 @@ function ApprovalCard({
   return (
     <div className={cx("approval", `approval-${item.status}`)}>
       <div className="approval-header">
-        <span className="approval-icon">{action.kind === "exec" ? <TerminalIcon size={14} /> : <ShieldIcon size={14} />}</span>
-        <h3 className="approval-title">
+        <span className="approval-icon">{action.kind === "exec" ? <TerminalIcon size={12} /> : <ShieldIcon size={12} />}</span>
+        <span className="approval-title">
           {action.kind === "exec" ? "Run this command?" : `${pending ? "Apply" : "Change to"} ${action.path}`}
-        </h3>
+        </span>
         {pending ? (
-          <Badge tone="warning">Needs approval</Badge>
+          <Badge variant="warning">Needs approval</Badge>
         ) : (
-          <Badge tone={item.status === "approved" ? "success" : "neutral"}>
+          <Badge variant={item.status === "approved" ? "success" : "secondary"}>
             {item.status === "approved" ? "Approved" : "Rejected"}
           </Badge>
         )}
@@ -376,13 +532,16 @@ function ApprovalCard({
       {pending && (
         <div className="approval-actions">
           <Input
+            className="min-w-0 flex-1"
             placeholder="Optional feedback if rejecting…"
             value={note}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => e.key === "Enter" && onAnswer(item.id, false, note || undefined)}
           />
-          <Button onClick={() => onAnswer(item.id, false, note || undefined)}>Reject</Button>
-          <Button variant="primary" onClick={() => onAnswer(item.id, true)} autoFocus>
+          <Button variant="outline" size="sm" onClick={() => onAnswer(item.id, false, note || undefined)}>
+            Reject
+          </Button>
+          <Button size="sm" onClick={() => onAnswer(item.id, true)} autoFocus>
             Approve
           </Button>
         </div>
@@ -433,7 +592,7 @@ function Composer({
   return (
     <div className={docked ? "composer-dock" : undefined}>
       <div className={cx("composer", disabled && "composer-disabled")}>
-        <textarea
+        <Textarea
           ref={input}
           value={text}
           autoFocus={!docked}
@@ -453,11 +612,11 @@ function Composer({
           <div className="composer-right">
             {right}
             {running ? (
-              <Button variant="primary" size="sm" icon className="composer-stop" onClick={onStop} title="Stop">
+              <Button size="icon-sm" className="composer-send rounded-full" onClick={onStop} title="Stop">
                 <StopIcon size={18} />
               </Button>
             ) : (
-              <Button variant="primary" size="sm" icon onClick={submit} disabled={disabled || !text.trim()} title="Send (Enter)">
+              <Button size="icon-sm" className="rounded-full" onClick={submit} disabled={disabled || !text.trim()} title="Send (Enter)">
                 <ArrowUpIcon />
               </Button>
             )}

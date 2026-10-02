@@ -1,5 +1,5 @@
 {
-  "name": "@roku/cli",
+  "name": "@rokura/cli",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -8,8 +8,8 @@
     "typecheck": "tsc -p ."
   },
   "dependencies": {
-    "@roku/core": "workspace:*",
-    "@roku/protocol": "workspace:*",
-    "@roku/sandbox": "workspace:*"
+    "@rokura/core": "workspace:*",
+    "@rokura/protocol": "workspace:*",
+    "@rokura/sandbox": "workspace:*"
   }
 }

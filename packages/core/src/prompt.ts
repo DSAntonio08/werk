@@ -1,8 +1,8 @@
 import { readdir, readFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import type { ApprovalPolicy } from "@roku/protocol";
-import type { Sandbox } from "@roku/sandbox";
+import type { ApprovalPolicy } from "@rokura/protocol";
+import type { Sandbox } from "@rokura/sandbox";
 
 const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", ".cursorrules"];
 const MAX_INSTRUCTIONS_CHARS = 20_000;
@@ -33,7 +33,7 @@ export async function buildSystemPrompt(sandbox: Sandbox, policy: ApprovalPolicy
       ].join("\n")
     : `- Workspace root: ${first.path}\n- All paths are relative to the workspace root.`;
 
-  return `You are Roku, a coding agent working inside the user's repository. You read code, make changes and run commands using the tools provided.
+  return `You are Rokura, a coding agent working inside the user's repository. You read code, make changes and run commands using the tools provided.
 
 # How to work
 - Explore before editing: use list_files, search and read_file to understand the relevant code. Never guess at file contents.

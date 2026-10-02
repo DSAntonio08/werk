@@ -85,6 +85,24 @@ export const ChevronDownIcon = (p: IconProps) => (
   </Svg>
 );
 
+export const SparkIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M12 3v4M12 17v4M3 12h4M17 12h4M6 6l2.5 2.5M15.5 15.5 18 18M18 6l-2.5 2.5M8.5 15.5 6 18" />
+  </Svg>
+);
+
+export const BrainIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="M9.5 4A3.5 3.5 0 0 0 6 7.5a3 3 0 0 0-1.5 5.3A3.5 3.5 0 0 0 9.5 20H12V4ZM14.5 4A3.5 3.5 0 0 1 18 7.5a3 3 0 0 1 1.5 5.3A3.5 3.5 0 0 1 14.5 20H12" />
+  </Svg>
+);
+
+export const ChevronLeftIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <path d="m15 6-6 6 6 6" />
+  </Svg>
+);
+
 export const ChevronRightIcon = (p: IconProps) => (
   <Svg {...p}>
     <path d="m9 6 6 6-6 6" />
@@ -141,4 +159,20 @@ export const SpinnerIcon = (p: IconProps) => (
   <Svg {...p} className={["spinner", p.className].filter(Boolean).join(" ")}>
     <path d="M12 3a9 9 0 1 0 9 9" />
   </Svg>
+);
+
+export const KeyIcon = (p: IconProps) => (
+  <Svg {...p}>
+    <circle cx="8" cy="15" r="4" />
+    <path d="m11 12 8-8M16 7l3 3M14 9l2 2" />
+  </Svg>
+);
+
+/** Signal bars for a reasoning level, like Linear's priority marks: 0 (all dim) to 3 bars lit. */
+export const EffortIcon = ({ bars, size = 16, ...rest }: Omit<IconProps, "children"> & { bars: 0 | 1 | 2 | 3 }) => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="currentColor" aria-hidden="true" {...rest}>
+    <rect x="3.5" y="13" width="4.5" height="7" rx="1.2" opacity={bars >= 1 ? 1 : 0.3} />
+    <rect x="9.75" y="8.5" width="4.5" height="11.5" rx="1.2" opacity={bars >= 2 ? 1 : 0.3} />
+    <rect x="16" y="4" width="4.5" height="16" rx="1.2" opacity={bars >= 3 ? 1 : 0.3} />
+  </svg>
 );

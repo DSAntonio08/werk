@@ -19,6 +19,7 @@
   transition:
     background-color var(--duration-fast) var(--ease-out),
     border-color var(--duration-fast) var(--ease-out),
+    color var(--duration-fast) var(--ease-out),
     transform var(--duration-fast) var(--ease-out),
     box-shadow var(--duration-fast) var(--ease-out);
 }
@@ -38,16 +39,20 @@
 .btn-primary {
   background: var(--color-primary);
   color: var(--color-on-primary);
+  border-color: var(--color-primary-border);
   box-shadow: var(--shadow-sm);
 }
 
 .btn-primary:hover:not(:disabled) {
   background: var(--color-primary-active);
+  color: var(--color-on-primary-active);
+  border-color: var(--color-primary-border);
 }
 
 .btn-primary:disabled {
   background: var(--color-primary-disabled);
-  color: var(--color-muted-soft);
+  color: var(--color-muted);
+  border-color: transparent;
   box-shadow: none;
 }
 
@@ -69,6 +74,35 @@
 
 .btn-ghost:hover:not(:disabled) {
   background: var(--color-surface-card);
+}
+
+/* Low-emphasis actions: text only, sentence case, no shape until hovered. */
+.btn-quiet {
+  background: transparent;
+  color: var(--color-muted);
+  font: var(--text-caption);
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
+  border-radius: var(--radius-sm);
+}
+
+.btn-quiet.btn-sm {
+  height: 28px;
+  padding: 0 var(--space-2);
+  font: var(--text-caption);
+  font-weight: 500;
+  border-radius: var(--radius-sm);
+}
+
+.btn-quiet.btn-icon.btn-sm {
+  width: 28px;
+  padding: 0;
+}
+
+.btn-quiet:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--color-ink) 6%, transparent);
+  color: var(--color-ink);
 }
 
 .btn-danger {
@@ -261,7 +295,7 @@ button.feature-card:disabled {
 .textarea {
   width: 100%;
   background: var(--color-surface);
-  border: 1px solid var(--color-hairline);
+  border: 1px solid var(--color-input-border);
   color: var(--color-ink);
   outline: none;
   transition:
@@ -319,6 +353,140 @@ button.feature-card:disabled {
   border-radius: var(--radius-button-sm);
   font: var(--text-small);
   font-weight: 500;
+}
+
+button.select {
+  display: flex;
+  align-items: center;
+  text-align: left;
+  white-space: nowrap;
+}
+
+button.select:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+button.select[aria-expanded="true"] {
+  border-color: var(--color-ink);
+  box-shadow: 0 0 0 3px var(--color-focus-ring);
+}
+
+.select-value {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+/* Custom listbox. Portaled so it isn't clipped by cards or dialogs. */
+.select-menu {
+  position: fixed;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: min(320px, calc(100vw - 16px));
+  margin: 0;
+  padding: var(--space-1);
+  overflow-x: hidden;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: var(--color-surface);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-card);
+  box-shadow: var(--shadow-md);
+  color: var(--color-ink);
+  font: var(--text-caption);
+  user-select: none;
+  -webkit-app-region: no-drag;
+}
+
+.select-menu:focus,
+.select-menu:focus-visible {
+  outline: none;
+}
+
+.select-menu[data-side="bottom"] {
+  transform-origin: top center;
+}
+
+.select-menu[data-side="top"] {
+  transform-origin: bottom center;
+}
+
+.select-menu-open {
+  animation: menu-in var(--duration-fast) var(--ease-out);
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.98);
+  }
+}
+
+.select-menu-item,
+.select-menu-label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  padding: 0 10px 0 var(--space-2);
+  border-radius: var(--radius-sm);
+}
+
+.select-menu-item {
+  min-height: 28px;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.select-menu-item[data-active="true"] {
+  background: var(--color-surface-soft);
+}
+
+.select-menu-item[aria-selected="true"] {
+  font-weight: 500;
+}
+
+.select-menu-item[aria-disabled="true"] {
+  color: var(--color-muted-soft);
+  cursor: default;
+}
+
+.select-menu-label {
+  min-height: 24px;
+  padding-top: 4px;
+  color: var(--color-muted);
+  font-size: 11px;
+  font-weight: 500;
+  pointer-events: none;
+}
+
+.select-menu-check {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 14px;
+  height: 14px;
+  color: var(--color-ink);
+}
+
+.select-menu-text {
+  white-space: nowrap;
+}
+
+.select-menu-constrained .select-menu-text {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+.select-menu-divider {
+  height: 1px;
+  margin: var(--space-1) var(--space-2);
+  background: var(--color-hairline-soft);
 }
 
 /* Dialog */
@@ -416,7 +584,7 @@ button.feature-card:disabled {
   color: var(--color-body-strong);
   background: var(--color-surface-soft);
   border: 1px solid var(--color-hairline-soft);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-control);
   overflow-x: auto;
   max-height: 360px;
   white-space: pre-wrap;

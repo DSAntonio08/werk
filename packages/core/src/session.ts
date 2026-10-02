@@ -6,9 +6,10 @@ import {
   type CoreEventInput,
   type PendingAction,
   type Usage,
-} from "@roku/protocol";
-import type { Sandbox } from "@roku/sandbox";
+} from "@rokura/protocol";
+import type { Sandbox } from "@rokura/sandbox";
 import { streamText, type LanguageModel, type ModelMessage, type ToolResultPart } from "ai";
+import type { ProviderOptions } from "./models.ts";
 import { buildSystemPrompt } from "./prompt.ts";
 import { modelToolSet, tools, type ToolContext, type ToolName, type ToolResult } from "./tools.ts";
 
@@ -17,6 +18,8 @@ const MAX_EVENT_OUTPUT = 50_000;
 
 export interface SessionOptions {
   model: LanguageModel;
+  /** Provider-specific request options, e.g. the reasoning effort. */
+  providerOptions?: ProviderOptions;
   sandbox: Sandbox;
   policy?: ApprovalPolicy;
   /** Maximum model calls per user turn. */
@@ -40,7 +43,8 @@ interface PendingCall {
 
 export class Session {
   readonly id: string;
-  private readonly opts: Required<Omit<SessionOptions, "id" | "history" | "firstSeq">>;
+  private readonly opts: Required<Omit<SessionOptions, "id" | "history" | "firstSeq" | "providerOptions">> &
+    Pick<SessionOptions, "providerOptions">;
   private readonly messages: ModelMessage[] = [];
   private readonly approvals = new Map<string, (d: ApprovalDecision) => void>();
   private systemPrompt: string | undefined;
@@ -128,6 +132,7 @@ export class Session {
   private async modelStep(signal: AbortSignal, usage: Usage): Promise<PendingCall[]> {
     const result = streamText({
       model: this.opts.model,
+      providerOptions: this.opts.providerOptions,
       system: this.systemPrompt,
       messages: this.messages,
       tools: modelToolSet(),

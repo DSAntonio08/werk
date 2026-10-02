@@ -1,5 +1,5 @@
 {
-  "name": "@roku/core",
+  "name": "@rokura/core",
   "version": "0.0.0",
   "private": true,
   "type": "module",
@@ -13,8 +13,9 @@
   "dependencies": {
     "@ai-sdk/anthropic": "^4.0.67",
     "@ai-sdk/openai": "^4.0.79",
-    "@roku/protocol": "workspace:*",
-    "@roku/sandbox": "workspace:*",
+    "@ai-sdk/openai-compatible": "^3.0.61",
+    "@rokura/protocol": "workspace:*",
+    "@rokura/sandbox": "workspace:*",
     "ai": "^7.0.120",
     "zod": "^4.6.5"
   },

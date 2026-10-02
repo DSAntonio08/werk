@@ -4,8 +4,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
 import type { LanguageModelV4StreamPart } from "@ai-sdk/provider";
-import type { CoreEvent } from "@roku/protocol";
-import { LocalSandbox } from "@roku/sandbox";
+import type { CoreEvent } from "@rokura/protocol";
+import { LocalSandbox } from "@rokura/sandbox";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
 import { decideExec, Session, tools } from "../src/index.ts";
@@ -34,7 +34,7 @@ function textStep(text: string) {
 }
 
 function setup(steps: ReturnType<typeof textStep>[], answer: "approve" | "reject", policy: "ask" | "read-only" = "ask") {
-  const dir = mkdtempSync(path.join(tmpdir(), "roku-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "rokura-test-"));
   const model = new MockLanguageModelV4({ doStream: steps });
   const events: CoreEvent[] = [];
   const session: Session = new Session({
@@ -124,7 +124,7 @@ test("read-only policy blocks writes without asking", async () => {
 });
 
 function twoFolders() {
-  const base = mkdtempSync(path.join(tmpdir(), "roku-test-"));
+  const base = mkdtempSync(path.join(tmpdir(), "rokura-test-"));
   for (const name of ["api", "web"]) {
     mkdirSync(path.join(base, name, "src"), { recursive: true });
     writeFileSync(path.join(base, name, "src", "index.ts"), `export const name = "${name}";\n`);
@@ -178,7 +178,7 @@ test("list_files and search prefix results with the folder name in a multi-folde
 });
 
 test("a session resumes from saved history and drops an unanswered tool call", async () => {
-  const dir = mkdtempSync(path.join(tmpdir(), "roku-test-"));
+  const dir = mkdtempSync(path.join(tmpdir(), "rokura-test-"));
   const model = new MockLanguageModelV4({ doStream: [textStep("Welcome back.")] });
   const events: CoreEvent[] = [];
   const session = new Session({
@@ -219,4 +219,18 @@ test("command policy", () => {
   assert.equal(decideExec("auto", "sudo rm file"), "ask");
   assert.equal(decideExec("read-only", "npm install"), "deny");
   assert.equal(decideExec("read-only", "git diff"), "allow");
+});
+
+test("commands the agent runs don't see model API keys", async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), "rokura-env-"));
+  process.env.ROKURA_TEST_API_KEY = "sk-secret";
+  process.env.ROKURA_TEST_OTHER = "visible";
+  try {
+    const sandbox = new LocalSandbox({ root: dir, isolation: "none" });
+    const result = await sandbox.exec('echo "[$ROKURA_TEST_API_KEY][$ROKURA_TEST_OTHER]"');
+    assert.equal(result.output.trim(), "[][visible]");
+  } finally {
+    delete process.env.ROKURA_TEST_API_KEY;
+    delete process.env.ROKURA_TEST_OTHER;
+  }
 });

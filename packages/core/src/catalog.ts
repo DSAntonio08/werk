@@ -1,0 +1,273 @@
+import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
+import { dirname } from "node:path";
+import snapshot from "./catalog-snapshot.json" with { type: "json" };
+
+/** The AI SDK adapters Rokura can drive a model with. */
+export type AdapterId = "anthropic" | "openai" | "openai-compatible";
+
+/** Maps a models.dev `npm` package to the adapter that speaks to it. */
+const ADAPTER_BY_NPM: Record<string, AdapterId> = {
+  "@ai-sdk/anthropic": "anthropic",
+  "@ai-sdk/openai": "openai",
+  "@ai-sdk/openai-compatible": "openai-compatible",
+};
+
+/**
+ * How a model exposes reasoning. Every style is reduced to an ordered list of named levels,
+ * so the UI and the stored config never need to know how the provider wants it expressed.
+ */
+export interface ReasoningControl {
+  /** `effort`: a provider effort level. `budget`: thinking token budget. `toggle`: on/off only. */
+  via: "effort" | "budget" | "toggle";
+  /** Lowest to highest. */
+  levels: string[];
+  /** For `budget`: tokens for each level, same order as `levels`. */
+  budgets?: number[];
+}
+
+export interface CatalogModel {
+  id: string;
+  name: string;
+  providerId: string;
+  contextWindow: number;
+  /** Maximum output tokens, 0 when unknown. */
+  maxOutput: number;
+  /** Null when the model has no reasoning control Rokura can drive. */
+  reasoning: ReasoningControl | null;
+  /** USD per million tokens. */
+  cost?: { input: number; output: number };
+  releaseDate: string;
+}
+
+export interface CatalogProvider {
+  id: string;
+  name: string;
+  adapter: AdapterId;
+  /** Environment variables that can hold the API key; the first is the canonical one. */
+  env: string[];
+  /** Base URL for OpenAI-compatible providers. */
+  baseURL?: string;
+  docUrl?: string;
+  models: CatalogModel[];
+}
+
+export type Catalog = Record<string, CatalogProvider>;
+
+const NO_REASONING_LEVELS = new Set(["none", "minimal", "off"]);
+const BUDGET_STEPS = [1, 4, 16] as const;
+
+interface RawOption {
+  type?: string;
+  values?: string[];
+  min?: number;
+}
+
+/** Reduces models.dev `reasoning_options` to one control: effort levels beat budgets beat a toggle. */
+export function reasoningControl(reasoning: boolean | undefined, options: RawOption[] | undefined, maxOutput = 0): ReasoningControl | null {
+  if (!reasoning) return null;
+  if (!Array.isArray(options)) options = undefined;
+  const effort = options?.find((o) => o?.type === "effort" && strings(o.values).length > 0);
+  if (effort) return { via: "effort", levels: [...new Set(strings(effort.values))] };
+  const budget = options?.find((o) => o?.type === "budget_tokens");
+  if (budget) {
+    const min = Math.max(1024, num(budget.min));
+    const cap = maxOutput > 0 ? Math.max(min, maxOutput - 1) : Infinity;
+    return {
+      via: "budget",
+      levels: ["low", "medium", "high"],
+      budgets: BUDGET_STEPS.map((m) => Math.min(cap, min * m)),
+    };
+  }
+  if (options?.some((o) => o?.type === "toggle")) return { via: "toggle", levels: ["off", "on"] };
+  return null;
+}
+
+/**
+ * The effort a newly added model starts with: the lowest level that still reasons.
+ * "none" and "minimal" turn reasoning off or close to it, so they are skipped unless nothing else exists.
+ * A toggle starts off, since the only other choice is full reasoning.
+ */
+export function defaultEffort(reasoning: ReasoningControl | null): string | null {
+  if (!reasoning) return null;
+  if (reasoning.via === "toggle") return "off";
+  return reasoning.levels.find((l) => !NO_REASONING_LEVELS.has(l)) ?? reasoning.levels[0] ?? null;
+}
+
+/** Keeps `effort` if the model supports it, otherwise falls back to the default. */
+export function validEffort(reasoning: ReasoningControl | null, effort: string | null | undefined): string | null {
+  if (!reasoning) return null;
+  return effort && reasoning.levels.includes(effort) ? effort : defaultEffort(reasoning);
+}
+
+interface RawModel {
+  id?: string;
+  name?: string;
+  reasoning?: boolean;
+  reasoning_options?: RawOption[];
+  tool_call?: boolean;
+  status?: string;
+  release_date?: string;
+  modalities?: { output?: string[] };
+  limit?: { context?: number; output?: number };
+  cost?: { input?: number; output?: number };
+}
+
+interface RawProvider {
+  id?: string;
+  name?: string;
+  npm?: string;
+  api?: string;
+  env?: string[];
+  doc?: string;
+  models?: Record<string, RawModel>;
+}
+
+const LOOPBACK = new Set(["localhost", "127.0.0.1", "[::1]"]);
+
+/**
+ * Why a base URL can't carry an API key, or null if it can. Keys only travel over HTTPS,
+ * except to this machine, where local model servers usually speak plain HTTP.
+ */
+export function baseURLProblem(url: string): string | null {
+  let parsed: URL;
+  try {
+    parsed = new URL(url);
+  } catch {
+    return "The base URL isn't a valid URL.";
+  }
+  if (parsed.username || parsed.password) return "Put the key in the API key field, not in the URL.";
+  if (parsed.protocol === "https:") return null;
+  if (parsed.protocol === "http:" && LOOPBACK.has(parsed.hostname)) return null;
+  return "The base URL must use https:// (plain http:// is only allowed for localhost).";
+}
+
+const str = (v: unknown): string | undefined => (typeof v === "string" ? v : undefined);
+const num = (v: unknown): number => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : 0);
+const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+
+/** Dated snapshots like `claude-haiku-4-5-20251001` duplicate their alias; hide them when the alias exists. */
+const DATED_SUFFIX = /-\d{8}$|-\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Normalizes a models.dev `api.json` payload. Providers Rokura has no adapter for are dropped,
+ * as are models that can't call tools or produce text, and deprecated ones.
+ */
+export function parseCatalog(raw: unknown): Catalog {
+  const catalog: Catalog = {};
+  if (!raw || typeof raw !== "object") return catalog;
+
+  for (const [key, value] of Object.entries(raw as Record<string, RawProvider>)) {
+    // This is downloaded data: check every field's type, and never trust an endpoint that could leak keys.
+    const npm = str(value?.npm);
+    const adapter = npm && Object.hasOwn(ADAPTER_BY_NPM, npm) ? ADAPTER_BY_NPM[npm] : undefined;
+    if (!adapter || !value.models || typeof value.models !== "object") continue;
+    const api = str(value.api);
+    if (api && baseURLProblem(api)) continue;
+    if (adapter === "openai-compatible" && !api) continue;
+
+    const ids = new Set(Object.keys(value.models));
+    const models: CatalogModel[] = [];
+    for (const [id, m] of Object.entries(value.models)) {
+      if (!m || typeof m !== "object" || m.tool_call !== true || m.status === "deprecated") continue;
+      const outputs = m.modalities?.output;
+      if (Array.isArray(outputs) && !outputs.includes("text")) continue;
+      const contextWindow = num(m.limit?.context);
+      if (!contextWindow) continue;
+      if (DATED_SUFFIX.test(id) && ids.has(id.replace(DATED_SUFFIX, ""))) continue;
+      const maxOutput = num(m.limit?.output);
+      const cost = m.cost && typeof m.cost.input === "number" && typeof m.cost.output === "number" ? { input: m.cost.input, output: m.cost.output } : undefined;
+      models.push({
+        id,
+        name: str(m.name) ?? id,
+        providerId: key,
+        contextWindow,
+        maxOutput,
+        reasoning: reasoningControl(m.reasoning === true, m.reasoning_options, maxOutput),
+        cost,
+        releaseDate: str(m.release_date) ?? "",
+      });
+    }
+    models.sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || a.name.localeCompare(b.name));
+
+    catalog[key] = {
+      id: key,
+      name: str(value.name) ?? key,
+      adapter,
+      env: strings(value.env),
+      baseURL: api,
+      docUrl: str(value.doc),
+      models,
+    };
+  }
+  return catalog;
+}
+
+/** The catalog bundled with the app: the providers shown in the UI by default, always available offline. */
+export function snapshotCatalog(): Catalog {
+  return parseCatalog(snapshot);
+}
+
+export const CATALOG_URL = "https://models.dev/api.json";
+const MAX_AGE_MS = 24 * 60 * 60 * 1000;
+
+export interface LoadCatalogOptions {
+  /** Where to cache the downloaded catalog. Without it, nothing is cached. */
+  cacheFile?: string;
+  fetch?: typeof fetch;
+  /** Skip the network and use the cache or snapshot only. */
+  offline?: boolean;
+  timeoutMs?: number;
+}
+
+/**
+ * The catalog, freshest source first: a cache younger than a day, then models.dev,
+ * then a stale cache, then the bundled snapshot. Never throws.
+ */
+export async function loadCatalog(opts: LoadCatalogOptions = {}): Promise<Catalog> {
+  const { cacheFile, offline = false, timeoutMs = 8000 } = opts;
+  const doFetch = opts.fetch ?? fetch;
+
+  let cached: Catalog | undefined;
+  let fresh = false;
+  if (cacheFile) {
+    try {
+      const [text, info] = await Promise.all([readFile(cacheFile, "utf8"), stat(cacheFile)]);
+      cached = parseCatalog(JSON.parse(text));
+      fresh = Date.now() - info.mtimeMs < MAX_AGE_MS;
+    } catch {}
+  }
+  if (cached && (fresh || offline) && Object.keys(cached).length > 0) return cached;
+
+  if (!offline) {
+    try {
+      const res = await doFetch(CATALOG_URL, { signal: AbortSignal.timeout(timeoutMs) });
+      if (!res.ok) throw new Error(`models.dev responded ${res.status}`);
+      const raw: unknown = await res.json();
+      const parsed = parseCatalog(raw);
+      if (Object.keys(parsed).length > 0) {
+        if (cacheFile) {
+          await mkdir(dirname(cacheFile), { recursive: true });
+          await writeFile(cacheFile, JSON.stringify(raw));
+        }
+        return parsed;
+      }
+    } catch {}
+  }
+
+  return cached && Object.keys(cached).length > 0 ? cached : snapshotCatalog();
+}
+
+/** The providers Rokura can connect to, without their model lists. */
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  adapter: AdapterId;
+  env: string[];
+  baseURL?: string;
+}
+
+export function listProviders(catalog: Catalog): ProviderInfo[] {
+  return Object.values(catalog)
+    .map(({ id, name, adapter, env, baseURL }) => ({ id, name, adapter, env, baseURL }))
+    .sort((a, b) => a.name.localeCompare(b.name));
+}

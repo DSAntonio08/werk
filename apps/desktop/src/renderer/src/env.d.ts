@@ -1,7 +1,7 @@
-import type { RokuApi } from "../../shared/api";
+import type { RokuraApi } from "../../shared/api";
 
 declare global {
   interface Window {
-    roku: RokuApi;
+    rokura: RokuraApi;
   }
 }

@@ -1,8 +1,13 @@
+import path from "node:path";
+import { fileURLToPath } from "node:url";
+import tailwindcss from "@tailwindcss/vite";
 import react from "@vitejs/plugin-react";
 import { defineConfig } from "electron-vite";
 
+const root = path.dirname(fileURLToPath(import.meta.url));
+
 // Workspace packages ship TypeScript source, so they must be bundled rather than required at runtime.
-const bundled = ["@roku/core", "@roku/protocol", "@roku/sandbox"];
+const bundled = ["@rokura/core", "@rokura/protocol", "@rokura/sandbox"];
 
 export default defineConfig({
   main: {
@@ -12,6 +17,11 @@ export default defineConfig({
     build: { externalizeDeps: { exclude: bundled } },
   },
   renderer: {
-    plugins: [react()],
+    resolve: {
+      alias: {
+        "@": path.resolve(root, "src/renderer/src"),
+      },
+    },
+    plugins: [react(), tailwindcss()],
   },
 });

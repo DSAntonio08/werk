@@ -1,4 +1,4 @@
-import type { ApprovalPolicy } from "@roku/protocol";
+import type { ApprovalPolicy } from "@rokura/protocol";
 
 export type Decision = "allow" | "ask" | "deny";
 

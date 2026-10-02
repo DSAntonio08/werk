@@ -154,7 +154,7 @@ export class LocalSandbox implements Sandbox {
     const [file, args] = this.buildCommand(command);
     const child = spawn(file, args, {
       cwd: opts.cwd === undefined ? this.mounts[0]!.path : this.resolve(opts.cwd),
-      env: process.env,
+      env: commandEnv(process.env),
       stdio: ["ignore", "pipe", "pipe"],
       detached: process.platform !== "win32",
     });
@@ -230,6 +230,13 @@ export class LocalSandbox implements Sandbox {
         : ["(deny network*)", '(allow network* (local unix-socket))', '(allow network* (remote unix-socket))']),
     ].join("\n");
   }
+}
+
+/** Model API keys (ANTHROPIC_API_KEY, OPENAI_API_KEY, …) are for Rokura, not for the commands the agent runs. */
+const MODEL_KEY = /_API_KEY$/i;
+
+export function commandEnv(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  return Object.fromEntries(Object.entries(env).filter(([name]) => !MODEL_KEY.test(name)));
 }
 
 function isRootPath(p: string): boolean {

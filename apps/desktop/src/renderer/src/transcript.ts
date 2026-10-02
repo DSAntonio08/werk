@@ -1,4 +1,4 @@
-import type { CoreEvent, PendingAction, Usage } from "@roku/protocol";
+import type { CoreEvent, PendingAction, Usage } from "@rokura/protocol";
 
 export type Item =
   | { kind: "user"; id: string; text: string }

@@ -1,32 +1,150 @@
-import type { ApprovalPolicy, ClientMsg, CoreEvent } from "@roku/protocol";
+import type { ApprovalPolicy, ClientMsg, CoreEvent } from "@rokura/protocol";
+
+export type AdapterKind = "anthropic" | "openai" | "openai-compatible";
+
+/** How a model exposes reasoning, reduced to ordered levels (lowest first). */
+export interface ModelReasoning {
+  via: "effort" | "budget" | "toggle";
+  levels: string[];
+}
+
+/** `credential`: the model's credential holds a key. `env`: from an environment variable. */
+export type ModelKeySource = "credential" | "env" | "missing";
+
+/** A model the user has enabled, as the UI sees it. Never contains a key. */
+export interface ModelSummary {
+  id: string;
+  name: string;
+  providerId: string;
+  providerName: string;
+  modelId: string;
+  source: "catalog" | "custom";
+  adapter: AdapterKind;
+  baseURL?: string;
+  contextWindow: number;
+  reasoning: ModelReasoning | null;
+  /** The chosen level, or null when the model has no reasoning control. */
+  effort: string | null;
+  /** The credential this model connects with, or null when none is chosen. */
+  credentialId: string | null;
+  /** Where this model's key comes from right now. */
+  keySource: ModelKeySource;
+}
+
+/** A provider Rokura can connect to, for creating credentials. */
+export interface ProviderInfo {
+  id: string;
+  name: string;
+  adapter: AdapterKind;
+  baseURL?: string;
+  envKey?: string;
+}
+
+/** A saved key and endpoint that any number of models can point to. Never contains the key itself. */
+export interface CredentialSummary {
+  id: string;
+  name: string;
+  /** The catalog provider it was created for, or "custom". */
+  providerId: string;
+  providerName: string;
+  adapter: AdapterKind;
+  baseURL?: string;
+  hasKey: boolean;
+  /** How many models use it. */
+  modelCount: number;
+}
+
+export interface CredentialInput {
+  name: string;
+  providerId: string;
+  /** Only used when `providerId` is "custom". */
+  adapter?: AdapterKind;
+  baseURL?: string;
+  apiKey: string;
+}
+
+export interface CredentialUpdate {
+  name?: string;
+  baseURL?: string;
+  /** A non-empty string replaces the key. */
+  apiKey?: string;
+}
 
 export interface AppSettings {
-  /** Model spec such as "anthropic:claude-sonnet-5-5"; empty picks a default from the available keys. */
-  model: string;
   policy: ApprovalPolicy;
-  hasAnthropicKey: boolean;
-  hasOpenaiKey: boolean;
+  credentials: CredentialSummary[];
+  models: ModelSummary[];
+  /** The model new threads start with: whichever was picked last. */
+  defaultModelId: string | null;
 }
 
 export interface SettingsUpdate {
-  model?: string;
   policy?: ApprovalPolicy;
-  /** A string sets the key, an empty string clears it, undefined leaves it unchanged. */
-  anthropicKey?: string;
-  openaiKey?: string;
+  defaultModelId?: string;
 }
 
-export interface ProjectFolder {
-  /** How the agent addresses this folder when the project has several, e.g. "api" in "api/src/index.ts". */
+/** A model in the catalog that can be enabled. */
+export interface CatalogModelInfo {
+  id: string;
   name: string;
-  path: string;
-  missing: boolean;
+  contextWindow: number;
+  reasoning: ModelReasoning | null;
+  /** USD per million tokens. */
+  cost?: { input: number; output: number };
+  releaseDate: string;
 }
+
+export interface CatalogProviderInfo {
+  id: string;
+  name: string;
+  models: CatalogModelInfo[];
+}
+
+export type AddModelInput =
+  | { kind: "catalog"; providerId: string; modelId: string; credentialId?: string }
+  | {
+      kind: "custom";
+      name: string;
+      modelId: string;
+      /** Required: the credential supplies the key, endpoint and API type. */
+      credentialId?: string;
+      contextWindow: number;
+      /** Levels the model accepts, lowest first; empty for none. */
+      reasoning: string[] | "toggle";
+    };
+
+export interface ModelUpdate {
+  effort?: string;
+  /** The credential to connect with; null disconnects it. */
+  credentialId?: string | null;
+}
+
+interface ArtifactBase {
+  id: string;
+  /** Unique within the project; how the agent refers to it, e.g. "api" in "api/src/index.ts". */
+  name: string;
+  /** Why the agent can't use it right now, e.g. a folder that was moved. */
+  problem: string | null;
+}
+
+/** A local folder the agent can read and change. */
+export interface FolderArtifact extends ArtifactBase {
+  kind: "folder";
+  path: string;
+}
+
+/** Something a project gives the agent to work with. Each kind decides how it reaches the agent. */
+export type Artifact = FolderArtifact;
+export type ArtifactKind = Artifact["kind"];
+
+/** A new or kept artifact; `id` keeps an existing artifact's identity and name. */
+export type ArtifactInput = { id?: string; kind: "folder"; path: string };
 
 export interface Project {
   id: string;
   name: string;
-  folders: ProjectFolder[];
+  /** In order; the first folder is where shell commands run by default. */
+  artifacts: Artifact[];
   createdAt: number;
 }
 
@@ -51,8 +169,7 @@ export interface Workspace {
 
 export interface ProjectInput {
   name: string;
-  /** Absolute folder paths, in order; the first is where shell commands run by default. */
-  folders: string[];
+  artifacts: ArtifactInput[];
 }
 
 /** The agent context for the active project and thread. */
@@ -60,10 +177,12 @@ export interface SessionInfo {
   projectId: string | null;
   threadId: string | null;
   modelLabel: string | null;
+  /** The model this thread runs on, matching `ModelSummary.id`. */
+  modelId: string | null;
   /** The model's context window in tokens. */
   contextWindow: number | null;
   sandbox: string | null;
-  /** Why the agent can't run, e.g. a missing API key or folder. */
+  /** Why the agent can't run, e.g. a missing API key or artifact. */
   error: string | null;
   /** Where the fix for `error` lives. */
   errorSource: "project" | "settings" | null;
@@ -71,11 +190,21 @@ export interface SessionInfo {
   events: CoreEvent[];
 }
 
-/** The API the preload script exposes to the renderer as `window.roku`. */
-export interface RokuApi {
+/** The API the preload script exposes to the renderer as `window.rokura`. */
+export interface RokuraApi {
   platform: string;
   getSettings(): Promise<AppSettings>;
   updateSettings(update: SettingsUpdate): Promise<AppSettings>;
+  getCatalog(): Promise<CatalogProviderInfo[]>;
+  getProviders(): Promise<ProviderInfo[]>;
+  addCredential(input: CredentialInput): Promise<AppSettings>;
+  updateCredential(id: string, update: CredentialUpdate): Promise<AppSettings>;
+  removeCredential(id: string): Promise<AppSettings>;
+  addModels(inputs: AddModelInput[]): Promise<AppSettings>;
+  updateModel(id: string, update: ModelUpdate): Promise<AppSettings>;
+  removeModel(id: string): Promise<AppSettings>;
+  /** Runs the open thread on this model, and makes it the default for new threads. */
+  selectModel(id: string): Promise<AppSettings>;
   getWorkspace(): Promise<Workspace>;
   pickFolders(): Promise<string[]>;
   createProject(input: ProjectInput): Promise<void>;
@@ -96,6 +225,15 @@ export interface RokuApi {
 export const IPC = {
   getSettings: "settings:get",
   updateSettings: "settings:update",
+  getCatalog: "models:catalog",
+  getProviders: "credentials:providers",
+  addCredential: "credentials:add",
+  updateCredential: "credentials:update",
+  removeCredential: "credentials:remove",
+  addModels: "models:add",
+  updateModel: "models:update",
+  removeModel: "models:remove",
+  selectModel: "models:select",
   getWorkspace: "workspace:get",
   workspaceChanged: "workspace:changed",
   pickFolders: "folders:pick",

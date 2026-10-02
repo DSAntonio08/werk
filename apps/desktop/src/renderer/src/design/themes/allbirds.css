@@ -29,12 +29,16 @@
   --color-hairline: #cdcdcd;
   --color-hairline-soft: #dcd8d0;
   --color-hairline-strong: #212121;
+  --color-input-border: #cdcdcd;
 
   /* Actions: the CTA is always graphite ink with a white label */
   --color-primary: #212121;
   --color-primary-active: #000000;
+  --color-primary-border: transparent;
   --color-primary-disabled: #cdcdcd;
   --color-on-primary: #ffffff;
+  --color-on-primary-active: #ffffff;
+  --color-link-underline: #212121;
   --color-danger: #9c0f0f;
   --color-danger-active: #7e0b0b;
   --color-on-danger: #ffffff;
@@ -111,17 +115,18 @@
   --tracking-badge: 0.6px;
   --transform-badge: uppercase;
 
-  /* Shape: full pill on every interactive surface, 16px on everything else */
+  /* Buttons stay pills. Containers use the xs corner. */
   --radius-xs: 6px;
   --radius-sm: 8px;
+  --radius-control: var(--radius-sm);
   --radius-button: 9999px;
   --radius-button-sm: 9999px;
-  --radius-input: 9999px;
+  --radius-input: var(--radius-xs);
   --radius-chip: 9999px;
-  --radius-card: 16px;
-  --radius-feature: 16px;
-  --radius-dialog: 16px;
-  --radius-composer: 16px;
+  --radius-card: var(--radius-xs);
+  --radius-feature: var(--radius-xs);
+  --radius-dialog: var(--radius-xs);
+  --radius-composer: var(--radius-control);
   --radius-pill: 9999px;
 
   /* Sizes */

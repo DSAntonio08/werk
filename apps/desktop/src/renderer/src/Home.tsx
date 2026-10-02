@@ -1,7 +1,15 @@
 import type { ReactNode } from "react";
+import { CircleAlertIcon } from "lucide-react";
 import type { Project, ThreadSummary } from "../../shared/api";
+import { ArtifactIcon, artifactDetail } from "./artifacts";
 import { relativeTime } from "./Sidebar";
-import { Alert, Button, FeatureCard, FolderIcon, SettingsIcon, ShieldIcon } from "./ui";
+import { Alert, AlertDescription, Button, Card, CheckIcon, ComposeIcon, FolderIcon, PlusIcon, SettingsIcon, ShieldIcon } from "./ui";
+
+const STEPS: { title: string; detail: string; icon: typeof FolderIcon }[] = [
+  { title: "Add folders", detail: "Choose the folders Rokura can read and edit.", icon: FolderIcon },
+  { title: "Describe a task", detail: "Say what you want done, in plain language.", icon: ComposeIcon },
+  { title: "Review the changes", detail: "Look over what Rokura changed before you keep it.", icon: CheckIcon },
+];
 
 const STARTERS: { label: string; prompt: string }[] = [
   {
@@ -24,28 +32,40 @@ const STARTERS: { label: string; prompt: string }[] = [
 
 export function Welcome({ onCreateProject }: { onCreateProject: () => void }) {
   return (
-    <div className="home">
-      <div className="hero">
-        <span className="eyebrow">Welcome to Roku</span>
-        <h1 className="display">A coding agent that works in your folders.</h1>
-        <p className="hero-body">
-          Create a project to get started. A project is one or more folders, and Roku reads and edits code only inside them.
-        </p>
-        <Button variant="primary" size="lg" onClick={onCreateProject}>
-          <FolderIcon />
-          Create project
-        </Button>
-      </div>
-      <div className="feature-grid three">
-        <FeatureCard tone="accent-2" title="Reads before it writes">
-          <p>Explores your code with search and file reads to understand it first.</p>
-        </FeatureCard>
-        <FeatureCard tone="accent-3" title="Asks before changing">
-          <p>Every edit and risky command can wait for your approval.</p>
-        </FeatureCard>
-        <FeatureCard tone="accent-4" title="Stays on your machine">
-          <p>Keys live in your OS keychain. Work happens in a local sandbox.</p>
-        </FeatureCard>
+    <div className="project-page">
+      <div className="settings-form">
+        <div className="project-page-header">
+          <h1 className="project-page-title">Start with a folder.</h1>
+          <p className="muted">Rokura reads and edits code only inside the folders you give it.</p>
+        </div>
+
+        <section className="settings-group">
+          <div className="settings-group-head">
+            <h2 className="settings-group-title">How it works</h2>
+          </div>
+          <Card className="settings-card">
+            {STEPS.map(({ title, detail, icon: Icon }) => (
+              <div key={title} className="item-row">
+                <div className="item-main">
+                  <span className="provider-avatar provider-avatar-neutral item-icon" aria-hidden>
+                    <Icon size={16} />
+                  </span>
+                  <span className="item-text">
+                    <span className="item-name">{title}</span>
+                    <span className="item-detail">{detail}</span>
+                  </span>
+                </div>
+              </div>
+            ))}
+          </Card>
+        </section>
+
+        <div className="project-page-actions">
+          <Button onClick={onCreateProject}>
+            <PlusIcon size={13} />
+            New project
+          </Button>
+        </div>
       </div>
     </div>
   );
@@ -66,17 +86,20 @@ export function StartError({
     <div className="home">
       <div className="hero">
         <span className="eyebrow">Almost there</span>
-        <h1 className="display">Roku can't start yet.</h1>
+        <h1 className="display">Rokura can't start yet.</h1>
         <div className="hero-alert">
-          <Alert tone="error">{error}</Alert>
+          <Alert variant="destructive">
+            <CircleAlertIcon />
+            <AlertDescription>{error}</AlertDescription>
+          </Alert>
         </div>
         {source === "project" ? (
-          <Button variant="primary" size="lg" onClick={onEditProject}>
+          <Button size="lg" onClick={onEditProject}>
             <FolderIcon />
             Edit project
           </Button>
         ) : (
-          <Button variant="primary" size="lg" onClick={onOpenSettings}>
+          <Button size="lg" onClick={onOpenSettings}>
             <SettingsIcon />
             Open settings
           </Button>
@@ -105,11 +128,11 @@ export function NewThread({
     <div className="start">
       <header className="start-header">
         <h1 className="start-title">{project.name}</h1>
-        <p className="start-folders">
-          {project.folders.map((f) => (
-            <span key={f.path} className="start-folder" title={f.path}>
-              <FolderIcon size={12} />
-              {f.name}
+        <p className="start-artifacts">
+          {project.artifacts.map((a) => (
+            <span key={a.id} className="start-artifact" title={a.problem ?? artifactDetail(a)}>
+              <ArtifactIcon kind={a.kind} size={12} />
+              {a.name}
             </span>
           ))}
         </p>
@@ -119,9 +142,9 @@ export function NewThread({
 
       <div className="start-starters">
         {STARTERS.map((s) => (
-          <button key={s.label} className="start-starter" onClick={() => onPick(s.prompt)}>
+          <Button key={s.label} variant="outline" size="sm" onClick={() => onPick(s.prompt)}>
             {s.label}
-          </button>
+          </Button>
         ))}
       </div>
 
@@ -131,7 +154,7 @@ export function NewThread({
           <ul>
             {recent.map((t) => (
               <li key={t.id}>
-                <button className="start-thread" onClick={() => void window.roku.openThread(t.id)}>
+                <button className="start-thread" onClick={() => void window.rokura.openThread(t.id)}>
                   <span className="start-thread-title">{t.title}</span>
                   <span className="start-thread-time">{relativeTime(t.updatedAt)}</span>
                 </button>

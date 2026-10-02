@@ -1,7 +1,9 @@
 @import "@fontsource-variable/inter";
 @import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/source-serif-4";
 @import "./tokens.css";
 @import "./themes/allbirds.css";
+@import "./themes/mailchimp.css";
 @import "./components.css";
 
 *,

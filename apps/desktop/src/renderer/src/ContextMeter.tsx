@@ -1,5 +1,5 @@
-import type { Usage } from "@roku/protocol";
-import { Button, ComposeIcon, Popover, cx } from "./ui";
+import type { Usage } from "@rokura/protocol";
+import { Button, ComposeIcon, Popover, PopoverContent, PopoverTrigger, cx } from "./ui";
 
 const WARN_AT = 0.7;
 const CRITICAL_AT = 0.9;
@@ -22,50 +22,51 @@ export function ContextMeter({
   const level = ratio >= CRITICAL_AT ? "critical" : ratio >= WARN_AT ? "warn" : "ok";
 
   return (
-    <Popover
-      label={`Context ${percent}% used`}
-      trigger={<Ring ratio={ratio} level={level} />}
-      triggerClassName="context-trigger"
-    >
-      <div className="context-panel">
-        <div className="context-head">
-          <span className="eyebrow">Context window</span>
-          <span className={cx("context-percent", `context-${level}`)}>{percent}%</span>
-        </div>
-        <div className="context-bar">
-          <div className={cx("context-bar-fill", `context-${level}`)} style={{ width: `${Math.max(ratio * 100, 1)}%` }} />
-        </div>
-        <p className="context-summary">
-          {compact(contextTokens)} of {compact(contextWindow)} tokens used
-        </p>
-
-        <dl className="context-stats">
-          <dt>This chat</dt>
-          <dd>
-            <Stat label="Input" value={usage.inputTokens} />
-            <Stat label="Output" value={usage.outputTokens} />
-          </dd>
-          {lastTurn && (
-            <>
-              <dt>Last turn</dt>
-              <dd>
-                <Stat label="Input" value={lastTurn.inputTokens} />
-                <Stat label="Output" value={lastTurn.outputTokens} />
-              </dd>
-            </>
-          )}
-        </dl>
-
-        {level !== "ok" && (
-          <div className="context-hint">
-            <p>The agent may lose track of earlier details as the context fills up.</p>
-            <Button size="sm" onClick={onNewChat}>
-              <ComposeIcon size={13} />
-              New chat
-            </Button>
+    <Popover>
+      <PopoverTrigger className="context-trigger" aria-label={`Context ${percent}% used`}>
+        <Ring ratio={ratio} level={level} />
+      </PopoverTrigger>
+      <PopoverContent align="end" className="w-72">
+        <div className="context-panel">
+          <div className="context-head">
+            <span className="eyebrow">Context window</span>
+            <span className={cx("context-percent", `context-${level}`)}>{percent}%</span>
           </div>
-        )}
-      </div>
+          <div className="context-bar">
+            <div className={cx("context-bar-fill", `context-${level}`)} style={{ width: `${Math.max(ratio * 100, 1)}%` }} />
+          </div>
+          <p className="context-summary">
+            {compact(contextTokens)} of {compact(contextWindow)} tokens used
+          </p>
+
+          <dl className="context-stats">
+            <dt>This chat</dt>
+            <dd>
+              <Stat label="Input" value={usage.inputTokens} />
+              <Stat label="Output" value={usage.outputTokens} />
+            </dd>
+            {lastTurn && (
+              <>
+                <dt>Last turn</dt>
+                <dd>
+                  <Stat label="Input" value={lastTurn.inputTokens} />
+                  <Stat label="Output" value={lastTurn.outputTokens} />
+                </dd>
+              </>
+            )}
+          </dl>
+
+          {level !== "ok" && (
+            <div className="context-hint">
+              <p>The agent may lose track of earlier details as the context fills up.</p>
+              <Button size="sm" onClick={onNewChat}>
+                <ComposeIcon size={13} />
+                New chat
+              </Button>
+            </div>
+          )}
+        </div>
+      </PopoverContent>
     </Popover>
   );
 }

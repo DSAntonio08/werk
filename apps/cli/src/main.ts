@@ -1,12 +1,13 @@
 import { existsSync } from "node:fs";
+import { homedir } from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
-import { resolveModel, Session } from "@roku/core";
-import { ApprovalPolicy, type CoreEvent } from "@roku/protocol";
-import { LocalSandbox } from "@roku/sandbox";
+import { loadCatalog, modelFromSpec, resolveModel, Session, validEffort } from "@rokura/core";
+import { ApprovalPolicy, type CoreEvent } from "@rokura/protocol";
+import { LocalSandbox } from "@rokura/sandbox";
 
-const HELP = `roku - a coding agent (phase 0 CLI harness)
+const HELP = `rokura - a coding agent (phase 0 CLI harness)
 
 Usage:
   pnpm cli [options]            interactive session
@@ -14,7 +15,8 @@ Usage:
 
 Options:
   -C, --cwd <dir>       workspace root (default: current directory)
-  -m, --model <spec>    anthropic[:model] or openai[:model] (default: $ROKU_MODEL, else by available key)
+  -m, --model <spec>    <provider>[:<model>], e.g. anthropic, openai:gpt-5.5 (default: $ROKURA_MODEL, else by available key)
+  -e, --effort <level>  reasoning effort for models that support it (default: the lowest that still reasons)
   -p, --policy <mode>   read-only | ask | auto (default: ask)
       --no-sandbox      run commands without OS isolation
       --allow-network   let sandboxed commands use the network
@@ -22,13 +24,14 @@ Options:
 
 Environment:
   ANTHROPIC_API_KEY, OPENAI_API_KEY   provider keys (a .env file in the workspace or repo root is loaded)
-  ROKU_MODEL                          default model spec, e.g. anthropic:claude-sonnet-5-5`;
+  ROKURA_MODEL                          default model spec, e.g. anthropic:claude-sonnet-5-5`;
 
 const { values: flags, positionals } = parseArgs({
   allowPositionals: true,
   options: {
     cwd: { type: "string", short: "C" },
     model: { type: "string", short: "m" },
+    effort: { type: "string", short: "e" },
     policy: { type: "string", short: "p", default: "ask" },
     "no-sandbox": { type: "boolean", default: false },
     "allow-network": { type: "boolean", default: false },
@@ -56,17 +59,30 @@ const sandbox = new LocalSandbox({
 });
 
 let resolved;
+let resolvedEffort: string | null = null;
 try {
-  resolved = resolveModel(flags.model);
+  const catalog = await loadCatalog({ cacheFile: path.join(homedir(), ".cache", "rokura", "models.json") });
+  const config = modelFromSpec(catalog, flags.model ?? process.env.ROKURA_MODEL);
+  if (flags.effort) {
+    if (!config.reasoning) throw new Error(`${config.name} has no reasoning effort to set.`);
+    if (validEffort(config.reasoning, flags.effort) !== flags.effort) {
+      throw new Error(`${config.name} supports effort: ${config.reasoning.levels.join(", ")}.`);
+    }
+    config.effort = flags.effort;
+  }
+  resolved = resolveModel(config);
+  resolvedEffort = validEffort(config.reasoning, config.effort);
 } catch (err) {
   console.error(styleText("red", (err as Error).message));
   process.exit(1);
 }
 
+const effortNote = resolvedEffort ? ` (${resolvedEffort} effort)` : "";
+
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const dim = (s: string) => styleText("dim", s);
 
-const session = new Session({ model: resolved.model, sandbox, policy, onEvent: render });
+const session = new Session({ model: resolved.model, providerOptions: resolved.providerOptions, sandbox, policy, onEvent: render });
 
 let atLineStart = true;
 function write(s: string) {
@@ -148,7 +164,7 @@ rl.on("SIGINT", () => {
 });
 
 console.log(
-  `${styleText("bold", "roku")} ${dim(`· ${resolved.label} · policy: ${policy} · ${root}`)}\n${dim(sandbox.description)}`,
+  `${styleText("bold", "rokura")} ${dim(`· ${resolved.label}${effortNote} · policy: ${policy} · ${root}`)}\n${dim(sandbox.description)}`,
 );
 
 const oneShot = positionals.join(" ").trim();
