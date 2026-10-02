@@ -1,8 +1,4 @@
 {
-  "extends": "../../tsconfig.base.json",
-  "compilerOptions": {
-    "module": "ESNext",
-    "moduleResolution": "Bundler"
-  },
-  "include": ["electron.vite.config.ts", "src/main", "src/preload", "src/shared"]
+  "extends": "@rokura/config/tsconfig.bundler.json",
+  "include": ["electron.vite.config.ts", "src/main", "src/preload", "src/shared", "test"]
 }

@@ -20,6 +20,7 @@
     "zod": "^4.6.5"
   },
   "devDependencies": {
-    "@ai-sdk/provider": "^4.0.19"
+    "@ai-sdk/provider": "^4.0.19",
+    "@rokura/config": "workspace:*"
   }
 }

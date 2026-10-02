@@ -11,5 +11,8 @@
     "@rokura/core": "workspace:*",
     "@rokura/protocol": "workspace:*",
     "@rokura/sandbox": "workspace:*"
+  },
+  "devDependencies": {
+    "@rokura/config": "workspace:*"
   }
 }

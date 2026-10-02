@@ -2,21 +2,29 @@
   "name": "rokura",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@8.6.2",
+  "packageManager": "pnpm@10.34.6",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
     "desktop": "pnpm --filter @rokura/desktop dev",
-    "desktop:build": "pnpm --filter @rokura/desktop build",
+    "desktop:build": "turbo run build --filter=@rokura/desktop",
     "cli": "pnpm --silent --filter @rokura/cli start",
     "typecheck": "turbo run typecheck",
-    "test": "turbo run test"
+    "test": "turbo run test",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "boundaries": "turbo boundaries",
+    "check": "pnpm lint && pnpm boundaries && turbo run typecheck test"
   },
   "pnpm": {
-    "onlyBuiltDependencies": ["electron", "esbuild"]
+    "onlyBuiltDependencies": [
+      "electron",
+      "esbuild"
+    ]
   },
   "devDependencies": {
+    "@biomejs/biome": "2.5.15",
     "@types/node": "^24.19.0",
     "tsx": "^4.23.15",
     "turbo": "^2.11.5",

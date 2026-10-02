@@ -1,4 +1,4 @@
 {
-  "extends": "../../tsconfig.base.json",
+  "extends": "@rokura/config/tsconfig.node.json",
   "include": ["src", "test"]
 }

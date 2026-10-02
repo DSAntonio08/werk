@@ -1,9 +1,3 @@
 {
-  "extends": "./tsconfig.web.json",
-  "compilerOptions": {
-    "baseUrl": ".",
-    "paths": {
-      "@/*": ["./src/renderer/src/*"]
-    }
-  }
+  "extends": "./tsconfig.web.json"
 }
