@@ -1,29 +1,13 @@
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { basename, isAbsolute, resolve } from "node:path";
-import type { Artifact, ArtifactInput } from "../shared/api";
+import type { ArtifactInput } from "../shared/inputs";
+import type { Artifact } from "../shared/types";
 
 type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K> : never;
 
 /** An artifact as saved; `problem` is worked out when it's read. */
 export type StoredArtifact = DistributiveOmit<Artifact, "problem">;
-
-/** Validates artifact inputs from the renderer. */
-export function parseArtifactInputs(raw: unknown): ArtifactInput[] {
-  if (!Array.isArray(raw)) throw new Error("Invalid artifacts.");
-  return raw.map((a: unknown): ArtifactInput => {
-    const input = a as Partial<ArtifactInput>;
-    if (input?.id !== undefined && typeof input.id !== "string") throw new Error("Invalid artifact.");
-    switch (input?.kind) {
-      case "folder":
-        if (typeof input.path !== "string" || !isAbsolute(input.path))
-          throw new Error("A folder needs an absolute path.");
-        return { id: input.id, kind: "folder", path: input.path };
-      default:
-        throw new Error(`Unknown artifact kind: ${String(input?.kind)}`);
-    }
-  });
-}
 
 /**
  * Turns inputs into stored artifacts. Duplicates are dropped, existing artifacts keep their id

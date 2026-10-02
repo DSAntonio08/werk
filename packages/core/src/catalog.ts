@@ -1,9 +1,9 @@
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
+import type { AdapterId } from "@rokura/protocol";
 import snapshot from "./catalog-snapshot.json" with { type: "json" };
 
-/** The AI SDK adapters Rokura can drive a model with. */
-export type AdapterId = "anthropic" | "openai" | "openai-compatible";
+export type { AdapterId };
 
 /** Maps a models.dev `npm` package to the adapter that speaks to it. */
 const ADAPTER_BY_NPM: Record<string, AdapterId> = {

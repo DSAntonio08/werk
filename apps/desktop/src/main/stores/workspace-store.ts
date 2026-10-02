@@ -4,7 +4,8 @@ import { basename, join } from "node:path";
 import type { SessionOptions } from "@rokura/core";
 import type { CoreEvent } from "@rokura/protocol";
 import { app } from "electron";
-import type { Project, ProjectInput } from "../../shared/api";
+import type { ProjectInput } from "../../shared/inputs";
+import type { Project } from "../../shared/types";
 import { migrateLegacyFolders, normalizeArtifacts, type StoredArtifact, toPublicArtifact } from "../artifacts";
 
 export type History = NonNullable<SessionOptions["history"]>;

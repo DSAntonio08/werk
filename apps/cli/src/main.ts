@@ -4,7 +4,7 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 import { loadCatalog, modelFromSpec, type ResolvedModel, resolveModel, Session, validEffort } from "@rokura/core";
-import { ApprovalPolicy, type CoreEvent } from "@rokura/protocol";
+import { ApprovalPolicy, type CoreEvent, toolCallSubject } from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
 
 const HELP = `rokura - a coding agent (phase 0 CLI harness)
@@ -115,7 +115,7 @@ function render(e: CoreEvent) {
       write(dim(e.chunk));
       break;
     case "tool.finished":
-      line(e.ok ? styleText("green", `  ✓ ${e.summary}`) : styleText("yellow", `  ✗ ${e.summary}`));
+      line(e.ok ? styleText("green", `  ✓ ${e.summary}`) : styleText("magentaBright", `  ✗ ${e.summary}`));
       break;
     case "approval.request":
       void askApproval(e);
@@ -128,7 +128,7 @@ function render(e: CoreEvent) {
       else if (e.status === "failed") line(`${styleText("red", `Turn failed: ${e.error}`)} ${tokens}`);
       else
         line(
-          `${styleText("yellow", e.status === "cancelled" ? "Cancelled." : "Stopped: step limit reached.")} ${tokens}`,
+          `${styleText("magentaBright", e.status === "cancelled" ? "Cancelled." : "Stopped: step limit reached.")} ${tokens}`,
         );
       break;
     }
@@ -138,12 +138,12 @@ function render(e: CoreEvent) {
 async function askApproval(e: Extract<CoreEvent, { type: "approval.request" }>) {
   const { action } = e;
   if (action.kind === "exec") {
-    line(`${styleText(["bold", "yellow"], "Run command?")} ${action.command}`);
+    line(`${styleText(["bold", "magentaBright"], "Run command?")} ${action.command}`);
   } else {
-    line(styleText(["bold", "yellow"], `Write ${action.path}?`));
+    line(styleText(["bold", "magentaBright"], `Write ${action.path}?`));
     line(action.preview.split("\n").map(colorDiffLine).join("\n"));
   }
-  const answer = (await rl.question(styleText("yellow", "[y]es / [n]o / or type feedback: "))).trim();
+  const answer = (await rl.question(styleText("magentaBright", "[y]es / [n]o / or type feedback: "))).trim();
   atLineStart = true;
   const approved = /^y(es)?$/i.test(answer);
   const note = approved || answer === "" || /^no?$/i.test(answer) ? undefined : answer;
@@ -163,9 +163,7 @@ function colorDiffLine(l: string): string {
 
 function describeInput(input: unknown): string {
   if (!input || typeof input !== "object") return "";
-  const o = input as Record<string, unknown>;
-  const main = o.command ?? o.path ?? o.pattern ?? o.glob;
-  const s = typeof main === "string" ? main : JSON.stringify(o);
+  const s = toolCallSubject(input) ?? JSON.stringify(input);
   return s.length > 120 ? `${s.slice(0, 117)}...` : s;
 }
 

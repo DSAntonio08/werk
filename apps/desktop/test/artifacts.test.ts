@@ -3,13 +3,7 @@ import { mkdirSync, mkdtempSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import {
-  artifactProblem,
-  migrateLegacyFolders,
-  normalizeArtifacts,
-  parseArtifactInputs,
-  sandboxMounts,
-} from "../src/main/artifacts.ts";
+import { artifactProblem, migrateLegacyFolders, normalizeArtifacts, sandboxMounts } from "../src/main/artifacts.ts";
 
 function dirs(...names: string[]) {
   const base = mkdtempSync(path.join(tmpdir(), "rokura-artifacts-"));
@@ -86,13 +80,4 @@ test("projects saved with folders migrate to artifacts, keeping names", () => {
     { id: undefined, kind: "folder", name: "core", path: "/work/core" },
   );
   assert.equal(migrateLegacyFolders({ artifacts: migrated! }), null);
-});
-
-test("artifact inputs from the renderer are validated", () => {
-  assert.deepEqual(parseArtifactInputs([{ kind: "folder", path: "/a" }]), [
-    { id: undefined, kind: "folder", path: "/a" },
-  ]);
-  assert.throws(() => parseArtifactInputs([{ kind: "folder", path: "relative" }]), /absolute path/);
-  assert.throws(() => parseArtifactInputs([{ kind: "note", text: "hi" }]), /Unknown artifact kind/);
-  assert.throws(() => parseArtifactInputs("nope"), /Invalid artifacts/);
 });

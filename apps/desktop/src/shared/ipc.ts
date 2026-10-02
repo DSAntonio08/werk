@@ -1,0 +1,78 @@
+import { ClientMsg, type CoreEvent } from "@rokura/protocol";
+import { z } from "zod";
+import {
+  AddModelInput,
+  CredentialInput,
+  CredentialUpdate,
+  Id,
+  ModelUpdate,
+  ProjectInput,
+  SettingsUpdate,
+} from "./inputs";
+import type { invokeChannels, pushChannels } from "./ipc-channels";
+import type { AppSettings, CatalogProviderSummary, ProviderSummary, SessionInfo, Workspace } from "./types";
+
+/**
+ * The renderer <-> main contract. Each entry is one `ipcRenderer.invoke` call on the channel of
+ * the same name in `invokeChannels`: a schema for its arguments, checked in main before the
+ * handler runs, and its result type. The preload API and the main handler table derive from it.
+ */
+interface InvokeDef<Args extends z.ZodTuple, Result> {
+  args: Args;
+  /** Type-only marker for the result. */
+  result?: Result;
+}
+
+const returns =
+  <Result = void>() =>
+  <Args extends z.ZodTuple>(args: Args): InvokeDef<Args, Result> => ({ args });
+
+const none = z.tuple([]);
+
+export const invokes = {
+  getSettings: returns<AppSettings>()(none),
+  updateSettings: returns<AppSettings>()(z.tuple([SettingsUpdate])),
+  getCatalog: returns<CatalogProviderSummary[]>()(none),
+  getProviders: returns<ProviderSummary[]>()(none),
+  addCredential: returns<AppSettings>()(z.tuple([CredentialInput])),
+  updateCredential: returns<AppSettings>()(z.tuple([Id, CredentialUpdate])),
+  removeCredential: returns<AppSettings>()(z.tuple([Id])),
+  addModels: returns<AppSettings>()(z.tuple([z.array(AddModelInput).max(200)])),
+  updateModel: returns<AppSettings>()(z.tuple([Id, ModelUpdate])),
+  removeModel: returns<AppSettings>()(z.tuple([Id])),
+  /** Runs the open thread on this model, and makes it the default for new threads. */
+  selectModel: returns<AppSettings>()(z.tuple([Id])),
+  getWorkspace: returns<Workspace>()(none),
+  pickFolders: returns<string[]>()(none),
+  createProject: returns()(z.tuple([ProjectInput])),
+  updateProject: returns()(z.tuple([Id, ProjectInput])),
+  deleteProject: returns()(z.tuple([Id])),
+  /** Selects the project with a blank thread; the thread is created when its first message is sent. */
+  newThread: returns()(z.tuple([Id])),
+  openThread: returns()(z.tuple([Id])),
+  renameThread: returns()(z.tuple([Id, z.string().max(200)])),
+  deleteThread: returns()(z.tuple([Id])),
+  getSession: returns<SessionInfo>()(none),
+  send: returns()(z.tuple([ClientMsg])),
+} satisfies Record<keyof typeof invokeChannels, InvokeDef<z.ZodTuple, unknown>>;
+
+export interface Pushes {
+  event: CoreEvent;
+  sessionChanged: SessionInfo;
+  workspaceChanged: Workspace;
+}
+
+type PushName = keyof typeof pushChannels;
+
+export type Invokes = typeof invokes;
+export type InvokeName = keyof Invokes;
+/** Arguments as the handler receives them, after parsing. */
+export type InvokeArgs<K extends InvokeName> = z.output<Invokes[K]["args"]>;
+export type InvokeResult<K extends InvokeName> = Invokes[K] extends InvokeDef<z.ZodTuple, infer R> ? R : never;
+
+/** The API the preload script exposes to the renderer as `window.rokura`. */
+export type RokuraApi = { platform: string } & {
+  [K in InvokeName]: (...args: z.input<Invokes[K]["args"]>) => Promise<InvokeResult<K>>;
+} & {
+  [K in PushName as `on${Capitalize<K>}`]: (listener: (payload: Pushes[K]) => void) => () => void;
+};

@@ -15,20 +15,16 @@ import {
   snapshotCatalog,
   validEffort,
 } from "@rokura/core";
-import type { ApprovalPolicy } from "@rokura/protocol";
+import type { AdapterId, ApprovalPolicy } from "@rokura/protocol";
 import { app, safeStorage } from "electron";
 import type {
-  AdapterKind,
   AddModelInput,
-  AppSettings,
   CredentialInput,
-  CredentialSummary,
   CredentialUpdate,
-  ModelSummary,
   ModelUpdate,
-  ProviderInfo,
   SettingsUpdate,
-} from "../../shared/api";
+} from "../../shared/inputs";
+import type { AppSettings, CredentialSummary, ModelSummary, ProviderSummary } from "../../shared/types";
 
 /** Providers that always show up in Settings so their key can be added before any model is. */
 export const PRESET_PROVIDERS = ["anthropic", "openai"] as const;
@@ -38,7 +34,7 @@ interface StoredCredential {
   id: string;
   name: string;
   providerId: string;
-  adapter: AdapterKind;
+  adapter: AdapterId;
   baseURL?: string;
   apiKey?: string;
 }
@@ -136,7 +132,7 @@ export class SettingsStore {
   }
 
   /** Saves a credential and connects the models of its provider that have none yet. */
-  addCredential(input: CredentialInput, providers: ProviderInfo[]): string {
+  addCredential(input: CredentialInput, providers: ProviderSummary[]): string {
     const apiKey = input.apiKey.trim();
     if (!apiKey) throw new Error("Enter an API key.");
     const provider = providers.find((p) => p.id === input.providerId);
@@ -250,7 +246,7 @@ export class SettingsStore {
   }
 
   /** Checks a credential exists and, when `adapter` is given, speaks the same API as the model. */
-  private checkedCredential(id: string | undefined, adapter?: AdapterKind): string | undefined {
+  private checkedCredential(id: string | undefined, adapter?: AdapterId): string | undefined {
     if (!id) return undefined;
     const credential = this.data.credentials.find((c) => c.id === id);
     if (!credential) throw new Error("Credential not found.");

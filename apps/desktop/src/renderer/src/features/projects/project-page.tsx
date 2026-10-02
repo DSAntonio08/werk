@@ -1,4 +1,5 @@
-import type { ArtifactInput, Project } from "@shared/api";
+import type { ArtifactInput } from "@shared/inputs";
+import type { Project } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { Field, FieldLabel } from "@/components/field";
@@ -12,6 +13,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { ipcErrorMessage } from "@/lib/ipc-error";
 import { ADDABLE_KINDS, ArtifactIcon, artifactDetail, draftName } from "./artifacts";
 
 interface Draft {
@@ -51,7 +53,7 @@ export function ProjectPage({ project, onClose }: { project?: Project; onClose: 
       else await window.rokura.createProject(input);
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
+      setError(ipcErrorMessage(err));
     }
   };
 

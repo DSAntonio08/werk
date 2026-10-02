@@ -1,5 +1,5 @@
-import type { ApprovalPolicy } from "@rokura/protocol";
-import type { AppSettings, Project, SessionInfo, Workspace } from "@shared/api";
+import { type ApprovalPolicy, toolCallSubject } from "@rokura/protocol";
+import type { AppSettings, Project, SessionInfo, Workspace } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { ChipSelect } from "@/components/chip-select";
@@ -32,6 +32,7 @@ import { artifactDetail, ProjectPage } from "@/features/projects";
 import { POLICIES, SETTINGS_TABS, SettingsPage, type SettingsTabId } from "@/features/settings";
 import { Sidebar } from "@/features/sidebar";
 import { emptyTranscript, type Item, reduce } from "@/features/transcript";
+import { ipcErrorMessage } from "@/lib/ipc-error";
 import { capitalize, effortBars } from "@/lib/model-format";
 import { cn } from "@/lib/utils";
 
@@ -95,7 +96,7 @@ export function App() {
     try {
       await window.rokura.send({ type: "session.message", text });
     } catch (err) {
-      dispatch({ type: "error", text: cleanIpcError(err) });
+      dispatch({ type: "error", text: ipcErrorMessage(err) });
     }
   }, []);
 
@@ -492,11 +493,11 @@ function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
       <summary>
         <span className="tool-status">{icon}</span>
         <span className="tool-name">{item.tool}</span>
-        <span className="tool-detail">{item.summary ?? describeInput(item.input)}</span>
+        <span className="tool-detail">{item.summary ?? toolCallSubject(item.input) ?? ""}</span>
         <ChevronRightIcon size={12} className="tool-chevron" />
       </summary>
       {item.tool === "read_file" && item.status === "ok" ? (
-        <FileExcerpt output={item.output} path={describeInput(item.input)} />
+        <FileExcerpt output={item.output} path={toolCallSubject(item.input) ?? ""} />
       ) : item.tool === "list_files" && item.status === "ok" ? (
         <FileTree output={item.output} />
       ) : (
@@ -677,16 +678,4 @@ function Composer({
       </div>
     </div>
   );
-}
-
-function describeInput(input: unknown): string {
-  if (!input || typeof input !== "object") return "";
-  const o = input as Record<string, unknown>;
-  const main = o.command ?? o.path ?? o.pattern ?? o.glob;
-  return typeof main === "string" ? main : "";
-}
-
-function cleanIpcError(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err);
-  return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }

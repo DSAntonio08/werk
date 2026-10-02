@@ -1,14 +1,6 @@
 import type { ApprovalPolicy } from "@rokura/protocol";
-import type {
-  AddModelInput,
-  AppSettings,
-  CredentialInput,
-  CredentialSummary,
-  CredentialUpdate,
-  ModelSummary,
-  ModelUpdate,
-  SettingsUpdate,
-} from "@shared/api";
+import type { AddModelInput, CredentialInput, CredentialUpdate, ModelUpdate, SettingsUpdate } from "@shared/inputs";
+import type { AppSettings, CredentialSummary, ModelSummary } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { ChipSelect } from "@/components/chip-select";
@@ -18,6 +10,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { ipcErrorMessage } from "@/lib/ipc-error";
 import { capitalize, effortBars, formatTokens } from "@/lib/model-format";
 import { AddCredentialDialog } from "./add-credential-dialog";
 import { AddModelDialog } from "./add-model-dialog";
@@ -107,7 +100,7 @@ function ModelsTab({
       await action();
       setError(null);
     } catch (err) {
-      setError(cleanError(err));
+      setError(ipcErrorMessage(err));
     }
   };
 
@@ -416,9 +409,4 @@ function AgentTab({ settings, onSave }: { settings: AppSettings; onSave: Save })
       <p className="settings-group-hint">Applies to every project and takes effect immediately.</p>
     </section>
   );
-}
-
-function cleanError(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err);
-  return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }

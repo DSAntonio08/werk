@@ -9,29 +9,17 @@ import {
   Session,
   snapshotCatalog,
 } from "@rokura/core";
-import { ClientMsg, type CoreEvent } from "@rokura/protocol";
+import type { CoreEvent } from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
-import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from "electron";
-import {
-  type CatalogProviderInfo,
-  IPC,
-  type ProjectInput,
-  type ProviderInfo,
-  type SessionInfo,
-  type ThreadStatus,
-  type Workspace,
-} from "../shared/api";
-import { artifactProblem, parseArtifactInputs, sandboxMounts } from "./artifacts";
+import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, shell } from "electron";
+import type { ProjectInput } from "../shared/inputs";
+import type { Pushes } from "../shared/ipc";
+import { pushChannels } from "../shared/ipc-channels";
+import type { SessionInfo, ThreadStatus, Workspace } from "../shared/types";
+import { artifactProblem, sandboxMounts } from "./artifacts";
+import { type Handlers, registerHandlers } from "./ipc/register";
 import { PRESET_PROVIDERS, SettingsStore } from "./stores/settings-store";
 import { type History, WorkspaceStore } from "./stores/workspace-store";
-import {
-  parseAddModels,
-  parseCredentialInput,
-  parseCredentialUpdate,
-  parseId,
-  parseModelUpdate,
-  parseSettingsUpdate,
-} from "./validate";
 
 /** A thread that has been opened since launch. Its session is created lazily and dropped when settings change. */
 interface LiveThread {
@@ -83,8 +71,8 @@ function createWindow(): void {
   });
 }
 
-function sendToRenderer(channel: string, payload: unknown): void {
-  if (win && !win.isDestroyed()) win.webContents.send(channel, payload);
+function push<K extends keyof Pushes>(name: K, payload: Pushes[K]): void {
+  if (win && !win.isDestroyed()) win.webContents.send(pushChannels[name], payload);
 }
 
 function workspace(): Workspace {
@@ -145,11 +133,11 @@ function sessionInfo(): SessionInfo {
 }
 
 function broadcastWorkspace(): void {
-  sendToRenderer(IPC.workspaceChanged, workspace());
+  push("workspaceChanged", workspace());
 }
 
 function broadcastSession(): void {
-  sendToRenderer(IPC.sessionChanged, sessionInfo());
+  push("sessionChanged", sessionInfo());
 }
 
 function activate(projectId: string | null, threadId: string | null): void {
@@ -207,7 +195,7 @@ function onSessionEvent(threadId: string, event: CoreEvent): void {
   if (quitting) return;
   const t = liveThread(threadId);
   t.events.push(event);
-  sendToRenderer(IPC.event, event);
+  push("event", event);
 
   const status: ThreadStatus =
     event.type === "turn.finished" ? "idle" : event.type === "approval.request" ? "waiting" : "running";
@@ -257,12 +245,10 @@ function discardThread(id: string): void {
   live.delete(id);
 }
 
-function validProjectInput(raw: unknown): ProjectInput {
-  const input = raw as ProjectInput;
-  if (typeof input?.name !== "string") throw new Error("Invalid project.");
-  const artifacts = parseArtifactInputs(input.artifacts);
-  if (!artifacts.some((a) => a.kind === "folder")) throw new Error("Add at least one folder.");
-  return { name: input.name, artifacts };
+/** Projects need a folder: it is where shell commands run. */
+function requireFolder(input: ProjectInput): ProjectInput {
+  if (!input.artifacts.some((a) => a.kind === "folder")) throw new Error("Add at least one folder.");
+  return input;
 }
 
 /** Whether an IPC call comes from the app's own page, not from a frame or page that got loaded some other way. */
@@ -273,20 +259,7 @@ function trustedSender(e: IpcMainInvokeEvent): boolean {
   return url.startsWith(pathToFileURL(join(__dirname, "../renderer/")).href);
 }
 
-function registerIpc(): void {
-  // Every handler rejects calls from anything but the app's own window.
-  const handle = ipcMain.handle.bind(ipcMain);
-  const ipc = {
-    handle(channel: string, listener: (e: IpcMainInvokeEvent, ...args: any[]) => unknown) {
-      handle(channel, (e, ...args) => {
-        if (!trustedSender(e)) throw new Error("Blocked IPC from an untrusted sender.");
-        return listener(e, ...args);
-      });
-    },
-  };
-
-  ipc.handle(IPC.getSettings, () => settings.toPublic(catalog));
-
+function handlers(): Handlers {
   const publicSettings = () => settings.toPublic(catalog);
   const settingsChanged = () => {
     invalidateSessions();
@@ -294,170 +267,165 @@ function registerIpc(): void {
     return publicSettings();
   };
 
-  ipc.handle(IPC.updateSettings, (_e, raw: unknown) => {
-    settings.update(parseSettingsUpdate(raw));
-    return settingsChanged();
-  });
+  return {
+    getSettings: publicSettings,
 
-  // Preset providers, plus any provider the user has a credential for, can have models added from the catalog.
-  ipc.handle(IPC.getCatalog, (): CatalogProviderInfo[] => {
-    const ids = new Set<string>(PRESET_PROVIDERS);
-    for (const c of settings.credentials) ids.add(c.providerId);
-    return [...ids].flatMap((id) => {
-      const p = catalog[id];
-      return p
-        ? [
-            {
-              id: p.id,
-              name: p.name,
-              models: p.models.map(({ id, name, contextWindow, reasoning, cost, releaseDate }) => ({
-                id,
-                name,
-                contextWindow,
-                reasoning,
-                cost,
-                releaseDate,
-              })),
-            },
-          ]
-        : [];
-    });
-  });
+    updateSettings(update) {
+      settings.update(update);
+      return settingsChanged();
+    },
 
-  ipc.handle(IPC.getProviders, (): ProviderInfo[] =>
-    listProviders(catalog).map(({ id, name, adapter, baseURL, env }) => ({
-      id,
-      name,
-      adapter,
-      baseURL,
-      envKey: env[0],
-    })),
-  );
+    // Preset providers, plus any provider the user has a credential for, can have models added from the catalog.
+    getCatalog() {
+      const ids = new Set<string>(PRESET_PROVIDERS);
+      for (const c of settings.credentials) ids.add(c.providerId);
+      return [...ids].flatMap((id) => {
+        const p = catalog[id];
+        if (!p) return [];
+        const models = p.models.map(({ id, name, contextWindow, reasoning, cost, releaseDate }) => ({
+          id,
+          name,
+          contextWindow,
+          reasoning,
+          cost,
+          releaseDate,
+        }));
+        return [{ id: p.id, name: p.name, models }];
+      });
+    },
 
-  ipc.handle(IPC.addCredential, (_e, raw: unknown) => {
-    settings.addCredential(parseCredentialInput(raw), listProviders(catalog));
-    return settingsChanged();
-  });
+    getProviders: () =>
+      listProviders(catalog).map(({ id, name, adapter, baseURL, env }) => ({
+        id,
+        name,
+        adapter,
+        baseURL,
+        envKey: env[0],
+      })),
 
-  ipc.handle(IPC.updateCredential, (_e, id: unknown, raw: unknown) => {
-    settings.updateCredential(parseId(id), parseCredentialUpdate(raw));
-    return settingsChanged();
-  });
+    addCredential(input) {
+      settings.addCredential(input, listProviders(catalog));
+      return settingsChanged();
+    },
 
-  ipc.handle(IPC.removeCredential, (_e, id: unknown) => {
-    settings.removeCredential(parseId(id));
-    return settingsChanged();
-  });
+    updateCredential(id, update) {
+      settings.updateCredential(id, update);
+      return settingsChanged();
+    },
 
-  ipc.handle(IPC.addModels, (_e, raw: unknown) => {
-    settings.addModels(parseAddModels(raw), catalog);
-    return settingsChanged();
-  });
+    removeCredential(id) {
+      settings.removeCredential(id);
+      return settingsChanged();
+    },
 
-  ipc.handle(IPC.updateModel, (_e, id: unknown, raw: unknown) => {
-    settings.updateModel(parseId(id), parseModelUpdate(raw));
-    return settingsChanged();
-  });
+    addModels(inputs) {
+      settings.addModels(inputs, catalog);
+      return settingsChanged();
+    },
 
-  ipc.handle(IPC.removeModel, (_e, id: unknown) => {
-    settings.removeModel(parseId(id));
-    return settingsChanged();
-  });
+    updateModel(id, update) {
+      settings.updateModel(id, update);
+      return settingsChanged();
+    },
 
-  ipc.handle(IPC.selectModel, (_e, raw: unknown) => {
-    const id = parseId(raw);
-    if (!settings.model(id)) throw new Error("Model not found.");
-    settings.update({ defaultModelId: id });
-    const threadId = store.activeThreadId;
-    if (threadId) {
-      store.updateThread(threadId, { modelId: id });
-      invalidateThread(threadId);
-    }
-    broadcastSession();
-    return publicSettings();
-  });
+    removeModel(id) {
+      settings.removeModel(id);
+      return settingsChanged();
+    },
 
-  ipc.handle(IPC.getWorkspace, () => workspace());
+    selectModel(id) {
+      if (!settings.model(id)) throw new Error("Model not found.");
+      settings.update({ defaultModelId: id });
+      const threadId = store.activeThreadId;
+      if (threadId) {
+        store.updateThread(threadId, { modelId: id });
+        invalidateThread(threadId);
+      }
+      broadcastSession();
+      return publicSettings();
+    },
 
-  ipc.handle(IPC.pickFolders, async () => {
-    const result = await dialog.showOpenDialog(win!, {
-      title: "Add folders",
-      properties: ["openDirectory", "createDirectory", "multiSelections"],
-      defaultPath: app.getPath("home"),
-    });
-    return result.canceled ? [] : result.filePaths;
-  });
+    getWorkspace: () => workspace(),
 
-  ipc.handle(IPC.createProject, (_e, raw: unknown) => {
-    const project = store.createProject(validProjectInput(raw));
-    activate(project.id, null);
-  });
+    async pickFolders() {
+      const result = await dialog.showOpenDialog(win!, {
+        title: "Add folders",
+        properties: ["openDirectory", "createDirectory", "multiSelections"],
+        defaultPath: app.getPath("home"),
+      });
+      return result.canceled ? [] : result.filePaths;
+    },
 
-  ipc.handle(IPC.updateProject, (_e, id: string, raw: unknown) => {
-    if (store.updateProject(id, validProjectInput(raw))) invalidateSessions(id);
-    broadcastWorkspace();
-    if (store.activeProjectId === id) broadcastSession();
-  });
+    createProject(input) {
+      const project = store.createProject(requireFolder(input));
+      activate(project.id, null);
+    },
 
-  ipc.handle(IPC.deleteProject, (_e, id: string) => {
-    const wasActive = store.activeProjectId === id;
-    for (const threadId of store.deleteProject(id)) discardThread(threadId);
-    if (wasActive) activate(store.activeProjectId, null);
-    else broadcastWorkspace();
-  });
+    updateProject(id, input) {
+      if (store.updateProject(id, requireFolder(input))) invalidateSessions(id);
+      broadcastWorkspace();
+      if (store.activeProjectId === id) broadcastSession();
+    },
 
-  ipc.handle(IPC.newThread, (_e, projectId: string) => {
-    if (!store.project(projectId)) throw new Error("Project not found.");
-    activate(projectId, null);
-  });
+    deleteProject(id) {
+      const wasActive = store.activeProjectId === id;
+      for (const threadId of store.deleteProject(id)) discardThread(threadId);
+      if (wasActive) activate(store.activeProjectId, null);
+      else broadcastWorkspace();
+    },
 
-  ipc.handle(IPC.openThread, (_e, id: string) => {
-    const meta = store.thread(id);
-    if (!meta) throw new Error("Thread not found.");
-    activate(meta.projectId, id);
-  });
+    newThread(projectId) {
+      if (!store.project(projectId)) throw new Error("Project not found.");
+      activate(projectId, null);
+    },
 
-  ipc.handle(IPC.renameThread, (_e, id: string, title: string) => {
-    const trimmed = String(title).trim();
-    if (trimmed) store.updateThread(id, { title: trimmed });
-    broadcastWorkspace();
-  });
+    openThread(id) {
+      const meta = store.thread(id);
+      if (!meta) throw new Error("Thread not found.");
+      activate(meta.projectId, id);
+    },
 
-  ipc.handle(IPC.deleteThread, (_e, id: string) => {
-    const meta = store.thread(id);
-    if (!meta) return;
-    const wasActive = store.activeThreadId === id;
-    discardThread(id);
-    store.deleteThread(id);
-    if (wasActive) activate(meta.projectId, null);
-    else broadcastWorkspace();
-  });
+    renameThread(id, title) {
+      const trimmed = title.trim();
+      if (trimmed) store.updateThread(id, { title: trimmed });
+      broadcastWorkspace();
+    },
 
-  ipc.handle(IPC.getSession, () => sessionInfo());
+    deleteThread(id) {
+      const meta = store.thread(id);
+      if (!meta) return;
+      const wasActive = store.activeThreadId === id;
+      discardThread(id);
+      store.deleteThread(id);
+      if (wasActive) activate(meta.projectId, null);
+      else broadcastWorkspace();
+    },
 
-  ipc.handle(IPC.send, (_e, raw: unknown) => {
-    const msg = ClientMsg.parse(raw);
-    let threadId = store.activeThreadId;
-    if (!threadId) {
-      // A blank thread becomes real with its first message.
-      const projectId = store.activeProjectId;
-      if (msg.type !== "session.message") return;
-      if (!projectId) throw new Error("Create a project to start.");
-      runtime(projectId, null);
-      threadId = store.createThread(projectId, msg.text, settings.modelFor(null)?.id).id;
-      activate(projectId, threadId);
-    }
-    const session = ensureSession(threadId);
-    if (msg.type === "session.message" && session.running) throw new Error("The agent is still working.");
-    // Turns can run for minutes, so don't hold the IPC call open; progress arrives as events.
-    session.handle(msg).catch((err: Error) => console.error("Session error:", err));
-  });
+    getSession: () => sessionInfo(),
+
+    send(msg) {
+      let threadId = store.activeThreadId;
+      if (!threadId) {
+        // A blank thread becomes real with its first message.
+        const projectId = store.activeProjectId;
+        if (msg.type !== "session.message") return;
+        if (!projectId) throw new Error("Create a project to start.");
+        runtime(projectId, null);
+        threadId = store.createThread(projectId, msg.text, settings.modelFor(null)?.id).id;
+        activate(projectId, threadId);
+      }
+      const session = ensureSession(threadId);
+      if (msg.type === "session.message" && session.running) throw new Error("The agent is still working.");
+      // Turns can run for minutes, so don't hold the IPC call open; progress arrives as events.
+      session.handle(msg).catch((err: Error) => console.error("Session error:", err));
+    },
+  };
 }
 
 app.whenReady().then(() => {
   settings = new SettingsStore();
   store = new WorkspaceStore(settings.takeLegacyWorkspace());
-  registerIpc();
+  registerHandlers(handlers(), trustedSender);
   createWindow();
 
   // Fresh model data arrives in the background; the bundled catalog covers the first launch and offline use.

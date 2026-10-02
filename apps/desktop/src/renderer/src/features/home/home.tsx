@@ -1,4 +1,4 @@
-import type { Project, ThreadSummary } from "@shared/api";
+import type { Project, ThreadSummary } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { CheckIcon, ComposeIcon, FolderIcon, PlusIcon, SettingsIcon, ShieldIcon } from "@/components/icons";

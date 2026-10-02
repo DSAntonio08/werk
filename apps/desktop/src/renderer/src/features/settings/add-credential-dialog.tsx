@@ -1,4 +1,6 @@
-import type { AdapterKind, CredentialInput, ProviderInfo } from "@shared/api";
+import type { AdapterId } from "@rokura/protocol";
+import type { CredentialInput } from "@shared/inputs";
+import type { ProviderSummary } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
@@ -22,11 +24,12 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
+import { ipcErrorMessage } from "@/lib/ipc-error";
 
 const CUSTOM = "custom";
 const PINNED = ["anthropic", "openai"];
 
-const ADAPTERS: { value: AdapterKind; label: string }[] = [
+const ADAPTERS: { value: AdapterId; label: string }[] = [
   { value: "openai-compatible", label: "OpenAI-compatible" },
   { value: "openai", label: "OpenAI" },
   { value: "anthropic", label: "Anthropic" },
@@ -40,9 +43,9 @@ export function AddCredentialDialog({
   onClose: () => void;
   onAdd: (input: CredentialInput) => Promise<void>;
 }) {
-  const [providers, setProviders] = useState<ProviderInfo[]>([]);
+  const [providers, setProviders] = useState<ProviderSummary[]>([]);
   const [providerId, setProviderId] = useState("anthropic");
-  const [adapter, setAdapter] = useState<AdapterKind>("openai-compatible");
+  const [adapter, setAdapter] = useState<AdapterId>("openai-compatible");
   const [name, setName] = useState("");
   const [apiKey, setApiKey] = useState("");
   const [baseURL, setBaseURL] = useState("");
@@ -80,11 +83,7 @@ export function AddCredentialDialog({
       await onAdd({ name, providerId, adapter: custom ? adapter : undefined, baseURL: baseURL || undefined, apiKey });
       onClose();
     } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "")
-          : String(err),
-      );
+      setError(ipcErrorMessage(err));
     }
   };
 
@@ -133,7 +132,7 @@ export function AddCredentialDialog({
           {custom && (
             <Field>
               <FieldLabel htmlFor="credential-adapter">API type</FieldLabel>
-              <Select value={adapter} onValueChange={(value) => value && setAdapter(value as AdapterKind)}>
+              <Select value={adapter} onValueChange={(value) => value && setAdapter(value as AdapterId)}>
                 <SelectTrigger id="credential-adapter" className="w-full">
                   <SelectValue />
                 </SelectTrigger>

@@ -1,4 +1,4 @@
-import type { ModelKeySource, ModelReasoning } from "@shared/api";
+import type { ModelKeySource, ModelReasoning } from "@shared/types";
 
 /** 1_050_000 -> "1.05M", 200_000 -> "200K" */
 export function formatTokens(n: number): string {

@@ -210,14 +210,3 @@ test("a saved key can't be redirected, substituted or sent in the clear", async 
   // And keys are never written to disk unencrypted.
   assert.ok(!readFileSync(file, "utf8").includes("secret"));
 });
-
-test("renderer input is checked for shape before it reaches the store", async () => {
-  const { parseAddModels, parseCredentialInput, parseModelUpdate } = await import("../src/main/validate.ts");
-  assert.throws(() => parseModelUpdate({ credentialId: "x", apiKey: "sneaky" }));
-  assert.throws(() => parseCredentialInput({ name: "x", providerId: "anthropic", apiKey: 5 }));
-  assert.throws(() => parseAddModels({ kind: "catalog" }));
-  assert.throws(() =>
-    parseAddModels([{ kind: "custom", name: "x", modelId: "y", contextWindow: 1e12, reasoning: [] }]),
-  );
-  assert.deepEqual(parseModelUpdate({ credentialId: null }), { credentialId: null });
-});

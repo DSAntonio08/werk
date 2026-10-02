@@ -13,8 +13,9 @@ export default defineConfig({
   main: {
     build: { externalizeDeps: { exclude: bundled } },
   },
+  // The preload runs sandboxed, where `require` only reaches Electron's own modules, so bundle everything.
   preload: {
-    build: { externalizeDeps: { exclude: bundled } },
+    build: { externalizeDeps: false },
   },
   renderer: {
     resolve: {

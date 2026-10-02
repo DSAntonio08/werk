@@ -1,4 +1,5 @@
-import type { Artifact, ArtifactInput, ArtifactKind } from "@shared/api";
+import type { ArtifactInput } from "@shared/inputs";
+import type { Artifact, ArtifactKind } from "@shared/types";
 import { FolderIcon } from "@/components/icons";
 
 /** What the "Add" menu offers, one entry per kind. `pick` returns nothing when the user cancels. */

@@ -3,6 +3,10 @@ import { z } from "zod";
 export const ApprovalPolicy = z.enum(["read-only", "ask", "auto"]);
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>;
 
+/** The AI SDK adapters Rokura can drive a model with. */
+export const AdapterId = z.enum(["anthropic", "openai", "openai-compatible"]);
+export type AdapterId = z.infer<typeof AdapterId>;
+
 export const PendingAction = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("exec"), command: z.string(), reason: z.string().optional() }),
   z.object({ kind: z.literal("write"), path: z.string(), preview: z.string() }),
@@ -93,3 +97,11 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 
 /** A CoreEvent before the session stamps it with `sessionId` and `seq`. */
 export type CoreEventInput = DistributiveOmit<CoreEvent, "sessionId" | "seq">;
+
+/** The argument that best identifies a tool call, such as its command or path, for one-line displays. */
+export function toolCallSubject(input: unknown): string | undefined {
+  if (!input || typeof input !== "object") return undefined;
+  const o = input as Record<string, unknown>;
+  const subject = o.command ?? o.path ?? o.pattern ?? o.glob;
+  return typeof subject === "string" ? subject : undefined;
+}

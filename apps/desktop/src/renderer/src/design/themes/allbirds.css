@@ -46,33 +46,33 @@
   --color-secondary-border: #212121;
   --color-secondary-hover: rgba(33, 33, 33, 0.05);
 
-  /* Material tones: mauve, sky, olive, taupe */
+  /* Material tones: mauve, sky, violet, taupe */
   --color-accent-1: #a57e75;
   --color-on-accent-1: #212121;
   --color-accent-2: #879aab;
   --color-on-accent-2: #212121;
-  --color-accent-3: #9e8949;
+  --color-accent-3: #cbb6ff;
   --color-on-accent-3: #212121;
   --color-accent-4: #d1b0a4;
   --color-on-accent-4: #212121;
 
   /* Draws the eye to something that needs a decision, e.g. a pending approval */
-  --color-attention: #9e8949;
+  --color-attention: #cbb6ff;
   --color-on-attention: #212121;
-  --color-attention-ring: rgba(158, 137, 73, 0.22);
+  --color-attention-ring: rgba(203, 182, 255, 0.45);
 
   /* Semantic */
   --color-success-ink: #10714e;
   --color-success-soft: #dde7df;
-  --color-warning-ink: #6b5a24;
-  --color-warning-soft: #e9e2c8;
+  --color-warning-ink: #5c3d8c;
+  --color-warning-soft: #f0e8fb;
   --color-error-ink: #9c0f0f;
   --color-error-soft: #f0dcd7;
 
   /* Syntax: darkened material tones so code reads as part of the same palette */
   --syntax-comment: #a8a2a7;
   --syntax-keyword: #7d5147;
-  --syntax-string: #5f6a2e;
+  --syntax-string: #6b4a94;
   --syntax-function: #3f5a73;
   --syntax-number: #9a5b2c;
   --syntax-property: #6b4e6e;

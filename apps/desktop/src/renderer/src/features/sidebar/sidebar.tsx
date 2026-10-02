@@ -1,4 +1,4 @@
-import type { Project, ThreadSummary, Workspace } from "@shared/api";
+import type { Project, ThreadSummary, Workspace } from "@shared/types";
 import { useState } from "react";
 import {
   ChevronLeftIcon,

@@ -1,4 +1,5 @@
-import type { AddModelInput, AppSettings, CatalogProviderInfo, CredentialSummary } from "@shared/api";
+import type { AddModelInput } from "@shared/inputs";
+import type { AppSettings, CatalogProviderSummary, CredentialSummary } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
@@ -17,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { ipcErrorMessage } from "@/lib/ipc-error";
 import { capitalize, formatTokens, reasoningSummary } from "@/lib/model-format";
 import { cn } from "@/lib/utils";
 
@@ -47,7 +49,7 @@ export function AddModelDialog({
       await onAdd(inputs);
       onClose();
     } catch (err) {
-      setError(cleanError(err));
+      setError(ipcErrorMessage(err));
     }
   };
 
@@ -104,7 +106,7 @@ function PredefinedTab({
   onCancel: () => void;
   onSubmit: (inputs: AddModelInput[]) => void;
 }) {
-  const [catalog, setCatalog] = useState<CatalogProviderInfo[] | null>(null);
+  const [catalog, setCatalog] = useState<CatalogProviderSummary[] | null>(null);
   const [providerId, setProviderId] = useState("");
   const [query, setQuery] = useState("");
   const [picked, setPicked] = useState<Set<string>>(new Set());
@@ -371,9 +373,4 @@ function CustomTab({
       </DialogFooter>
     </form>
   );
-}
-
-function cleanError(err: unknown): string {
-  const msg = err instanceof Error ? err.message : String(err);
-  return msg.replace(/^Error invoking remote method '[^']+': (Error: )?/, "");
 }
