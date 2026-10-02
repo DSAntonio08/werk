@@ -3,7 +3,7 @@ import { homedir } from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
-import { loadCatalog, modelFromSpec, resolveModel, Session, validEffort } from "@rokura/core";
+import { loadCatalog, modelFromSpec, type ResolvedModel, resolveModel, Session, validEffort } from "@rokura/core";
 import { ApprovalPolicy, type CoreEvent } from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
 
@@ -58,7 +58,7 @@ const sandbox = new LocalSandbox({
   allowNetwork: flags["allow-network"],
 });
 
-let resolved;
+let resolved: ResolvedModel;
 let resolvedEffort: string | null = null;
 try {
   const catalog = await loadCatalog({ cacheFile: path.join(homedir(), ".cache", "rokura", "models.json") });
@@ -82,7 +82,13 @@ const effortNote = resolvedEffort ? ` (${resolvedEffort} effort)` : "";
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const dim = (s: string) => styleText("dim", s);
 
-const session = new Session({ model: resolved.model, providerOptions: resolved.providerOptions, sandbox, policy, onEvent: render });
+const session = new Session({
+  model: resolved.model,
+  providerOptions: resolved.providerOptions,
+  sandbox,
+  policy,
+  onEvent: render,
+});
 
 let atLineStart = true;
 function write(s: string) {
@@ -115,10 +121,15 @@ function render(e: CoreEvent) {
       void askApproval(e);
       break;
     case "turn.finished": {
-      const tokens = dim(`[${e.usage.inputTokens.toLocaleString()} in / ${e.usage.outputTokens.toLocaleString()} out tokens]`);
+      const tokens = dim(
+        `[${e.usage.inputTokens.toLocaleString()} in / ${e.usage.outputTokens.toLocaleString()} out tokens]`,
+      );
       if (e.status === "completed") line(tokens);
       else if (e.status === "failed") line(`${styleText("red", `Turn failed: ${e.error}`)} ${tokens}`);
-      else line(`${styleText("yellow", e.status === "cancelled" ? "Cancelled." : "Stopped: step limit reached.")} ${tokens}`);
+      else
+        line(
+          `${styleText("yellow", e.status === "cancelled" ? "Cancelled." : "Stopped: step limit reached.")} ${tokens}`,
+        );
       break;
     }
   }
@@ -127,7 +138,7 @@ function render(e: CoreEvent) {
 async function askApproval(e: Extract<CoreEvent, { type: "approval.request" }>) {
   const { action } = e;
   if (action.kind === "exec") {
-    line(styleText(["bold", "yellow"], "Run command?") + ` ${action.command}`);
+    line(`${styleText(["bold", "yellow"], "Run command?")} ${action.command}`);
   } else {
     line(styleText(["bold", "yellow"], `Write ${action.path}?`));
     line(action.preview.split("\n").map(colorDiffLine).join("\n"));
@@ -136,7 +147,12 @@ async function askApproval(e: Extract<CoreEvent, { type: "approval.request" }>) 
   atLineStart = true;
   const approved = /^y(es)?$/i.test(answer);
   const note = approved || answer === "" || /^no?$/i.test(answer) ? undefined : answer;
-  await session.handle({ type: "approval.respond", requestId: e.requestId, decision: approved ? "approve" : "reject", note });
+  await session.handle({
+    type: "approval.respond",
+    requestId: e.requestId,
+    decision: approved ? "approve" : "reject",
+    note,
+  });
 }
 
 function colorDiffLine(l: string): string {

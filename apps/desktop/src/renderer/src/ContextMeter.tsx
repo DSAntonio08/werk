@@ -120,7 +120,13 @@ function Ring({ ratio, level }: { ratio: number; level: string }) {
   const r = (size - stroke) / 2;
   const circumference = 2 * Math.PI * r;
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={cx("context-ring", `context-${level}`)} aria-hidden>
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      className={cx("context-ring", `context-${level}`)}
+      aria-hidden
+    >
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="context-ring-track" />
       <circle
         cx={size / 2}

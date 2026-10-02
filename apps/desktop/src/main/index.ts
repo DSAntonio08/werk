@@ -1,22 +1,37 @@
 import { join } from "node:path";
-import { estimateContextBreakdown, listProviders, loadCatalog, resolveModel, Session, snapshotCatalog, type Catalog } from "@rokura/core";
+import { pathToFileURL } from "node:url";
+import {
+  type Catalog,
+  estimateContextBreakdown,
+  listProviders,
+  loadCatalog,
+  resolveModel,
+  Session,
+  snapshotCatalog,
+} from "@rokura/core";
 import { ClientMsg, type CoreEvent } from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
-import { pathToFileURL } from "node:url";
-import { app, BrowserWindow, dialog, ipcMain, shell, type IpcMainInvokeEvent } from "electron";
+import { app, BrowserWindow, dialog, type IpcMainInvokeEvent, ipcMain, shell } from "electron";
 import {
-  IPC,
   type CatalogProviderInfo,
-  type ProviderInfo,
+  IPC,
   type ProjectInput,
+  type ProviderInfo,
   type SessionInfo,
   type ThreadStatus,
   type Workspace,
 } from "../shared/api";
 import { artifactProblem, parseArtifactInputs, sandboxMounts } from "./artifacts";
 import { PRESET_PROVIDERS, SettingsStore } from "./settings";
-import { parseAddModels, parseCredentialInput, parseCredentialUpdate, parseId, parseModelUpdate, parseSettingsUpdate } from "./validate";
-import { WorkspaceStore, type History } from "./store";
+import { type History, WorkspaceStore } from "./store";
+import {
+  parseAddModels,
+  parseCredentialInput,
+  parseCredentialUpdate,
+  parseId,
+  parseModelUpdate,
+  parseSettingsUpdate,
+} from "./validate";
 
 /** A thread that has been opened since launch. Its session is created lazily and dropped when settings change. */
 interface LiveThread {
@@ -107,7 +122,9 @@ function sessionInfo(): SessionInfo {
     projectId,
     threadId,
     modelLabel: null,
-    modelId: threadId ? (settings.modelFor(store.thread(threadId)?.modelId)?.id ?? null) : (settings.modelFor(null)?.id ?? null),
+    modelId: threadId
+      ? (settings.modelFor(store.thread(threadId)?.modelId)?.id ?? null)
+      : (settings.modelFor(null)?.id ?? null),
     contextWindow: null,
     sandbox: null,
     error: null,
@@ -119,7 +136,11 @@ function sessionInfo(): SessionInfo {
     const { label, contextWindow, sandbox } = runtime(projectId, threadId);
     return { ...info, modelLabel: label, contextWindow, sandbox: sandbox.description };
   } catch (err) {
-    return { ...info, error: (err as Error).message, errorSource: err instanceof ProjectError ? "project" : "settings" };
+    return {
+      ...info,
+      error: (err as Error).message,
+      errorSource: err instanceof ProjectError ? "project" : "settings",
+    };
   }
 }
 
@@ -285,13 +306,32 @@ function registerIpc(): void {
     return [...ids].flatMap((id) => {
       const p = catalog[id];
       return p
-        ? [{ id: p.id, name: p.name, models: p.models.map(({ id, name, contextWindow, reasoning, cost, releaseDate }) => ({ id, name, contextWindow, reasoning, cost, releaseDate })) }]
+        ? [
+            {
+              id: p.id,
+              name: p.name,
+              models: p.models.map(({ id, name, contextWindow, reasoning, cost, releaseDate }) => ({
+                id,
+                name,
+                contextWindow,
+                reasoning,
+                cost,
+                releaseDate,
+              })),
+            },
+          ]
         : [];
     });
   });
 
   ipc.handle(IPC.getProviders, (): ProviderInfo[] =>
-    listProviders(catalog).map(({ id, name, adapter, baseURL, env }) => ({ id, name, adapter, baseURL, envKey: env[0] })),
+    listProviders(catalog).map(({ id, name, adapter, baseURL, env }) => ({
+      id,
+      name,
+      adapter,
+      baseURL,
+      envKey: env[0],
+    })),
   );
 
   ipc.handle(IPC.addCredential, (_e, raw: unknown) => {

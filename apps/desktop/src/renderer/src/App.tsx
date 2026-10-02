@@ -1,18 +1,18 @@
-import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { ApprovalPolicy } from "@rokura/protocol";
+import { CircleAlertIcon } from "lucide-react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import type { AppSettings, Project, SessionInfo, Workspace } from "../../shared/api";
-import { capitalize, effortBars } from "./modelFormat";
-import { emptyTranscript, reduce, type Item } from "./transcript";
-import { POLICIES, SETTINGS_TABS, SettingsPage, type SettingsTabId } from "./SettingsPage";
-import { NewThread, StartError, Welcome } from "./Home";
+import { artifactDetail } from "./artifacts";
 import { CodeBlock, languageFor } from "./CodeBlock";
 import { ContextPanel, ContextToggle } from "./ContextMeter";
 import { FileTree } from "./FileTree";
+import { NewThread, StartError, Welcome } from "./Home";
 import { Markdown } from "./Markdown";
-import { artifactDetail } from "./artifacts";
+import { capitalize, effortBars } from "./modelFormat";
 import { ProjectPage } from "./ProjectPage";
+import { POLICIES, SETTINGS_TABS, SettingsPage, type SettingsTabId } from "./SettingsPage";
 import { Sidebar } from "./Sidebar";
-import { CircleAlertIcon } from "lucide-react";
+import { emptyTranscript, type Item, reduce } from "./transcript";
 import {
   Alert,
   AlertDescription,
@@ -20,10 +20,11 @@ import {
   Badge,
   Button,
   CheckIcon,
-  EffortIcon,
-  ChipSelect,
   ChevronRightIcon,
+  ChipSelect,
   ComposeIcon,
+  cx,
+  EffortIcon,
   FolderIcon,
   Input,
   SettingsIcon,
@@ -34,7 +35,6 @@ import {
   TerminalIcon,
   Textarea,
   XIcon,
-  cx,
 } from "./ui";
 
 const SIDEBAR_KEY = "rokura.sidebar";
@@ -155,10 +155,16 @@ export function App() {
             <ChipSelect
               icon={<EffortIcon bars={effortBars(currentModel.reasoning, currentModel.effort)} size={12} />}
               title="Reasoning effort"
-              label={currentModel.reasoning.via === "toggle" ? `Reasoning ${currentModel.effort}` : capitalize(currentModel.effort)}
+              label={
+                currentModel.reasoning.via === "toggle"
+                  ? `Reasoning ${currentModel.effort}`
+                  : capitalize(currentModel.effort)
+              }
               value={currentModel.effort}
               aria-label="Reasoning effort"
-              onValueChange={async (value) => setSettings(await window.rokura.updateModel(currentModel.id, { effort: value }))}
+              onValueChange={async (value) =>
+                setSettings(await window.rokura.updateModel(currentModel.id, { effort: value }))
+              }
               options={currentModel.reasoning.levels.map((l) => ({
                 value: l,
                 label: currentModel.reasoning!.via === "toggle" ? `Reasoning ${l}` : capitalize(l),
@@ -171,7 +177,9 @@ export function App() {
             label={POLICIES.find((p) => p.value === settings.policy)?.label}
             value={settings.policy}
             aria-label="Approval policy"
-            onValueChange={async (value) => setSettings(await window.rokura.updateSettings({ policy: value as ApprovalPolicy }))}
+            onValueChange={async (value) =>
+              setSettings(await window.rokura.updateSettings({ policy: value as ApprovalPolicy }))
+            }
             options={POLICIES.map((p) => ({ value: p.value, label: p.label }))}
           />
         </>
@@ -243,7 +251,12 @@ export function App() {
           ) : (
             project && (
               <div className="breadcrumb">
-                <button className="breadcrumb-project" onClick={editProject} title={project.artifacts.map(artifactDetail).join("\n")}>
+                <button
+                  type="button"
+                  className="breadcrumb-project"
+                  onClick={editProject}
+                  title={project.artifacts.map(artifactDetail).join("\n")}
+                >
                   <FolderIcon size={14} />
                   <span className="breadcrumb-text">{project.name}</span>
                 </button>
@@ -286,7 +299,11 @@ export function App() {
               }}
             />
           ) : showingProjectPage ? (
-            <ProjectPage key={editingProject?.id ?? "new"} project={editingProject ?? undefined} onClose={closeProjectPage} />
+            <ProjectPage
+              key={editingProject?.id ?? "new"}
+              project={editingProject ?? undefined}
+              onClose={closeProjectPage}
+            />
           ) : !project ? (
             <Welcome onCreateProject={() => setEditingProject(null)} />
           ) : session.error && transcript.items.length === 0 ? (
@@ -334,6 +351,7 @@ function TranscriptView({
   onAnswer: (requestId: string, approved: boolean, note?: string) => void;
 }) {
   const end = useRef<HTMLDivElement>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever new items arrive
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
   }, [items]);
@@ -365,6 +383,8 @@ function TranscriptView({
                 <AlertDescription>{item.text}</AlertDescription>
               </Alert>
             );
+          default:
+            return null;
         }
       })}
       {running && (
@@ -450,7 +470,9 @@ function ResolvedApproval({ item }: { item: Extract<Item, { kind: "approval" }> 
   return (
     <div className={cx("tool", "approval-line", item.status === "rejected" && "approval-line-rejected")}>
       <div className="approval-line-row">
-        <span className="tool-status">{item.status === "approved" ? <CheckIcon size={12} /> : <XIcon size={12} />}</span>
+        <span className="tool-status">
+          {item.status === "approved" ? <CheckIcon size={12} /> : <XIcon size={12} />}
+        </span>
         <span className="tool-name">{verdict}</span>
         <span className="tool-detail">{action.kind === "exec" ? action.command : action.path}</span>
       </div>
@@ -460,7 +482,13 @@ function ResolvedApproval({ item }: { item: Extract<Item, { kind: "approval" }> 
 
 function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   const icon =
-    item.status === "running" ? <SpinnerIcon size={12} /> : item.status === "ok" ? <CheckIcon size={12} /> : <XIcon size={12} />;
+    item.status === "running" ? (
+      <SpinnerIcon size={12} />
+    ) : item.status === "ok" ? (
+      <CheckIcon size={12} />
+    ) : (
+      <XIcon size={12} />
+    );
   return (
     <details className={cx("tool", `tool-${item.status}`)}>
       <summary>
@@ -491,7 +519,10 @@ function FileExcerpt({ output, path }: { output: string; path: string }) {
 
   let end = first;
   while (end < matches.length && matches[end]) end++;
-  const code = matches.slice(first, end).map((m) => m![2]).join("\n");
+  const code = matches
+    .slice(first, end)
+    .map((m) => m![2])
+    .join("\n");
   const note = lines.slice(end).join("\n").trim();
 
   return (
@@ -516,7 +547,9 @@ function ApprovalCard({
   return (
     <div className={cx("approval", `approval-${item.status}`)}>
       <div className="approval-header">
-        <span className="approval-icon">{action.kind === "exec" ? <TerminalIcon size={12} /> : <ShieldIcon size={12} />}</span>
+        <span className="approval-icon">
+          {action.kind === "exec" ? <TerminalIcon size={12} /> : <ShieldIcon size={12} />}
+        </span>
         <span className="approval-title">
           {action.kind === "exec" ? "Run this command?" : `${pending ? "Apply" : "Change to"} ${action.path}`}
         </span>
@@ -533,6 +566,7 @@ function ApprovalCard({
       ) : (
         <pre className="code diff">
           {action.preview.split("\n").map((line, i) => (
+            // biome-ignore lint/suspicious/noArrayIndexKey: diff lines repeat and never reorder
             <div key={i} className={line.startsWith("+ ") ? "add" : line.startsWith("- ") ? "del" : ""}>
               {line}
             </div>
@@ -630,7 +664,13 @@ function Composer({
                 <StopIcon size={18} />
               </Button>
             ) : (
-              <Button size="icon-sm" className="rounded-full" onClick={submit} disabled={disabled || !text.trim()} title="Send (Enter)">
+              <Button
+                size="icon-sm"
+                className="rounded-full"
+                onClick={submit}
+                disabled={disabled || !text.trim()}
+                title="Send (Enter)"
+              >
                 <ArrowUpIcon />
               </Button>
             )}

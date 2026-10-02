@@ -63,7 +63,13 @@ test("existing artifacts keep their id and name when others are added or removed
 
 test("folders become sandbox mounts and report when they're gone", () => {
   const [a] = dirs("repo");
-  const artifacts = normalizeArtifacts([{ kind: "folder", path: a! }, { kind: "folder", path: `${a}-gone` }], []);
+  const artifacts = normalizeArtifacts(
+    [
+      { kind: "folder", path: a! },
+      { kind: "folder", path: `${a}-gone` },
+    ],
+    [],
+  );
   assert.deepEqual(sandboxMounts(artifacts), [
     { name: "repo", path: a },
     { name: "repo-gone", path: `${a}-gone` },
@@ -75,12 +81,17 @@ test("folders become sandbox mounts and report when they're gone", () => {
 test("projects saved with folders migrate to artifacts, keeping names", () => {
   const migrated = migrateLegacyFolders({ folders: [{ name: "core", path: "/work/core" }] });
   assert.equal(migrated?.length, 1);
-  assert.deepEqual({ ...migrated![0], id: undefined }, { id: undefined, kind: "folder", name: "core", path: "/work/core" });
+  assert.deepEqual(
+    { ...migrated![0], id: undefined },
+    { id: undefined, kind: "folder", name: "core", path: "/work/core" },
+  );
   assert.equal(migrateLegacyFolders({ artifacts: migrated! }), null);
 });
 
 test("artifact inputs from the renderer are validated", () => {
-  assert.deepEqual(parseArtifactInputs([{ kind: "folder", path: "/a" }]), [{ id: undefined, kind: "folder", path: "/a" }]);
+  assert.deepEqual(parseArtifactInputs([{ kind: "folder", path: "/a" }]), [
+    { id: undefined, kind: "folder", path: "/a" },
+  ]);
   assert.throws(() => parseArtifactInputs([{ kind: "folder", path: "relative" }]), /absolute path/);
   assert.throws(() => parseArtifactInputs([{ kind: "note", text: "hi" }]), /Unknown artifact kind/);
   assert.throws(() => parseArtifactInputs("nope"), /Invalid artifacts/);

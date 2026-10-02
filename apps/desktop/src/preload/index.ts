@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, type IpcRendererEvent } from "electron";
+import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
 import { IPC, type RokuraApi } from "../shared/api";
 
 function subscribe<T>(channel: string, listener: (payload: T) => void): () => void {

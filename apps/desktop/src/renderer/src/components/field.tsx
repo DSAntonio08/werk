@@ -1,5 +1,5 @@
-import type { ComponentProps } from "react";
 import { cn } from "cn";
+import type { ComponentProps } from "react";
 import { Label } from "@/components/ui/label";
 
 function Field({ className, ...props }: ComponentProps<"div">) {
@@ -11,9 +11,7 @@ function FieldLabel({ className, ...props }: ComponentProps<typeof Label>) {
 }
 
 function FieldDescription({ className, ...props }: ComponentProps<"p">) {
-  return (
-    <p data-slot="field-description" className={cn("text-sm text-muted-foreground", className)} {...props} />
-  );
+  return <p data-slot="field-description" className={cn("text-sm text-muted-foreground", className)} {...props} />;
 }
 
-export { Field, FieldLabel, FieldDescription };
+export { Field, FieldDescription, FieldLabel };

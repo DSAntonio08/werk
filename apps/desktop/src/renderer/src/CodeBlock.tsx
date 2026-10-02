@@ -19,7 +19,26 @@ import tsx from "react-syntax-highlighter/dist/esm/languages/prism/tsx";
 import typescript from "react-syntax-highlighter/dist/esm/languages/prism/typescript";
 import yaml from "react-syntax-highlighter/dist/esm/languages/prism/yaml";
 
-const LANGUAGES = { bash, css, diff, go, java, javascript, json, jsx, markdown, markup, python, rust, sql, swift, toml, tsx, typescript, yaml };
+const LANGUAGES = {
+  bash,
+  css,
+  diff,
+  go,
+  java,
+  javascript,
+  json,
+  jsx,
+  markdown,
+  markup,
+  python,
+  rust,
+  sql,
+  swift,
+  toml,
+  tsx,
+  typescript,
+  yaml,
+};
 for (const [name, grammar] of Object.entries(LANGUAGES)) SyntaxHighlighter.registerLanguage(name, grammar);
 
 const ALIASES: Record<string, keyof typeof LANGUAGES> = {
@@ -49,7 +68,9 @@ const ALIASES: Record<string, keyof typeof LANGUAGES> = {
 /** Maps a fence tag ("ts") or file path ("src/app.tsx") to a registered grammar, if any. */
 export function languageFor(tagOrPath: string | undefined): string | undefined {
   if (!tagOrPath) return undefined;
-  const key = (tagOrPath.includes(".") || tagOrPath.includes("/") ? tagOrPath.split(".").pop() : tagOrPath)?.toLowerCase();
+  const key = (
+    tagOrPath.includes(".") || tagOrPath.includes("/") ? tagOrPath.split(".").pop() : tagOrPath
+  )?.toLowerCase();
   if (!key) return undefined;
   if (key in LANGUAGES) return key;
   return ALIASES[key];

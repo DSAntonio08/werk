@@ -14,7 +14,10 @@ function build(paths: string[]): Dir {
     dir.count++;
     for (const part of parts) {
       let next = dir.dirs.get(part);
-      if (!next) dir.dirs.set(part, (next = newDir(part)));
+      if (!next) {
+        next = newDir(part);
+        dir.dirs.set(part, next);
+      }
       next.count++;
       dir = next;
     }

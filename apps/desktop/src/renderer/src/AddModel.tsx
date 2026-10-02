@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
 import { CircleAlertIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import type { AddModelInput, AppSettings, CatalogProviderInfo, CredentialSummary } from "../../shared/api";
 import { capitalize, formatTokens, reasoningSummary } from "./modelFormat";
 import {
@@ -8,6 +8,7 @@ import {
   Badge,
   Button,
   CheckIcon,
+  cx,
   Dialog,
   DialogContent,
   DialogDescription,
@@ -27,7 +28,6 @@ import {
   TabsContent,
   TabsList,
   TabsTrigger,
-  cx,
 } from "./ui";
 
 type Mode = "predefined" | "custom";
@@ -132,7 +132,9 @@ function PredefinedTab({
   const providerCredentials = credentials.filter((c) => c.providerId === providerId);
   const models = useMemo(() => {
     const q = query.trim().toLowerCase();
-    return (provider?.models ?? []).filter((m) => !q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q));
+    return (provider?.models ?? []).filter(
+      (m) => !q || m.name.toLowerCase().includes(q) || m.id.toLowerCase().includes(q),
+    );
   }, [provider, query]);
 
   const toggle = (key: string) =>
@@ -163,7 +165,14 @@ function PredefinedTab({
           </Button>
         ))}
       </div>
-      <Input value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Search models" spellCheck={false} aria-label="Search models" autoFocus />
+      <Input
+        value={query}
+        onChange={(e) => setQuery(e.target.value)}
+        placeholder="Search models"
+        spellCheck={false}
+        aria-label="Search models"
+        autoFocus
+      />
 
       <ul className="catalog-list">
         {models.length === 0 && <li className="catalog-empty muted">No models match.</li>}
@@ -174,7 +183,12 @@ function PredefinedTab({
           const reasoning = reasoningSummary(m.reasoning);
           return (
             <li key={m.id}>
-              <button type="button" className={cx("catalog-row", checked && "catalog-row-checked")} disabled={added} onClick={() => toggle(key)}>
+              <button
+                type="button"
+                className={cx("catalog-row", checked && "catalog-row-checked")}
+                disabled={added}
+                onClick={() => toggle(key)}
+              >
                 <span className="catalog-check">{checked && <CheckIcon size={11} />}</span>
                 <span className="catalog-text">
                   <span className="catalog-name">
@@ -199,7 +213,10 @@ function PredefinedTab({
       {providerCredentials.length > 0 ? (
         <Field>
           <FieldLabel htmlFor="catalog-credential">Credential</FieldLabel>
-          <Select value={credentialId || providerCredentials[0]!.id} onValueChange={(value) => value && setCredentialId(value)}>
+          <Select
+            value={credentialId || providerCredentials[0]!.id}
+            onValueChange={(value) => value && setCredentialId(value)}
+          >
             <SelectTrigger id="catalog-credential" className="w-full">
               <SelectValue />
             </SelectTrigger>
@@ -217,7 +234,9 @@ function PredefinedTab({
           No credential for {provider?.name} yet. Add one afterwards and these models connect to it automatically.
         </p>
       )}
-      <p className="settings-group-hint">Each model starts at the lowest reasoning effort that still reasons. You can change it any time.</p>
+      <p className="settings-group-hint">
+        Each model starts at the lowest reasoning effort that still reasons. You can change it any time.
+      </p>
 
       <DialogFooter className="mx-0 mb-0 mt-2 flex-row justify-end rounded-none border-0 bg-transparent p-0">
         <Button variant="outline" onClick={onCancel}>
@@ -243,7 +262,15 @@ function PredefinedTab({
   );
 }
 
-function CustomTab({ credentials, onCancel, onSubmit }: { credentials: CredentialSummary[]; onCancel: () => void; onSubmit: (inputs: AddModelInput[]) => void }) {
+function CustomTab({
+  credentials,
+  onCancel,
+  onSubmit,
+}: {
+  credentials: CredentialSummary[];
+  onCancel: () => void;
+  onSubmit: (inputs: AddModelInput[]) => void;
+}) {
   const [name, setName] = useState("");
   const [modelId, setModelId] = useState("");
   const [credentialId, setCredentialId] = useState(credentials[0]?.id ?? "");
@@ -273,7 +300,13 @@ function CustomTab({ credentials, onCancel, onSubmit }: { credentials: Credentia
     >
       <Field>
         <FieldLabel htmlFor="custom-model-name">Name</FieldLabel>
-        <Input id="custom-model-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="Llama 3.3 70B" autoFocus />
+        <Input
+          id="custom-model-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder="Llama 3.3 70B"
+          autoFocus
+        />
       </Field>
       <Field>
         <FieldLabel htmlFor="custom-model-id">Model ID</FieldLabel>
@@ -312,7 +345,13 @@ function CustomTab({ credentials, onCancel, onSubmit }: { credentials: Credentia
       </Field>
       <Field>
         <FieldLabel htmlFor="custom-model-context">Context window (tokens)</FieldLabel>
-        <Input id="custom-model-context" type="number" min={1000} value={contextWindow} onChange={(e) => setContextWindow(e.target.value)} />
+        <Input
+          id="custom-model-context"
+          type="number"
+          min={1000}
+          value={contextWindow}
+          onChange={(e) => setContextWindow(e.target.value)}
+        />
       </Field>
       <Field>
         <FieldLabel htmlFor="custom-model-reasoning">Reasoning effort</FieldLabel>

@@ -1,18 +1,18 @@
 import { randomUUID } from "node:crypto";
 import {
-  ClientMsg,
   type ApprovalPolicy,
+  ClientMsg,
   type CoreEvent,
   type CoreEventInput,
   type PendingAction,
   type Usage,
 } from "@rokura/protocol";
 import type { Sandbox } from "@rokura/sandbox";
-import { streamText, type LanguageModel, type ModelMessage, type ToolResultPart } from "ai";
+import { type LanguageModel, type ModelMessage, streamText, type ToolResultPart } from "ai";
+import { contextBreakdown, type PromptSizes, promptSizes } from "./context.ts";
 import type { ProviderOptions } from "./models.ts";
 import { buildSystemPrompt } from "./prompt.ts";
-import { contextBreakdown, promptSizes, type PromptSizes } from "./context.ts";
-import { modelToolSet, tools, type ToolContext, type ToolName, type ToolResult } from "./tools.ts";
+import { modelToolSet, type ToolContext, type ToolName, type ToolResult, tools } from "./tools.ts";
 
 /** Cap on tool output copied into events, so large reads don't flood clients. */
 const MAX_EVENT_OUTPUT = 50_000;
@@ -204,7 +204,8 @@ export class Session {
       output,
     });
     const finish = (r: ToolResult) => {
-      const output = r.output.length > MAX_EVENT_OUTPUT ? `${r.output.slice(0, MAX_EVENT_OUTPUT)}\n[truncated]` : r.output;
+      const output =
+        r.output.length > MAX_EVENT_OUTPUT ? `${r.output.slice(0, MAX_EVENT_OUTPUT)}\n[truncated]` : r.output;
       this.emit({ type: "tool.finished", callId: toolCallId, ok: r.ok, summary: r.summary, output });
       return reply({ type: "text", value: r.output });
     };
@@ -230,7 +231,10 @@ export class Session {
       const gate = "approval" in def && def.approval ? await def.approval(input, ctx) : null;
       if (gate?.decision === "deny") {
         this.emit({ type: "tool.finished", callId: toolCallId, ok: false, summary: "Blocked by read-only policy" });
-        return reply({ type: "execution-denied", reason: `The "${this.opts.policy}" approval policy does not allow this action.` });
+        return reply({
+          type: "execution-denied",
+          reason: `The "${this.opts.policy}" approval policy does not allow this action.`,
+        });
       }
       if (gate?.decision === "ask") {
         const decision = await this.requestApproval(gate.action);

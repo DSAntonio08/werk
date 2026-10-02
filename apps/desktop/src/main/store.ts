@@ -5,7 +5,7 @@ import type { SessionOptions } from "@rokura/core";
 import type { CoreEvent } from "@rokura/protocol";
 import { app } from "electron";
 import type { Project, ProjectInput } from "../shared/api";
-import { migrateLegacyFolders, normalizeArtifacts, toPublicArtifact, type StoredArtifact } from "./artifacts";
+import { migrateLegacyFolders, normalizeArtifacts, type StoredArtifact, toPublicArtifact } from "./artifacts";
 
 export type History = NonNullable<SessionOptions["history"]>;
 
@@ -43,7 +43,13 @@ const MAX_TITLE = 60;
 export class WorkspaceStore {
   private readonly file = join(app.getPath("userData"), "workspace.json");
   private readonly threadsDir = join(app.getPath("userData"), "threads");
-  private data: StoredWorkspace = { version: VERSION, projects: [], threads: [], activeProjectId: null, activeThreadId: null };
+  private data: StoredWorkspace = {
+    version: VERSION,
+    projects: [],
+    threads: [],
+    activeProjectId: null,
+    activeThreadId: null,
+  };
 
   constructor(legacyWorkspace: string | null) {
     if (existsSync(this.file)) {
@@ -136,7 +142,14 @@ export class WorkspaceStore {
     const now = Date.now();
     const line = firstMessage.trim().split("\n")[0]!.trim();
     const title = line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1).trimEnd()}…` : line;
-    const thread: ThreadMeta = { id: randomUUID(), projectId, title: title || "New thread", createdAt: now, updatedAt: now, modelId };
+    const thread: ThreadMeta = {
+      id: randomUUID(),
+      projectId,
+      title: title || "New thread",
+      createdAt: now,
+      updatedAt: now,
+      modelId,
+    };
     this.data.threads.push(thread);
     this.save();
     return thread;
@@ -194,7 +207,9 @@ export class WorkspaceStore {
 
 /** Drops streamed tool output that a later `tool.finished` repeats, and merges consecutive text deltas. */
 function compactEvents(events: CoreEvent[]): CoreEvent[] {
-  const finished = new Set(events.flatMap((e) => (e.type === "tool.finished" && e.output !== undefined ? [e.callId] : [])));
+  const finished = new Set(
+    events.flatMap((e) => (e.type === "tool.finished" && e.output !== undefined ? [e.callId] : [])),
+  );
   const out: CoreEvent[] = [];
   for (const e of events) {
     if (e.type === "tool.output" && finished.has(e.callId)) continue;

@@ -50,9 +50,7 @@ function allocate(total: number, weights: number[]): number[] {
   const exact = safe.map((w) => (w / sum) * total);
   const floors = exact.map((n) => Math.floor(n));
   let leftover = total - floors.reduce((n, v) => n + v, 0);
-  const order = exact
-    .map((n, i) => ({ i, frac: n - floors[i]! }))
-    .sort((a, b) => b.frac - a.frac);
+  const order = exact.map((n, i) => ({ i, frac: n - floors[i]! })).sort((a, b) => b.frac - a.frac);
   for (const { i } of order) {
     if (leftover <= 0) break;
     if (safe[i] === 0) continue;

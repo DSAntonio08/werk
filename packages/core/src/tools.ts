@@ -4,9 +4,9 @@ import path from "node:path";
 import { promisify } from "node:util";
 import type { ApprovalPolicy, PendingAction } from "@rokura/protocol";
 import type { Sandbox } from "@rokura/sandbox";
-import { tool, type ToolSet } from "ai";
+import { type ToolSet, tool } from "ai";
 import { z } from "zod";
-import { decideExec, decideWrite, type Decision } from "./policy.ts";
+import { type Decision, decideExec, decideWrite } from "./policy.ts";
 
 const execFileAsync = promisify(execFile);
 
@@ -71,8 +71,7 @@ export const tools = {
   }),
 
   list_files: define({
-    description:
-      "List files in the workspace, respecting .gitignore. Optionally filter with a glob like '**/*.ts'.",
+    description: "List files in the workspace, respecting .gitignore. Optionally filter with a glob like '**/*.ts'.",
     schema: z.object({
       path: z.string().optional().describe("Directory in the workspace (default: the workspace root)"),
       glob: z.string().optional(),
@@ -91,7 +90,8 @@ export const tools = {
   }),
 
   search: define({
-    description: "Search file contents with a regular expression (ripgrep syntax). Returns matching lines with paths and line numbers.",
+    description:
+      "Search file contents with a regular expression (ripgrep syntax). Returns matching lines with paths and line numbers.",
     schema: z.object({
       pattern: z.string(),
       path: z.string().optional().describe("File or directory to search (default: workspace root)"),
@@ -99,7 +99,16 @@ export const tools = {
       ignore_case: z.boolean().optional(),
     }),
     async run({ pattern, path: p = ".", glob, ignore_case }, { sandbox, signal }) {
-      const args = ["-n", "--no-heading", "--with-filename", "--color=never", "--max-columns=300", "-g", "!.git", "--hidden"];
+      const args = [
+        "-n",
+        "--no-heading",
+        "--with-filename",
+        "--color=never",
+        "--max-columns=300",
+        "-g",
+        "!.git",
+        "--hidden",
+      ];
       if (ignore_case) args.push("-i");
       if (glob) args.push("-g", glob);
       const multi = sandbox.mounts.length > 1;
@@ -107,7 +116,11 @@ export const tools = {
       for (const { mount, abs } of sandbox.locate(p)) {
         try {
           const target = path.relative(mount.path, abs) || ".";
-          const r = await execFileAsync("rg", [...args, "-e", pattern, target], { cwd: mount.path, signal, maxBuffer: 16 * 1024 * 1024 });
+          const r = await execFileAsync("rg", [...args, "-e", pattern, target], {
+            cwd: mount.path,
+            signal,
+            maxBuffer: 16 * 1024 * 1024,
+          });
           stdout += multi ? r.stdout.replace(/^(?:\.\/)?(?=.)/gm, `${mount.name}/`) : r.stdout;
         } catch (err) {
           const e = err as { code?: unknown; stderr?: string };
@@ -119,7 +132,8 @@ export const tools = {
       }
       if (!stdout) return ok("(no matches)", `No matches for /${pattern}/`);
       const count = stdout.split("\n").filter(Boolean).length;
-      const out = stdout.length > MAX_SEARCH_CHARS ? `${stdout.slice(0, MAX_SEARCH_CHARS)}\n[output truncated]` : stdout;
+      const out =
+        stdout.length > MAX_SEARCH_CHARS ? `${stdout.slice(0, MAX_SEARCH_CHARS)}\n[output truncated]` : stdout;
       return ok(out, `Found ${count} matches for /${pattern}/`);
     },
   }),
@@ -147,7 +161,9 @@ export const tools = {
       if (count > 1 && !replace_all) {
         return fail(`old_string matches ${count} times in ${p}. Include more context or set replace_all.`);
       }
-      const updated = replace_all ? text.split(old_string).join(new_string) : text.replace(old_string, () => new_string);
+      const updated = replace_all
+        ? text.split(old_string).join(new_string)
+        : text.replace(old_string, () => new_string);
       await sandbox.writeFile(p, updated);
       return ok(`Edited ${p} (${count} replacement${count > 1 ? "s" : ""}).`, `Edited ${p}`);
     },
@@ -157,7 +173,10 @@ export const tools = {
     description: "Create a file or overwrite it entirely. Prefer edit_file for changes to existing files.",
     schema: z.object({ path: z.string(), content: z.string() }),
     async approval(input, { policy, sandbox }) {
-      const exists = await stat(sandbox.resolve(input.path)).then(() => true, () => false);
+      const exists = await stat(sandbox.resolve(input.path)).then(
+        () => true,
+        () => false,
+      );
       const preview = `${exists ? "Overwrite" : "Create"} (${input.content.split("\n").length} lines)\n\n${clip(input.content, 1500)}`;
       return { decision: decideWrite(policy), action: { kind: "write", path: input.path, preview } };
     },
@@ -213,7 +232,11 @@ export function modelToolSet(): ToolSet {
 }
 
 function editPreview(oldStr: string, newStr: string): string {
-  const fmt = (s: string, sign: string) => clip(s, 1200).split("\n").map((l) => `${sign} ${l}`).join("\n");
+  const fmt = (s: string, sign: string) =>
+    clip(s, 1200)
+      .split("\n")
+      .map((l) => `${sign} ${l}`)
+      .join("\n");
   return `${fmt(oldStr, "-")}\n${fmt(newStr, "+")}`;
 }
 
@@ -256,10 +279,10 @@ async function walk(root: string, glob?: string): Promise<string[]> {
 function globToRegExp(glob: string): RegExp {
   const src = glob
     .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*\*\//g, "\u0000")
+    .replace(/\*\*\//g, "\uE000")
     .replace(/\*\*/g, ".*")
     .replace(/\*/g, "[^/]*")
     .replace(/\?/g, "[^/]")
-    .replace(/\u0000/g, "(?:.*/)?");
+    .replace(/\uE000/g, "(?:.*/)?");
   return new RegExp(glob.includes("/") ? `^${src}$` : `(?:^|/)${src}$`);
 }

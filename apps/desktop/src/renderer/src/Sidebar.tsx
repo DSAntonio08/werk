@@ -5,6 +5,7 @@ import {
   Button,
   ChevronLeftIcon,
   ChevronRightIcon,
+  cx,
   FolderIcon,
   Input,
   MoreIcon,
@@ -14,7 +15,6 @@ import {
   SidebarIcon,
   SpinnerIcon,
   TrashIcon,
-  cx,
 } from "./ui";
 
 const COLLAPSED_KEY = "rokura.collapsedProjects";
@@ -61,7 +61,14 @@ export function Sidebar({
     return (
       <aside className="sidebar">
         <div className="sidebar-top">
-          <Button variant="ghost" size="icon-xs" className="sidebar-action" onClick={onCollapse} title="Hide sidebar" aria-label="Hide sidebar">
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className="sidebar-action"
+            onClick={onCollapse}
+            title="Hide sidebar"
+            aria-label="Hide sidebar"
+          >
             <SidebarIcon size={15} />
           </Button>
         </div>
@@ -95,12 +102,23 @@ export function Sidebar({
   return (
     <aside className="sidebar">
       <div className="sidebar-top">
-        <Button variant="ghost" size="icon-xs" className="sidebar-action" onClick={onCollapse} title="Hide sidebar" aria-label="Hide sidebar">
+        <Button
+          variant="ghost"
+          size="icon-xs"
+          className="sidebar-action"
+          onClick={onCollapse}
+          title="Hide sidebar"
+          aria-label="Hide sidebar"
+        >
           <SidebarIcon size={15} />
         </Button>
       </div>
       <div className="sidebar-primary">
-        <Button variant="ghost" className={cx("sidebar-nav justify-start", creatingProject && "sidebar-nav-active")} onClick={onNewProject}>
+        <Button
+          variant="ghost"
+          className={cx("sidebar-nav justify-start", creatingProject && "sidebar-nav-active")}
+          onClick={onNewProject}
+        >
           <PlusIcon size={14} />
           New project
         </Button>
@@ -116,7 +134,12 @@ export function Sidebar({
           return (
             <section key={project.id} className="sidebar-project">
               <div className={cx("sidebar-row", "sidebar-project-row", active && "sidebar-row-current")}>
-                <button className="sidebar-row-main" onClick={() => toggle(project.id)} aria-expanded={open}>
+                <button
+                  type="button"
+                  className="sidebar-row-main"
+                  onClick={() => toggle(project.id)}
+                  aria-expanded={open}
+                >
                   <ChevronRightIcon size={11} className={cx("sidebar-chevron", open && "sidebar-chevron-open")} />
                   <FolderIcon size={13} />
                   <span className="sidebar-label">{project.name}</span>
@@ -127,7 +150,14 @@ export function Sidebar({
                   )}
                 </button>
                 <span className="sidebar-row-actions">
-                  <Button variant="ghost" size="icon-xs" className="sidebar-action" onClick={() => onEditProject(project)} title="Edit project" aria-label="Edit project">
+                  <Button
+                    variant="ghost"
+                    size="icon-xs"
+                    className="sidebar-action"
+                    onClick={() => onEditProject(project)}
+                    title="Edit project"
+                    aria-label="Edit project"
+                  >
                     <MoreIcon size={14} />
                   </Button>
                   <Button
@@ -159,7 +189,11 @@ export function Sidebar({
                   ))}
                   {threads.length === 0 && !drafting && (
                     <li>
-                      <button className="sidebar-hint" onClick={() => void window.rokura.newThread(project.id)}>
+                      <button
+                        type="button"
+                        className="sidebar-hint"
+                        onClick={() => void window.rokura.newThread(project.id)}
+                      >
                         Start a thread
                       </button>
                     </li>
@@ -215,6 +249,7 @@ function ThreadRow({ thread, active }: { thread: ThreadSummary; active: boolean 
       ) : (
         <>
           <button
+            type="button"
             className="sidebar-row-main"
             onClick={() => void window.rokura.openThread(thread.id)}
             onDoubleClick={startEditing}
@@ -224,7 +259,14 @@ function ThreadRow({ thread, active }: { thread: ThreadSummary; active: boolean 
             <ThreadStatusMark thread={thread} />
           </button>
           <span className="sidebar-row-actions">
-            <Button variant="ghost" size="icon-xs" className="sidebar-action" onClick={startEditing} title="Rename" aria-label="Rename thread">
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              className="sidebar-action"
+              onClick={startEditing}
+              title="Rename"
+              aria-label="Rename thread"
+            >
               <PencilIcon size={12} />
             </Button>
             <Button
@@ -232,7 +274,8 @@ function ThreadRow({ thread, active }: { thread: ThreadSummary; active: boolean 
               size="icon-xs"
               className="sidebar-action"
               onClick={() => {
-                if (confirm(`Delete "${thread.title}"? This can't be undone.`)) void window.rokura.deleteThread(thread.id);
+                if (confirm(`Delete "${thread.title}"? This can't be undone.`))
+                  void window.rokura.deleteThread(thread.id);
               }}
               title="Delete"
               aria-label="Delete thread"

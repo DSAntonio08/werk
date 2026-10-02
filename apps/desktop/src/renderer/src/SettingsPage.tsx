@@ -1,5 +1,6 @@
-import { useState } from "react";
 import type { ApprovalPolicy } from "@rokura/protocol";
+import { CircleAlertIcon } from "lucide-react";
+import { useState } from "react";
 import type {
   AddModelInput,
   AppSettings,
@@ -14,7 +15,6 @@ import { AddCredentialDialog } from "./AddCredential";
 import { AddModelDialog } from "./AddModel";
 import { capitalize, effortBars, formatTokens } from "./modelFormat";
 import { ProviderAvatar } from "./ProviderAvatar";
-import { CircleAlertIcon } from "lucide-react";
 import {
   Alert,
   AlertDescription,
@@ -34,7 +34,12 @@ import {
 } from "./ui";
 
 export const SETTINGS_TABS = [
-  { id: "models", label: "Models", icon: SparkIcon, blurb: "Choose which models you can chat with, and how they connect." },
+  {
+    id: "models",
+    label: "Models",
+    icon: SparkIcon,
+    blurb: "Choose which models you can chat with, and how they connect.",
+  },
   { id: "agent", label: "Agent", icon: ShieldIcon, blurb: "Control how Rokura works on your behalf." },
 ] as const;
 export type SettingsTabId = (typeof SETTINGS_TABS)[number]["id"];
@@ -79,6 +84,7 @@ export function SettingsPage({
   const current = SETTINGS_TABS.find((t) => t.id === tab)!;
 
   return (
+    // biome-ignore lint/a11y/noStaticElementInteractions: catches Escape bubbling from any control on the page
     <div className="project-page project-page-wide" onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="settings-form" key={tab}>
         <div className="project-page-header">
@@ -93,7 +99,15 @@ export function SettingsPage({
   );
 }
 
-function ModelsTab({ settings, onModels, onCredentials }: { settings: AppSettings; onModels: ModelActions; onCredentials: CredentialActions }) {
+function ModelsTab({
+  settings,
+  onModels,
+  onCredentials,
+}: {
+  settings: AppSettings;
+  onModels: ModelActions;
+  onCredentials: CredentialActions;
+}) {
   const [adding, setAdding] = useState(false);
   const [addingCredential, setAddingCredential] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -131,10 +145,14 @@ function ModelsTab({ settings, onModels, onCredentials }: { settings: AppSetting
               </span>
             </button>
           ) : (
-            settings.credentials.map((c) => <CredentialRow key={c.id} credential={c} actions={onCredentials} run={run} />)
+            settings.credentials.map((c) => (
+              <CredentialRow key={c.id} credential={c} actions={onCredentials} run={run} />
+            ))
           )}
         </Card>
-        <p className="settings-group-hint">Models point to a credential. Keys are encrypted with your OS keychain and never leave this computer.</p>
+        <p className="settings-group-hint">
+          Models point to a credential. Keys are encrypted with your OS keychain and never leave this computer.
+        </p>
       </section>
 
       <section className="settings-group">
@@ -155,11 +173,15 @@ function ModelsTab({ settings, onModels, onCredentials }: { settings: AppSetting
               </span>
               <span className="settings-empty-text">
                 <span className="settings-empty-title">Add your first model</span>
-                <span className="settings-empty-detail">Pick from Anthropic and OpenAI, or connect any model by hand.</span>
+                <span className="settings-empty-detail">
+                  Pick from Anthropic and OpenAI, or connect any model by hand.
+                </span>
               </span>
             </button>
           ) : (
-            settings.models.map((m) => <ModelRow key={m.id} model={m} credentials={settings.credentials} actions={onModels} run={run} />)
+            settings.models.map((m) => (
+              <ModelRow key={m.id} model={m} credentials={settings.credentials} actions={onModels} run={run} />
+            ))
           )}
         </Card>
         <p className="settings-group-hint">Enabled models appear in the model picker in the chat window.</p>
@@ -192,7 +214,13 @@ function CredentialRow({
   const [baseURL, setBaseURL] = useState(credential.baseURL ?? "");
   const [key, setKey] = useState("");
   const host = credential.baseURL ? new URL(credential.baseURL).host : null;
-  const detail = [credential.providerName, host, `${credential.modelCount} ${credential.modelCount === 1 ? "model" : "models"}`].filter(Boolean).join(" · ");
+  const detail = [
+    credential.providerName,
+    host,
+    `${credential.modelCount} ${credential.modelCount === 1 ? "model" : "models"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
   const problem = credential.hasKey ? null : "No key saved";
 
   return (
@@ -206,7 +234,13 @@ function CredentialRow({
             {problem && <span className="item-warning"> · {problem}</span>}
           </span>
         </span>
-        <Button size="icon-sm" variant="ghost" title="Edit" onClick={() => setEditing((v) => !v)} aria-expanded={editing}>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title="Edit"
+          onClick={() => setEditing((v) => !v)}
+          aria-expanded={editing}
+        >
           <PencilIcon size={13} />
         </Button>
         <Button
@@ -214,7 +248,12 @@ function CredentialRow({
           variant="ghost"
           title={`Remove ${credential.name}`}
           onClick={() => {
-            if (credential.modelCount === 0 || confirm(`Remove "${credential.name}"? ${credential.modelCount} model(s) will have no credential until you pick another.`)) {
+            if (
+              credential.modelCount === 0 ||
+              confirm(
+                `Remove "${credential.name}"? ${credential.modelCount} model(s) will have no credential until you pick another.`,
+              )
+            ) {
               void run(() => actions.remove(credential.id));
             }
           }}
@@ -240,7 +279,12 @@ function CredentialRow({
         >
           <Field className="item-edit-field">
             <FieldLabel htmlFor={`${credential.id}-name`}>Name</FieldLabel>
-            <Input id={`${credential.id}-name`} value={name} onChange={(e) => setName(e.target.value)} aria-label="Name" />
+            <Input
+              id={`${credential.id}-name`}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              aria-label="Name"
+            />
           </Field>
           {(credential.adapter === "openai-compatible" || credential.baseURL) && (
             <Field className="item-edit-field">
@@ -315,7 +359,9 @@ function ModelRow({
           label={credentialName ?? (model.keySource === "env" ? "Environment variable" : "No credential")}
           value={model.credentialId ?? NO_CREDENTIAL}
           aria-label={`${model.name} credential`}
-          onValueChange={(value) => void run(() => actions.update(model.id, { credentialId: value === NO_CREDENTIAL ? null : value }))}
+          onValueChange={(value) =>
+            void run(() => actions.update(model.id, { credentialId: value === NO_CREDENTIAL ? null : value }))
+          }
           options={[
             { value: NO_CREDENTIAL, label: model.keySource === "env" ? "Environment variable" : "No credential" },
             ...usable.map((c) => ({ value: c.id, label: c.name })),
@@ -333,7 +379,12 @@ function ModelRow({
             options={model.reasoning.levels.map((l) => ({ value: l, label: capitalize(l) }))}
           />
         )}
-        <Button size="icon-sm" variant="ghost" title={`Remove ${model.name}`} onClick={() => void run(() => actions.remove(model.id))}>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title={`Remove ${model.name}`}
+          onClick={() => void run(() => actions.remove(model.id))}
+        >
           <XIcon size={13} />
         </Button>
       </div>

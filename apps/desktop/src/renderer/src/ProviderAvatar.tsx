@@ -15,7 +15,11 @@ function toneFor(id: string): (typeof TONES)[number] | "neutral" {
 export function ProviderAvatar({ providerId, name, size = 36 }: { providerId: string; name: string; size?: number }) {
   const letters = name.trim().slice(0, 1).toUpperCase() || "?";
   return (
-    <span className={cx("provider-avatar", `provider-avatar-${toneFor(providerId)}`)} style={{ width: size, height: size }} aria-hidden>
+    <span
+      className={cx("provider-avatar", `provider-avatar-${toneFor(providerId)}`)}
+      style={{ width: size, height: size }}
+      aria-hidden
+    >
       {letters}
     </span>
   );

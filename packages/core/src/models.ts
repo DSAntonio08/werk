@@ -2,7 +2,7 @@ import { createAnthropic } from "@ai-sdk/anthropic";
 import { createOpenAI } from "@ai-sdk/openai";
 import { createOpenAICompatible } from "@ai-sdk/openai-compatible";
 import type { LanguageModel, streamText } from "ai";
-import { defaultEffort, validEffort, type AdapterId, type Catalog, type ReasoningControl } from "./catalog.ts";
+import { type AdapterId, type Catalog, defaultEffort, type ReasoningControl, validEffort } from "./catalog.ts";
 
 export type ProviderOptions = NonNullable<Parameters<typeof streamText>[0]["providerOptions"]>;
 
@@ -85,7 +85,8 @@ const ADAPTERS: Record<AdapterId, Adapter> = {
       if (reasoning.via === "budget") {
         const budget = reasoning.budgets?.[reasoning.levels.indexOf(effort)];
         // Anthropic rejects a budget that isn't below the output cap.
-        if (budget && (maxOutput === 0 || budget < maxOutput)) return { anthropic: { thinking: { type: "enabled", budgetTokens: budget } } };
+        if (budget && (maxOutput === 0 || budget < maxOutput))
+          return { anthropic: { thinking: { type: "enabled", budgetTokens: budget } } };
         return undefined;
       }
       return { anthropic: { thinking: { type: effort === "on" ? "adaptive" : "disabled" } } };
@@ -112,7 +113,11 @@ const ADAPTERS: Record<AdapterId, Adapter> = {
 };
 
 /** Builds the callable model for a config. Throws a user-readable error when no key can be found. */
-export function resolveModel(config: ModelConfig, keys: ModelKeys = {}, env: NodeJS.ProcessEnv = process.env): ResolvedModel {
+export function resolveModel(
+  config: ModelConfig,
+  keys: ModelKeys = {},
+  env: NodeJS.ProcessEnv = process.env,
+): ResolvedModel {
   const found = findApiKey(config, keys, env);
   if (!found) {
     const hint = config.envKey ? ` Add one in Settings or set ${config.envKey}.` : " Add one in Settings.";
@@ -120,7 +125,11 @@ export function resolveModel(config: ModelConfig, keys: ModelKeys = {}, env: Nod
   }
   const adapter = ADAPTERS[config.adapter];
   const effort = validEffort(config.reasoning, config.effort);
-  const model = adapter.create(config.modelId, { apiKey: found.key, baseURL: keys.baseURL || config.baseURL, providerName: config.providerName });
+  const model = adapter.create(config.modelId, {
+    apiKey: found.key,
+    baseURL: keys.baseURL || config.baseURL,
+    providerName: config.providerName,
+  });
   return {
     model,
     label: `${config.providerName}: ${config.name}`,
@@ -213,8 +222,11 @@ export function modelFromSpec(
       throw new Error(`Unknown provider "${providerId}". Known providers: ${Object.keys(catalog).join(", ")}.`);
     }
   } else {
-    const found = Object.keys(DEFAULT_MODELS).find((p) => catalog[p] && findApiKey({ providerId: p, envKey: catalog[p]!.env[0] }, keys, env));
-    if (!found) throw new Error("No API key found. Add a provider key or set e.g. ANTHROPIC_API_KEY or OPENAI_API_KEY.");
+    const found = Object.keys(DEFAULT_MODELS).find(
+      (p) => catalog[p] && findApiKey({ providerId: p, envKey: catalog[p]!.env[0] }, keys, env),
+    );
+    if (!found)
+      throw new Error("No API key found. Add a provider key or set e.g. ANTHROPIC_API_KEY or OPENAI_API_KEY.");
     providerId = found;
   }
 

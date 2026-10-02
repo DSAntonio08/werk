@@ -693,7 +693,7 @@ body[data-platform="darwin"] .sidebar-top {
 
 .start-title {
   margin: 0;
-  font: 600 20px/1.3 var(--font-sans);
+  font: 600 20px / 1.3 var(--font-sans);
   letter-spacing: -0.01em;
   color: var(--color-ink);
 }
@@ -1700,7 +1700,9 @@ details[open] > .file-tree-dir .file-tree-chevron {
 
 .settings-option-selected .settings-option-radio {
   border-color: var(--color-ink);
-  box-shadow: inset 0 0 0 3px var(--color-surface-soft), inset 0 0 0 8px var(--color-ink);
+  box-shadow:
+    inset 0 0 0 3px var(--color-surface-soft),
+    inset 0 0 0 8px var(--color-ink);
 }
 
 .settings-option-text {
@@ -2100,4 +2102,3 @@ details[open] > .file-tree-dir .file-tree-chevron {
   height: 36px;
   color: var(--color-muted);
 }
-

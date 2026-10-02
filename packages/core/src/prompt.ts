@@ -51,7 +51,7 @@ export async function buildSystemPrompt(sandbox: Sandbox, policy: ApprovalPolicy
 
 # Environment
 ${workspace}
-- Platform: ${process.platform} (${os.release()}), shell commands run via ${process.platform === "win32" ? "cmd.exe" : process.env.SHELL ?? "/bin/sh"}
+- Platform: ${process.platform} (${os.release()}), shell commands run via ${process.platform === "win32" ? "cmd.exe" : (process.env.SHELL ?? "/bin/sh")}
 - Sandbox: ${sandbox.description}
 - Approval policy: ${policy}${policy === "read-only" ? " (file writes and non-read-only commands will be rejected)" : ""}
 

@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
 import { CircleAlertIcon } from "lucide-react";
+import { useEffect, useMemo, useState } from "react";
 import type { AdapterKind, CredentialInput, ProviderInfo } from "../../shared/api";
 import {
   Alert,
@@ -81,7 +81,11 @@ export function AddCredentialDialog({
       await onAdd({ name, providerId, adapter: custom ? adapter : undefined, baseURL: baseURL || undefined, apiKey });
       onClose();
     } catch (err) {
-      setError(err instanceof Error ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "") : String(err));
+      setError(
+        err instanceof Error
+          ? err.message.replace(/^Error invoking remote method '[^']+': (Error: )?/, "")
+          : String(err),
+      );
     }
   };
 
@@ -97,7 +101,9 @@ export function AddCredentialDialog({
         >
           <DialogHeader>
             <DialogTitle>Add a credential</DialogTitle>
-            <DialogDescription>A key and endpoint that any of your models can use. Encrypted with your OS keychain.</DialogDescription>
+            <DialogDescription>
+              A key and endpoint that any of your models can use. Encrypted with your OS keychain.
+            </DialogDescription>
           </DialogHeader>
           <Field>
             <FieldLabel htmlFor="credential-provider">Provider</FieldLabel>

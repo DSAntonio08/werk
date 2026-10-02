@@ -30,9 +30,7 @@ export interface Transcript {
 
 export type Action =
   /** Replaces the transcript with one rebuilt from a thread's saved events. */
-  | { type: "load"; events: CoreEvent[] }
-  | { type: "event"; event: CoreEvent }
-  | { type: "error"; text: string };
+  { type: "load"; events: CoreEvent[] } | { type: "event"; event: CoreEvent } | { type: "error"; text: string };
 
 export const emptyTranscript: Transcript = {
   items: [],
@@ -79,7 +77,10 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
     case "tool.started":
       return {
         ...state,
-        items: [...state.items, { kind: "tool", id: e.callId, tool: e.tool, input: e.input, output: "", status: "running" }],
+        items: [
+          ...state.items,
+          { kind: "tool", id: e.callId, tool: e.tool, input: e.input, output: "", status: "running" },
+        ],
       };
 
     case "tool.output":
@@ -114,13 +115,20 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
         outputTokens: state.usage.outputTokens + e.usage.outputTokens,
       };
       // Anything still pending can no longer be answered.
-      const items = state.items.map((item): Item =>
-        item.kind === "approval" && item.status === "pending" ? { ...item, status: "rejected" } : item,
+      const items = state.items.map(
+        (item): Item =>
+          item.kind === "approval" && item.status === "pending" ? { ...item, status: "rejected" } : item,
       );
-      if (e.status === "failed") items.push({ kind: "notice", id: localId(), tone: "error", text: e.error ?? "The turn failed." });
+      if (e.status === "failed")
+        items.push({ kind: "notice", id: localId(), tone: "error", text: e.error ?? "The turn failed." });
       if (e.status === "cancelled") items.push({ kind: "notice", id: localId(), tone: "info", text: "Stopped." });
       if (e.status === "step-limit") {
-        items.push({ kind: "notice", id: localId(), tone: "info", text: "Stopped after reaching the step limit. Send a message to continue." });
+        items.push({
+          kind: "notice",
+          id: localId(),
+          tone: "info",
+          text: "Stopped after reaching the step limit. Send a message to continue.",
+        });
       }
       return { ...state, items, running: false, usage, lastTurn: e.usage };
     }

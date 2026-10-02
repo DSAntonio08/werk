@@ -33,7 +33,11 @@ function textStep(text: string) {
   return { stream: simulateReadableStream({ chunks }) };
 }
 
-function setup(steps: ReturnType<typeof textStep>[], answer: "approve" | "reject", policy: "ask" | "read-only" = "ask") {
+function setup(
+  steps: ReturnType<typeof textStep>[],
+  answer: "approve" | "reject",
+  policy: "ask" | "read-only" = "ask",
+) {
   const dir = mkdtempSync(path.join(tmpdir(), "rokura-test-"));
   const model = new MockLanguageModelV4({ doStream: steps });
   const events: CoreEvent[] = [];
@@ -86,7 +90,10 @@ test("runs an approved write and continues the loop until the model stops", asyn
   const finished = events.at(-1);
   assert.equal(finished?.type === "turn.finished" && finished.status, "completed");
   assert.deepEqual(finished?.type === "turn.finished" && finished.usage, { inputTokens: 20, outputTokens: 10 });
-  assert.deepEqual(events.map((e) => e.seq), events.map((_, i) => i));
+  assert.deepEqual(
+    events.map((e) => e.seq),
+    events.map((_, i) => i),
+  );
 });
 
 test("a rejected action is reported to the model with the user's note", async () => {
@@ -196,7 +203,10 @@ test("a session resumes from saved history and drops an unanswered tool call", a
       { role: "user", content: "hello" },
       { role: "assistant", content: [{ type: "text", text: "Hi!" }] },
       { role: "user", content: "read a file" },
-      { role: "assistant", content: [{ type: "tool-call", toolCallId: "c1", toolName: "read_file", input: { path: "a" } }] },
+      {
+        role: "assistant",
+        content: [{ type: "tool-call", toolCallId: "c1", toolName: "read_file", input: { path: "a" } }],
+      },
     ],
     onEvent: (e) => events.push(e),
   });

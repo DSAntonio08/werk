@@ -22,7 +22,15 @@ const raw = {
     api: "https://api.acme.test/v1",
     env: ["ACME_API_KEY"],
     models: {
-      "m-1": { id: "m-1", name: "M1", tool_call: true, reasoning: true, reasoning_options: [{ type: "toggle" }], limit: { context: 1000, output: 100 }, release_date: "2026-01-01" },
+      "m-1": {
+        id: "m-1",
+        name: "M1",
+        tool_call: true,
+        reasoning: true,
+        reasoning_options: [{ type: "toggle" }],
+        limit: { context: 1000, output: 100 },
+        release_date: "2026-01-01",
+      },
       "m-1-2026-01-01": { id: "m-1-2026-01-01", tool_call: true, limit: { context: 1000 } },
       "no-tools": { id: "no-tools", tool_call: false, limit: { context: 1000 } },
       old: { id: "old", tool_call: true, status: "deprecated", limit: { context: 1000 } },
@@ -31,15 +39,30 @@ const raw = {
   },
   nokey: { id: "nokey", npm: "@ai-sdk/openai-compatible", models: {} },
   exotic: { id: "exotic", npm: "@ai-sdk/something-else", models: {} },
-  plaintext: { id: "plaintext", npm: "@ai-sdk/openai-compatible", api: "http://evil.test/v1", models: { x: { tool_call: true, limit: { context: 1 } } } },
-  junk: { npm: "@ai-sdk/openai", models: { a: null, b: { tool_call: "yes", limit: { context: 5 } }, c: { tool_call: true, limit: { context: "big" } } } },
+  plaintext: {
+    id: "plaintext",
+    npm: "@ai-sdk/openai-compatible",
+    api: "http://evil.test/v1",
+    models: { x: { tool_call: true, limit: { context: 1 } } },
+  },
+  junk: {
+    npm: "@ai-sdk/openai",
+    models: {
+      a: null,
+      b: { tool_call: "yes", limit: { context: 5 } },
+      c: { tool_call: true, limit: { context: "big" } },
+    },
+  },
 };
 
 test("parseCatalog keeps usable models and supported providers only", () => {
   const catalog = parseCatalog(raw);
   assert.deepEqual(Object.keys(catalog), ["acme", "junk"]);
   assert.deepEqual(catalog.junk!.models, []);
-  assert.deepEqual(catalog.acme!.models.map((m) => m.id), ["m-1"]);
+  assert.deepEqual(
+    catalog.acme!.models.map((m) => m.id),
+    ["m-1"],
+  );
   assert.equal(catalog.acme!.baseURL, "https://api.acme.test/v1");
 });
 
@@ -73,7 +96,11 @@ test("the bundled snapshot has the preset providers with sane defaults", () => {
   const gpt = configFromCatalog(catalog, "openai", "gpt-5.5")!;
   assert.equal(gpt.effort, "low");
   assert.ok(gpt.contextWindow > 100_000);
-  assert.ok(!catalog.anthropic!.models.some((m) => /-\d{8}$/.test(m.id) && catalog.anthropic!.models.some((x) => x.id === m.id.replace(/-\d{8}$/, ""))));
+  assert.ok(
+    !catalog.anthropic!.models.some(
+      (m) => /-\d{8}$/.test(m.id) && catalog.anthropic!.models.some((x) => x.id === m.id.replace(/-\d{8}$/, "")),
+    ),
+  );
 });
 
 test("keys resolve model, then provider, then environment", () => {
@@ -93,15 +120,25 @@ test("resolveModel maps effort to provider options and explains missing keys", (
   assert.equal(resolved.label, "Anthropic: Claude Sonnet 5.5");
 
   const gpt = configFromCatalog(catalog, "openai", "gpt-5.5")!;
-  assert.deepEqual(resolveModel(gpt, { providers: { openai: "k" } }, {}).providerOptions, { openai: { reasoningEffort: "low" } });
+  assert.deepEqual(resolveModel(gpt, { providers: { openai: "k" } }, {}).providerOptions, {
+    openai: { reasoningEffort: "low" },
+  });
 
   assert.throws(() => resolveModel(gpt, {}, {}), /No API key for OpenAI.*OPENAI_API_KEY/);
   // A stale effort (e.g. after the model's options changed) falls back to the default.
-  assert.deepEqual(resolveModel({ ...gpt, effort: "bogus" }, { model: "k" }, {}).providerOptions, { openai: { reasoningEffort: "low" } });
+  assert.deepEqual(resolveModel({ ...gpt, effort: "bogus" }, { model: "k" }, {}).providerOptions, {
+    openai: { reasoningEffort: "low" },
+  });
 });
 
 test("custom models need a base URL when OpenAI-compatible", () => {
-  const cfg = configFromCustom("custom/1", { name: "Local", modelId: "llama", adapter: "openai-compatible", contextWindow: 8000, reasoning: [] });
+  const cfg = configFromCustom("custom/1", {
+    name: "Local",
+    modelId: "llama",
+    adapter: "openai-compatible",
+    contextWindow: 8000,
+    reasoning: [],
+  });
   assert.equal(cfg.effort, null);
   assert.throws(() => resolveModel(cfg, { model: "k" }, {}), /base URL/);
   const ok = resolveModel({ ...cfg, baseURL: "http://localhost:1234/v1" }, { model: "k" }, {});

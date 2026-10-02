@@ -73,11 +73,13 @@ export class LocalSandbox implements Sandbox {
   private readonly maxOutputBytes: number;
 
   constructor(opts: LocalSandboxOptions) {
-    const mounts = opts.mounts ?? (opts.root ? [{ name: path.basename(path.resolve(opts.root)), path: opts.root }] : []);
+    const mounts =
+      opts.mounts ?? (opts.root ? [{ name: path.basename(path.resolve(opts.root)), path: opts.root }] : []);
     if (mounts.length === 0) throw new Error("A sandbox needs at least one folder");
     const names = new Set<string>();
     this.mounts = mounts.map(({ name, path: dir }) => {
-      if (!name || name === "." || name === ".." || /[\\/]/.test(name)) throw new Error(`Invalid folder name: "${name}"`);
+      if (!name || name === "." || name === ".." || /[\\/]/.test(name))
+        throw new Error(`Invalid folder name: "${name}"`);
       if (names.has(name)) throw new Error(`Duplicate folder name: "${name}"`);
       names.add(name);
       return { name, path: realpathSync(path.resolve(dir)) };
@@ -104,7 +106,8 @@ export class LocalSandbox implements Sandbox {
   }
 
   locate(workspacePath: string): Location[] {
-    if (this.mounts.length > 1 && isRootPath(workspacePath)) return this.mounts.map((mount) => ({ mount, abs: mount.path }));
+    if (this.mounts.length > 1 && isRootPath(workspacePath))
+      return this.mounts.map((mount) => ({ mount, abs: mount.path }));
     return [this.locateOne(workspacePath)];
   }
 
@@ -209,7 +212,12 @@ export class LocalSandbox implements Sandbox {
   }
 
   private seatbeltProfile(): string {
-    const writable = [...this.mounts.map((m) => m.path), realpathSync(tmpdir()), "/private/tmp", "/private/var/folders"];
+    const writable = [
+      ...this.mounts.map((m) => m.path),
+      realpathSync(tmpdir()),
+      "/private/tmp",
+      "/private/var/folders",
+    ];
     const home = process.env.HOME;
     // Package managers and build tools write to these caches.
     if (home) {
@@ -227,7 +235,7 @@ export class LocalSandbox implements Sandbox {
       '(allow file-write* (regex #"^/dev/"))',
       ...(this.allowNetwork
         ? []
-        : ["(deny network*)", '(allow network* (local unix-socket))', '(allow network* (remote unix-socket))']),
+        : ["(deny network*)", "(allow network* (local unix-socket))", "(allow network* (remote unix-socket))"]),
     ].join("\n");
   }
 }

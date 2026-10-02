@@ -63,7 +63,11 @@ interface RawOption {
 }
 
 /** Reduces models.dev `reasoning_options` to one control: effort levels beat budgets beat a toggle. */
-export function reasoningControl(reasoning: boolean | undefined, options: RawOption[] | undefined, maxOutput = 0): ReasoningControl | null {
+export function reasoningControl(
+  reasoning: boolean | undefined,
+  options: RawOption[] | undefined,
+  maxOutput = 0,
+): ReasoningControl | null {
   if (!reasoning) return null;
   if (!Array.isArray(options)) options = undefined;
   const effort = options?.find((o) => o?.type === "effort" && strings(o.values).length > 0);
@@ -175,7 +179,10 @@ export function parseCatalog(raw: unknown): Catalog {
       if (!contextWindow) continue;
       if (DATED_SUFFIX.test(id) && ids.has(id.replace(DATED_SUFFIX, ""))) continue;
       const maxOutput = num(m.limit?.output);
-      const cost = m.cost && typeof m.cost.input === "number" && typeof m.cost.output === "number" ? { input: m.cost.input, output: m.cost.output } : undefined;
+      const cost =
+        m.cost && typeof m.cost.input === "number" && typeof m.cost.output === "number"
+          ? { input: m.cost.input, output: m.cost.output }
+          : undefined;
       models.push({
         id,
         name: str(m.name) ?? id,

@@ -16,7 +16,8 @@ export function parseArtifactInputs(raw: unknown): ArtifactInput[] {
     if (input?.id !== undefined && typeof input.id !== "string") throw new Error("Invalid artifact.");
     switch (input?.kind) {
       case "folder":
-        if (typeof input.path !== "string" || !isAbsolute(input.path)) throw new Error("A folder needs an absolute path.");
+        if (typeof input.path !== "string" || !isAbsolute(input.path))
+          throw new Error("A folder needs an absolute path.");
         return { id: input.id, kind: "folder", path: input.path };
       default:
         throw new Error(`Unknown artifact kind: ${String(input?.kind)}`);
@@ -40,7 +41,8 @@ export function normalizeArtifacts(inputs: ArtifactInput[], existing: readonly S
     const key = keyOf(input);
     if (seen.has(key)) continue;
     seen.add(key);
-    const match = (input.id && byId.get(input.id)?.kind === input.kind ? byId.get(input.id) : undefined) ?? byKey.get(key);
+    const match =
+      (input.id && byId.get(input.id)?.kind === input.kind ? byId.get(input.id) : undefined) ?? byKey.get(key);
     if (match) {
       kept.push({ ...match, path: resolve(input.path) });
     } else {
@@ -84,6 +86,8 @@ export function sandboxMounts(artifacts: readonly StoredArtifact[]): { name: str
     switch (a.kind) {
       case "folder":
         return [{ name: a.name, path: a.path }];
+      default:
+        return [];
     }
   });
 }

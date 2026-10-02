@@ -1,9 +1,20 @@
-import type { ReactNode } from "react";
 import { CircleAlertIcon } from "lucide-react";
+import type { ReactNode } from "react";
 import type { Project, ThreadSummary } from "../../shared/api";
 import { ArtifactIcon, artifactDetail } from "./artifacts";
 import { relativeTime } from "./Sidebar";
-import { Alert, AlertDescription, Button, Card, CheckIcon, ComposeIcon, FolderIcon, PlusIcon, SettingsIcon, ShieldIcon } from "./ui";
+import {
+  Alert,
+  AlertDescription,
+  Button,
+  Card,
+  CheckIcon,
+  ComposeIcon,
+  FolderIcon,
+  PlusIcon,
+  SettingsIcon,
+  ShieldIcon,
+} from "./ui";
 
 const STEPS: { title: string; detail: string; icon: typeof FolderIcon }[] = [
   { title: "Add folders", detail: "Choose the folders Rokura can read and edit.", icon: FolderIcon },
@@ -14,11 +25,13 @@ const STEPS: { title: string; detail: string; icon: typeof FolderIcon }[] = [
 const STARTERS: { label: string; prompt: string }[] = [
   {
     label: "Explain the codebase",
-    prompt: "Give me a tour of this codebase: its structure, entry points, and the key modules and how they fit together.",
+    prompt:
+      "Give me a tour of this codebase: its structure, entry points, and the key modules and how they fit together.",
   },
   {
     label: "Find bugs",
-    prompt: "Look through this project for likely bugs or unhandled edge cases, and explain the most important ones with suggested fixes.",
+    prompt:
+      "Look through this project for likely bugs or unhandled edge cases, and explain the most important ones with suggested fixes.",
   },
   {
     label: "Add tests",
@@ -154,7 +167,7 @@ export function NewThread({
           <ul>
             {recent.map((t) => (
               <li key={t.id}>
-                <button className="start-thread" onClick={() => void window.rokura.openThread(t.id)}>
+                <button type="button" className="start-thread" onClick={() => void window.rokura.openThread(t.id)}>
                   <span className="start-thread-title">{t.title}</span>
                   <span className="start-thread-time">{relativeTime(t.updatedAt)}</span>
                 </button>

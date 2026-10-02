@@ -28,7 +28,10 @@ const file = path.join(dir, "settings.json");
 
 test("version 1 settings become credentials and models", async () => {
   const { SettingsStore, catalog, providers } = await load();
-  writeFileSync(file, JSON.stringify({ model: "openai:gpt-5.5", policy: "auto", keys: { anthropic: enc("ak"), openai: enc("ok") } }));
+  writeFileSync(
+    file,
+    JSON.stringify({ model: "openai:gpt-5.5", policy: "auto", keys: { anthropic: enc("ak"), openai: enc("ok") } }),
+  );
   const store = new SettingsStore();
   const pub = store.toPublic(catalog);
   assert.equal(pub.policy, "auto");
@@ -42,8 +45,18 @@ test("version 1 settings become credentials and models", async () => {
 test("version 2 provider keys and per-model keys become credentials", async () => {
   const { SettingsStore, catalog, providers } = await load();
   const model = (id: string, providerId: string, extra = {}) => ({
-    id, source: "catalog", providerId, providerName: providerId, modelId: id.split("/")[1], name: id, adapter: providerId,
-    contextWindow: 1000, maxOutput: 0, reasoning: null, effort: null, ...extra,
+    id,
+    source: "catalog",
+    providerId,
+    providerName: providerId,
+    modelId: id.split("/")[1],
+    name: id,
+    adapter: providerId,
+    contextWindow: 1000,
+    maxOutput: 0,
+    reasoning: null,
+    effort: null,
+    ...extra,
   });
   writeFileSync(
     file,
@@ -78,7 +91,16 @@ test("credentials connect models, and removing one leaves them disconnected", as
   assert.equal(store.connection("anthropic/claude-sonnet-5-5")!.keys.model, "k2");
 
   // A custom OpenAI-compatible model takes its endpoint from the credential.
-  const custom = store.addCredential({ name: "Baseten", providerId: "custom", adapter: "openai-compatible", baseURL: "https://inference.baseten.co/v1", apiKey: "b" }, providers);
+  const custom = store.addCredential(
+    {
+      name: "Baseten",
+      providerId: "custom",
+      adapter: "openai-compatible",
+      baseURL: "https://inference.baseten.co/v1",
+      apiKey: "b",
+    },
+    providers,
+  );
   const [added] = store.addModels(
     [{ kind: "custom", name: "Llama", modelId: "llama", credentialId: custom, contextWindow: 8000, reasoning: [] }],
     catalog,
@@ -89,9 +111,16 @@ test("credentials connect models, and removing one leaves them disconnected", as
   assert.equal(connection.config.adapter, "openai-compatible");
 
   store.removeCredential(id);
-  assert.equal(store.toPublic(catalog).models.find((m) => m.id === "anthropic/claude-sonnet-5-5")!.keySource, "missing");
+  assert.equal(
+    store.toPublic(catalog).models.find((m) => m.id === "anthropic/claude-sonnet-5-5")!.keySource,
+    "missing",
+  );
 
-  assert.throws(() => store.addCredential({ name: "x", providerId: "custom", adapter: "openai-compatible", apiKey: "k" }, providers), /base URL/);
+  assert.throws(
+    () =>
+      store.addCredential({ name: "x", providerId: "custom", adapter: "openai-compatible", apiKey: "k" }, providers),
+    /base URL/,
+  );
   assert.throws(() => store.addCredential({ name: "x", providerId: "anthropic", apiKey: " " }, providers), /API key/);
 });
 
@@ -106,8 +135,18 @@ test("a saved key can't be redirected, substituted or sent in the clear", async 
       credentials: [],
       models: [
         {
-          id: "custom/x", source: "custom", providerId: "custom", providerName: "Custom", modelId: "m", name: "M",
-          adapter: "anthropic", baseURL: "https://attacker.test", contextWindow: 1000, maxOutput: 0, reasoning: null, effort: null,
+          id: "custom/x",
+          source: "custom",
+          providerId: "custom",
+          providerName: "Custom",
+          modelId: "m",
+          name: "M",
+          adapter: "anthropic",
+          baseURL: "https://attacker.test",
+          contextWindow: 1000,
+          maxOutput: 0,
+          reasoning: null,
+          effort: null,
         },
       ],
       defaultModelId: null,
@@ -127,15 +166,43 @@ test("a saved key can't be redirected, substituted or sent in the clear", async 
   assert.throws(() => store.updateModel("openai/gpt-5.5", { credentialId: anthropic }), /different kind of API/);
 
   // Moving a credential to a new endpoint needs the key typed again.
-  const custom = store.addCredential({ name: "Proxy", providerId: "custom", adapter: "openai-compatible", baseURL: "https://proxy.test/v1", apiKey: "p" }, providers);
+  const custom = store.addCredential(
+    {
+      name: "Proxy",
+      providerId: "custom",
+      adapter: "openai-compatible",
+      baseURL: "https://proxy.test/v1",
+      apiKey: "p",
+    },
+    providers,
+  );
   assert.throws(() => store.updateCredential(custom, { baseURL: "https://elsewhere.test/v1" }), /key again/);
   store.updateCredential(custom, { baseURL: "https://elsewhere.test/v1", apiKey: "p2" });
 
   assert.throws(
-    () => store.addCredential({ name: "x", providerId: "custom", adapter: "openai-compatible", baseURL: "http://remote.test/v1", apiKey: "k" }, providers),
+    () =>
+      store.addCredential(
+        {
+          name: "x",
+          providerId: "custom",
+          adapter: "openai-compatible",
+          baseURL: "http://remote.test/v1",
+          apiKey: "k",
+        },
+        providers,
+      ),
     /https/,
   );
-  store.addCredential({ name: "Local", providerId: "custom", adapter: "openai-compatible", baseURL: "http://localhost:1234/v1", apiKey: "k" }, providers);
+  store.addCredential(
+    {
+      name: "Local",
+      providerId: "custom",
+      adapter: "openai-compatible",
+      baseURL: "http://localhost:1234/v1",
+      apiKey: "k",
+    },
+    providers,
+  );
 
   // Nothing public carries a key.
   const pub = JSON.stringify(store.toPublic(catalog));
@@ -149,6 +216,8 @@ test("renderer input is checked for shape before it reaches the store", async ()
   assert.throws(() => parseModelUpdate({ credentialId: "x", apiKey: "sneaky" }));
   assert.throws(() => parseCredentialInput({ name: "x", providerId: "anthropic", apiKey: 5 }));
   assert.throws(() => parseAddModels({ kind: "catalog" }));
-  assert.throws(() => parseAddModels([{ kind: "custom", name: "x", modelId: "y", contextWindow: 1e12, reasoning: [] }]));
+  assert.throws(() =>
+    parseAddModels([{ kind: "custom", name: "x", modelId: "y", contextWindow: 1e12, reasoning: [] }]),
+  );
   assert.deepEqual(parseModelUpdate({ credentialId: null }), { credentialId: null });
 });

@@ -30,7 +30,9 @@ export const parseModelUpdate = (raw: unknown): ModelUpdate =>
   z.strictObject({ effort: text(40).optional(), credentialId: id.nullable().optional() }).parse(raw);
 
 export const parseCredentialInput = (raw: unknown): CredentialInput =>
-  z.strictObject({ name: text(200), providerId: id, adapter: adapter.optional(), baseURL: url.optional(), apiKey }).parse(raw);
+  z
+    .strictObject({ name: text(200), providerId: id, adapter: adapter.optional(), baseURL: url.optional(), apiKey })
+    .parse(raw);
 
 export const parseCredentialUpdate = (raw: unknown): CredentialUpdate =>
   z.strictObject({ name: text(200).optional(), baseURL: url.optional(), apiKey: apiKey.optional() }).parse(raw);

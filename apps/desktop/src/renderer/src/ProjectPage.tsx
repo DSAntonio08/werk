@@ -1,5 +1,5 @@
-import { useState } from "react";
 import { CircleAlertIcon } from "lucide-react";
+import { useState } from "react";
 import type { ArtifactInput, Project } from "../../shared/api";
 import { ADDABLE_KINDS, ArtifactIcon, artifactDetail, draftName } from "./artifacts";
 import {
@@ -31,7 +31,11 @@ const keyOf = (a: ArtifactInput) => `${a.kind}:${a.path}`;
 export function ProjectPage({ project, onClose }: { project?: Project; onClose: () => void }) {
   const [name, setName] = useState(project?.name ?? "");
   const [drafts, setDrafts] = useState<Draft[]>(
-    project?.artifacts.map((a) => ({ input: { id: a.id, kind: a.kind, path: a.path }, name: a.name, problem: a.problem })) ?? [],
+    project?.artifacts.map((a) => ({
+      input: { id: a.id, kind: a.kind, path: a.path },
+      name: a.name,
+      problem: a.problem,
+    })) ?? [],
   );
   const [error, setError] = useState<string | null>(null);
   const firstFolder = drafts.find((d) => d.input.kind === "folder");
@@ -79,7 +83,13 @@ export function ProjectPage({ project, onClose }: { project?: Project; onClose: 
 
         <Field>
           <FieldLabel htmlFor="project-name">Name</FieldLabel>
-          <Input id="project-name" value={name} onChange={(e) => setName(e.target.value)} placeholder={drafts[0]?.name ?? "My project"} autoFocus />
+          <Input
+            id="project-name"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            placeholder={drafts[0]?.name ?? "My project"}
+            autoFocus
+          />
         </Field>
 
         <Field>
@@ -102,7 +112,9 @@ export function ProjectPage({ project, onClose }: { project?: Project; onClose: 
                   <span className="artifact-text">
                     <span className="artifact-name">
                       {d.name}
-                      {d === firstFolder && folderCount > 1 && <span className="artifact-tag">default for commands</span>}
+                      {d === firstFolder && folderCount > 1 && (
+                        <span className="artifact-tag">default for commands</span>
+                      )}
                       {d.problem && (
                         <span className="artifact-tag artifact-tag-error" title={d.problem}>
                           unavailable
@@ -142,9 +154,7 @@ export function ProjectPage({ project, onClose }: { project?: Project; onClose: 
           <Button variant="outline" onClick={onClose}>
             Cancel
           </Button>
-          <Button type="submit">
-            {project ? "Save" : "Create project"}
-          </Button>
+          <Button type="submit">{project ? "Save" : "Create project"}</Button>
         </div>
       </form>
     </div>

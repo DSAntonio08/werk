@@ -3,23 +3,23 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   baseURLProblem,
+  type Catalog,
   configFromCatalog,
   configFromCustom,
+  DEFAULT_MODELS,
   findApiKey,
   listProviders,
+  type ModelConfig,
+  type ModelKeys,
   modelFromSpec,
   snapshotCatalog,
   validEffort,
-  DEFAULT_MODELS,
-  type Catalog,
-  type ModelConfig,
-  type ModelKeys,
 } from "@rokura/core";
 import type { ApprovalPolicy } from "@rokura/protocol";
 import { app, safeStorage } from "electron";
 import type {
-  AddModelInput,
   AdapterKind,
+  AddModelInput,
   AppSettings,
   CredentialInput,
   CredentialSummary,
@@ -157,7 +157,12 @@ export class SettingsStore {
     };
     this.data.credentials.push(credential);
     for (const m of this.data.models) {
-      if (m.source === "catalog" && m.providerId === credential.providerId && m.adapter === credential.adapter && !m.credentialId) {
+      if (
+        m.source === "catalog" &&
+        m.providerId === credential.providerId &&
+        m.adapter === credential.adapter &&
+        !m.credentialId
+      ) {
         m.credentialId = credential.id;
       }
     }
@@ -205,7 +210,8 @@ export class SettingsStore {
         const name = input.name.trim();
         const modelId = input.modelId.trim();
         if (!name || !modelId) throw new Error("A custom model needs a name and a model ID.");
-        if (!Number.isFinite(input.contextWindow) || input.contextWindow < 1000) throw new Error("Context window must be at least 1000 tokens.");
+        if (!Number.isFinite(input.contextWindow) || input.contextWindow < 1000)
+          throw new Error("Context window must be at least 1000 tokens.");
         const credentialId = this.checkedCredential(input.credentialId);
         const credential = this.data.credentials.find((c) => c.id === credentialId);
         if (!credential) throw new Error("Choose a credential for a custom model; it supplies the key and endpoint.");
@@ -231,7 +237,8 @@ export class SettingsStore {
     const model = this.data.models.find((m) => m.id === id);
     if (!model) throw new Error("Model not found.");
     if (u.effort !== undefined) {
-      if (!model.reasoning || !model.reasoning.levels.includes(u.effort)) throw new Error(`${model.name} doesn't support effort "${u.effort}".`);
+      if (!model.reasoning || !model.reasoning.levels.includes(u.effort))
+        throw new Error(`${model.name} doesn't support effort "${u.effort}".`);
       model.effort = u.effort;
     }
     if (u.credentialId !== undefined) {
@@ -247,7 +254,8 @@ export class SettingsStore {
     if (!id) return undefined;
     const credential = this.data.credentials.find((c) => c.id === id);
     if (!credential) throw new Error("Credential not found.");
-    if (adapter && credential.adapter !== adapter) throw new Error(`"${credential.name}" is for a different kind of API than this model.`);
+    if (adapter && credential.adapter !== adapter)
+      throw new Error(`"${credential.name}" is for a different kind of API than this model.`);
     return id;
   }
 
@@ -310,7 +318,8 @@ export class SettingsStore {
         } catch {}
       }
       for (const provider of PRESET_PROVIDERS) {
-        const hasKey = Boolean(keys[provider]) || Boolean(catalog[provider]?.env[0] && process.env[catalog[provider]!.env[0]!]);
+        const hasKey =
+          Boolean(keys[provider]) || Boolean(catalog[provider]?.env[0] && process.env[catalog[provider]!.env[0]!]);
         if (hasKey && !wanted.some((m) => m.providerId === provider)) {
           const config = configFromCatalog(catalog, provider, DEFAULT_MODELS[provider]!);
           if (config) wanted.push(config);
@@ -325,13 +334,27 @@ export class SettingsStore {
     for (const [providerId, key] of Object.entries(this.data.providerKeys ?? {})) {
       const provider = providers.find((p) => p.id === providerId);
       if (!provider) continue;
-      const credential: StoredCredential = { id: randomUUID(), name: provider.name, providerId, adapter: provider.adapter, baseURL: provider.baseURL, apiKey: key };
+      const credential: StoredCredential = {
+        id: randomUUID(),
+        name: provider.name,
+        providerId,
+        adapter: provider.adapter,
+        baseURL: provider.baseURL,
+        apiKey: key,
+      };
       credentials.push(credential);
       for (const m of legacy.models) if (m.providerId === providerId) m.credentialId = credential.id;
     }
     for (const m of legacy.models) {
       if (!m.apiKey) continue;
-      const credential: StoredCredential = { id: randomUUID(), name: `${m.name} key`, providerId: m.providerId, adapter: m.adapter, baseURL: m.baseURL, apiKey: m.apiKey };
+      const credential: StoredCredential = {
+        id: randomUUID(),
+        name: `${m.name} key`,
+        providerId: m.providerId,
+        adapter: m.adapter,
+        baseURL: m.baseURL,
+        apiKey: m.apiKey,
+      };
       credentials.push(credential);
       m.credentialId = credential.id;
       delete m.apiKey;
@@ -353,7 +376,9 @@ export class SettingsStore {
     if (!safeStorage.isEncryptionAvailable()) throw new Error("OS encryption is unavailable; cannot store API keys.");
     // On Linux without a keyring, Electron falls back to a fixed, publicly known key: effectively plaintext.
     if (process.platform === "linux" && safeStorage.getSelectedStorageBackend() === "basic_text") {
-      throw new Error("No system keyring found (e.g. GNOME Keyring or KWallet), so keys can't be stored securely. Use environment variables instead.");
+      throw new Error(
+        "No system keyring found (e.g. GNOME Keyring or KWallet), so keys can't be stored securely. Use environment variables instead.",
+      );
     }
     return safeStorage.encryptString(value).toString("base64");
   }
@@ -367,4 +392,3 @@ export class SettingsStore {
     }
   }
 }
-
