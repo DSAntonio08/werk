@@ -77,6 +77,12 @@ test("runs an approved write and continues the loop until the model stops", asyn
   );
   const contextSizes = events.flatMap((e) => (e.type === "context.updated" ? [e.contextTokens] : []));
   assert.deepEqual(contextSizes, [15, 15]);
+  for (const event of events) {
+    if (event.type !== "context.updated" || !event.breakdown) continue;
+    const { system, rules, tools, conversation } = event.breakdown;
+    assert.equal(system + rules + tools + conversation, event.contextTokens);
+    assert.ok(system > 0 && tools > 0, "system prompt and tool definitions get their own share");
+  }
   const finished = events.at(-1);
   assert.equal(finished?.type === "turn.finished" && finished.status, "completed");
   assert.deepEqual(finished?.type === "turn.finished" && finished.usage, { inputTokens: 20, outputTokens: 10 });

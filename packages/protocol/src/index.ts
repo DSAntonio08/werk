@@ -15,6 +15,16 @@ export const Usage = z.object({
 });
 export type Usage = z.infer<typeof Usage>;
 
+/** How the latest model call fills the context window. Parts sum to `contextTokens`. */
+export const ContextBreakdown = z.object({
+  system: z.number().int().nonnegative(),
+  tools: z.number().int().nonnegative(),
+  /** Project instruction files such as AGENTS.md. */
+  rules: z.number().int().nonnegative(),
+  conversation: z.number().int().nonnegative(),
+});
+export type ContextBreakdown = z.infer<typeof ContextBreakdown>;
+
 // Client -> Core
 
 export const ClientMsg = z.discriminatedUnion("type", [
@@ -56,7 +66,12 @@ export const CoreEvent = z.discriminatedUnion("type", [
     output: z.string().optional(),
   }),
   /** How many tokens the conversation occupies in the model's context window, after each model call. */
-  z.object({ ...base, type: z.literal("context.updated"), contextTokens: z.number().int().nonnegative() }),
+  z.object({
+    ...base,
+    type: z.literal("context.updated"),
+    contextTokens: z.number().int().nonnegative(),
+    breakdown: ContextBreakdown.optional(),
+  }),
   z.object({
     ...base,
     type: z.literal("approval.request"),

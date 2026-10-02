@@ -11,6 +11,7 @@ import type { Sandbox } from "@rokura/sandbox";
 import { streamText, type LanguageModel, type ModelMessage, type ToolResultPart } from "ai";
 import type { ProviderOptions } from "./models.ts";
 import { buildSystemPrompt } from "./prompt.ts";
+import { contextBreakdown, promptSizes, type PromptSizes } from "./context.ts";
 import { modelToolSet, tools, type ToolContext, type ToolName, type ToolResult } from "./tools.ts";
 
 /** Cap on tool output copied into events, so large reads don't flood clients. */
@@ -48,6 +49,7 @@ export class Session {
   private readonly messages: ModelMessage[] = [];
   private readonly approvals = new Map<string, (d: ApprovalDecision) => void>();
   private systemPrompt: string | undefined;
+  private promptSizes: PromptSizes | undefined;
   private abort: AbortController | undefined;
   private seq: number;
 
@@ -106,7 +108,11 @@ export class Session {
     this.messages.push({ role: "user", content: text });
 
     try {
-      this.systemPrompt ??= await buildSystemPrompt(this.opts.sandbox, this.opts.policy);
+      if (!this.systemPrompt) {
+        const built = await buildSystemPrompt(this.opts.sandbox, this.opts.policy);
+        this.systemPrompt = built.prompt;
+        this.promptSizes = promptSizes(built);
+      }
 
       for (let step = 0; step < this.opts.maxSteps; step++) {
         const calls = await this.modelStep(abort.signal, usage);
@@ -160,7 +166,13 @@ export class Session {
           usage.inputTokens += input;
           usage.outputTokens += output;
           // Each call resends the whole conversation, so this call's input plus its reply is the context size.
-          if (input > 0) this.emit({ type: "context.updated", contextTokens: input + output });
+          if (input > 0) {
+            this.emit({
+              type: "context.updated",
+              contextTokens: input + output,
+              breakdown: contextBreakdown(this.promptSizes ?? { system: 0, rules: 0 }, this.messages, input, output),
+            });
+          }
           break;
         }
         case "error":

@@ -190,6 +190,18 @@ export const tools = {
 
 export type ToolName = keyof typeof tools;
 
+let definitionChars: number | undefined;
+
+/** Size of the tool definitions as serialized for the model: name, description and JSON schema. */
+export function toolDefinitionChars(): number {
+  definitionChars ??= Object.entries(tools).reduce(
+    (sum, [name, def]) =>
+      sum + JSON.stringify({ name, description: def.description, input_schema: z.toJSONSchema(def.schema) }).length,
+    0,
+  );
+  return definitionChars;
+}
+
 /** Tool schemas for the model. There's no `execute`: the session runs tools itself so it can gate them on approval. */
 export function modelToolSet(): ToolSet {
   return Object.fromEntries(

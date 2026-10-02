@@ -1,4 +1,5 @@
 export { Session, type SessionOptions } from "./session.ts";
+export { estimateContextBreakdown } from "./context.ts";
 export {
   resolveModel,
   findApiKey,

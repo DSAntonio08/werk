@@ -26,7 +26,7 @@ export {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-export { Popover, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
+export { Popover, PopoverClose, PopoverContent, PopoverDescription, PopoverHeader, PopoverTitle, PopoverTrigger } from "@/components/ui/popover";
 export {
   DropdownMenu,
   DropdownMenuCheckboxItem,

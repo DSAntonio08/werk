@@ -7,7 +7,13 @@ import type { Sandbox } from "@rokura/sandbox";
 const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", ".cursorrules"];
 const MAX_INSTRUCTIONS_CHARS = 20_000;
 
-export async function buildSystemPrompt(sandbox: Sandbox, policy: ApprovalPolicy): Promise<string> {
+export interface SystemPrompt {
+  prompt: string;
+  /** Characters contributed by project instruction files (AGENTS.md and the like). */
+  instructionChars: number;
+}
+
+export async function buildSystemPrompt(sandbox: Sandbox, policy: ApprovalPolicy): Promise<SystemPrompt> {
   const mounts = sandbox.mounts;
   const multi = mounts.length > 1;
   const folders = await Promise.all(
@@ -33,7 +39,7 @@ export async function buildSystemPrompt(sandbox: Sandbox, policy: ApprovalPolicy
       ].join("\n")
     : `- Workspace root: ${first.path}\n- All paths are relative to the workspace root.`;
 
-  return `You are Rokura, a coding agent working inside the user's repository. You read code, make changes and run commands using the tools provided.
+  const prompt = `You are Rokura, a coding agent working inside the user's repository. You read code, make changes and run commands using the tools provided.
 
 # How to work
 - Explore before editing: use list_files, search and read_file to understand the relevant code. Never guess at file contents.
@@ -51,6 +57,7 @@ ${workspace}
 
 # Top-level entries
 ${topLevel}${instructions ? `\n\n# Project instructions\n${instructions}` : ""}`;
+  return { prompt, instructionChars: instructions.length };
 }
 
 async function listTopLevel(root: string): Promise<string> {

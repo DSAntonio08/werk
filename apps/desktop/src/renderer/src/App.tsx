@@ -6,7 +6,7 @@ import { emptyTranscript, reduce, type Item } from "./transcript";
 import { POLICIES, SETTINGS_TABS, SettingsPage, type SettingsTabId } from "./SettingsPage";
 import { NewThread, StartError, Welcome } from "./Home";
 import { CodeBlock, languageFor } from "./CodeBlock";
-import { ContextMeter } from "./ContextMeter";
+import { ContextPanel, ContextToggle } from "./ContextMeter";
 import { FileTree } from "./FileTree";
 import { Markdown } from "./Markdown";
 import { artifactDetail } from "./artifacts";
@@ -47,6 +47,7 @@ export function App() {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [transcript, dispatch] = useReducer(reduce, emptyTranscript);
   const [showSettings, setShowSettings] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("models");
   /** undefined: not shown; null: creating a new project. */
   const [editingProject, setEditingProject] = useState<Project | null | undefined>(undefined);
@@ -175,16 +176,25 @@ export function App() {
           />
         </>
       }
-      right={
-        session.contextWindow && (
-          <ContextMeter
+      above={
+        contextOpen && session.contextWindow ? (
+          <ContextPanel
             contextTokens={transcript.contextTokens}
             contextWindow={session.contextWindow}
-            usage={transcript.usage}
-            lastTurn={transcript.lastTurn}
+            breakdown={transcript.contextBreakdown}
             onNewChat={newThread}
           />
-        )
+        ) : null
+      }
+      right={
+        session.contextWindow ? (
+          <ContextToggle
+            contextTokens={transcript.contextTokens}
+            contextWindow={session.contextWindow}
+            open={contextOpen}
+            onToggle={() => setContextOpen((open) => !open)}
+          />
+        ) : null
       }
     />
   );
@@ -556,6 +566,7 @@ function Composer({
   onSend,
   onStop,
   left,
+  above,
   right,
   draft,
   docked = true,
@@ -566,7 +577,9 @@ function Composer({
   onStop: () => void;
   /** Controls in the bottom-left of the composer, e.g. model and policy. */
   left?: React.ReactNode;
-  /** Status shown just before the send button, e.g. context usage. */
+  /** Shown directly above the text box, e.g. context usage. */
+  above?: React.ReactNode;
+  /** Status shown just before the send button, e.g. the context ring. */
   right?: React.ReactNode;
   /** Text to place in the composer and focus, e.g. a picked starter prompt. */
   draft?: { text: string };
@@ -590,7 +603,8 @@ function Composer({
   };
 
   return (
-    <div className={docked ? "composer-dock" : undefined}>
+    <div className={docked ? "composer-dock" : "composer-stack"}>
+      {above}
       <div className={cx("composer", disabled && "composer-disabled")}>
         <Textarea
           ref={input}

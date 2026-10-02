@@ -1,4 +1,4 @@
-import type { CoreEvent, PendingAction, Usage } from "@rokura/protocol";
+import type { ContextBreakdown, CoreEvent, PendingAction, Usage } from "@rokura/protocol";
 
 export type Item =
   | { kind: "user"; id: string; text: string }
@@ -24,6 +24,8 @@ export interface Transcript {
   lastTurn: Usage | null;
   /** Tokens the conversation currently occupies in the context window. */
   contextTokens: number;
+  /** What fills that window. Null for threads saved before the breakdown existed. */
+  contextBreakdown: ContextBreakdown | null;
 }
 
 export type Action =
@@ -38,6 +40,7 @@ export const emptyTranscript: Transcript = {
   usage: { inputTokens: 0, outputTokens: 0 },
   lastTurn: null,
   contextTokens: 0,
+  contextBreakdown: null,
 };
 
 let nextId = 0;
@@ -92,7 +95,7 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
       );
 
     case "context.updated":
-      return { ...state, contextTokens: e.contextTokens };
+      return { ...state, contextTokens: e.contextTokens, contextBreakdown: e.breakdown ?? null };
 
     case "approval.request":
       return {

@@ -1,5 +1,5 @@
 import { join } from "node:path";
-import { listProviders, loadCatalog, resolveModel, Session, snapshotCatalog, type Catalog } from "@rokura/core";
+import { estimateContextBreakdown, listProviders, loadCatalog, resolveModel, Session, snapshotCatalog, type Catalog } from "@rokura/core";
 import { ClientMsg, type CoreEvent } from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
 import { pathToFileURL } from "node:url";
@@ -143,8 +143,24 @@ function liveThread(id: string): LiveThread {
     const data = store.loadThread(id);
     t = { session: null, history: data.history, events: data.events, status: "idle", stale: false };
     live.set(id, t);
+    void backfillContextBreakdown(id, t);
   }
   return t;
+}
+
+/** Threads saved before breakdowns existed only know their context total; estimate the split so the panel can show it. */
+async function backfillContextBreakdown(threadId: string, t: LiveThread): Promise<void> {
+  const last = t.events.findLast((e) => e.type === "context.updated");
+  if (!last || last.type !== "context.updated" || last.breakdown) return;
+  const meta = store.thread(threadId);
+  if (!meta) return;
+  try {
+    const { sandbox } = runtime(meta.projectId, threadId);
+    last.breakdown = await estimateContextBreakdown(sandbox, settings.policy, t.history, last.contextTokens);
+  } catch {
+    return;
+  }
+  if (store.activeThreadId === threadId) broadcastSession();
 }
 
 function ensureSession(threadId: string): Session {
