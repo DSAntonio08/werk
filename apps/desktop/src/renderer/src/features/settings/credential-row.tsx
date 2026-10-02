@@ -1,0 +1,135 @@
+import type { CredentialUpdate } from "@shared/inputs";
+import type { CredentialSummary } from "@shared/types";
+import { useState } from "react";
+import { Field, FieldLabel } from "@/components/field";
+import { PencilIcon, XIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import type { CredentialActions } from "./models-tab";
+import { ProviderAvatar } from "./provider-avatar";
+
+export function CredentialRow({
+  credential,
+  actions,
+  run,
+}: {
+  credential: CredentialSummary;
+  actions: CredentialActions;
+  run: (action: () => Promise<unknown>) => Promise<void>;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [name, setName] = useState(credential.name);
+  const [baseURL, setBaseURL] = useState(credential.baseURL ?? "");
+  const [key, setKey] = useState("");
+  const host = credential.baseURL ? new URL(credential.baseURL).host : null;
+  const detail = [
+    credential.providerName,
+    host,
+    `${credential.modelCount} ${credential.modelCount === 1 ? "model" : "models"}`,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+  const problem = credential.hasKey ? null : "No key saved";
+
+  return (
+    <div className="item-row">
+      <div className="item-main">
+        <ProviderAvatar providerId={credential.providerId} name={credential.name} />
+        <span className="item-text">
+          <span className="item-name">{credential.name}</span>
+          <span className="item-detail" title={detail}>
+            {detail}
+            {problem && <span className="item-warning"> · {problem}</span>}
+          </span>
+        </span>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title="Edit"
+          onClick={() => setEditing((v) => !v)}
+          aria-expanded={editing}
+        >
+          <PencilIcon size={13} />
+        </Button>
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title={`Remove ${credential.name}`}
+          onClick={() => {
+            if (
+              credential.modelCount === 0 ||
+              confirm(
+                `Remove "${credential.name}"? ${credential.modelCount} model(s) will have no credential until you pick another.`,
+              )
+            ) {
+              void run(() => actions.remove(credential.id));
+            }
+          }}
+        >
+          <XIcon size={13} />
+        </Button>
+      </div>
+      {editing && (
+        <form
+          className="item-edit"
+          onSubmit={(e) => {
+            e.preventDefault();
+            void run(async () => {
+              const update: CredentialUpdate = {};
+              if (name.trim() && name !== credential.name) update.name = name;
+              if (baseURL !== (credential.baseURL ?? "")) update.baseURL = baseURL;
+              if (key) update.apiKey = key;
+              if (Object.keys(update).length > 0) await actions.update(credential.id, update);
+              setKey("");
+              setEditing(false);
+            });
+          }}
+        >
+          <Field className="item-edit-field">
+            <FieldLabel htmlFor={`${credential.id}-name`}>Name</FieldLabel>
+            <Input
+              id={`${credential.id}-name`}
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+              aria-label="Name"
+            />
+          </Field>
+          {(credential.adapter === "openai-compatible" || credential.baseURL) && (
+            <Field className="item-edit-field">
+              <FieldLabel htmlFor={`${credential.id}-url`}>Base URL</FieldLabel>
+              <Input
+                id={`${credential.id}-url`}
+                value={baseURL}
+                onChange={(e) => setBaseURL(e.target.value)}
+                spellCheck={false}
+                aria-label="Base URL"
+              />
+            </Field>
+          )}
+          <Field className="item-edit-field">
+            <FieldLabel htmlFor={`${credential.id}-key`}>API key</FieldLabel>
+            <Input
+              id={`${credential.id}-key`}
+              type="password"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              placeholder="Leave empty to keep the current key"
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+              aria-label="New API key"
+            />
+          </Field>
+          <div className="item-edit-actions">
+            <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" size="sm">
+              Save
+            </Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+}

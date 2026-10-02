@@ -27,7 +27,7 @@ const enc = (s: string) => Buffer.from(`enc:${s}`).toString("base64");
 const file = path.join(dir, "settings.json");
 
 test("version 1 settings become credentials and models", async () => {
-  const { SettingsStore, catalog, providers } = await load();
+  const { SettingsStore, catalog } = await load();
   writeFileSync(
     file,
     JSON.stringify({ model: "openai:gpt-5.5", policy: "auto", keys: { anthropic: enc("ak"), openai: enc("ok") } }),
@@ -43,7 +43,7 @@ test("version 1 settings become credentials and models", async () => {
 });
 
 test("version 2 provider keys and per-model keys become credentials", async () => {
-  const { SettingsStore, catalog, providers } = await load();
+  const { SettingsStore } = await load();
   const model = (id: string, providerId: string, extra = {}) => ({
     id,
     source: "catalog",

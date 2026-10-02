@@ -36,5 +36,5 @@ for (const id of PRESETS) {
     ),
   };
 }
-writeFileSync(new URL("../src/catalog-snapshot.json", import.meta.url), JSON.stringify(out, null, 1) + "\n");
+writeFileSync(new URL("../src/catalog-snapshot.json", import.meta.url), `${JSON.stringify(out, null, 1)}\n`);
 console.log("wrote snapshot for", PRESETS.join(", "));

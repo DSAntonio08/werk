@@ -169,7 +169,7 @@ export class SettingsStore {
   updateCredential(id: string, u: CredentialUpdate): void {
     const credential = this.data.credentials.find((c) => c.id === id);
     if (!credential) throw new Error("Credential not found.");
-    if (u.name !== undefined && u.name.trim()) credential.name = u.name.trim();
+    if (u.name?.trim()) credential.name = u.name.trim();
     if (u.baseURL !== undefined && (u.baseURL.trim() || undefined) !== credential.baseURL) {
       const url = u.baseURL.trim();
       if (!url && credential.adapter === "openai-compatible") throw new Error("This provider needs a base URL.");
@@ -233,7 +233,7 @@ export class SettingsStore {
     const model = this.data.models.find((m) => m.id === id);
     if (!model) throw new Error("Model not found.");
     if (u.effort !== undefined) {
-      if (!model.reasoning || !model.reasoning.levels.includes(u.effort))
+      if (!model.reasoning?.levels.includes(u.effort))
         throw new Error(`${model.name} doesn't support effort "${u.effort}".`);
       model.effort = u.effort;
     }

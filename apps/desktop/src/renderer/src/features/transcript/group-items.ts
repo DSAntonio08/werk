@@ -1,0 +1,42 @@
+import type { Item } from "./transcript-reducer";
+
+export type ActivityItem = Extract<Item, { kind: "tool" | "approval" }>;
+
+export type Grouped = Exclude<Item, { kind: "tool" }> | { kind: "activity"; id: string; items: ActivityItem[] };
+
+/** Folds runs of tool calls (and already-answered approvals) into one collapsible line; pending approvals stay prominent. */
+export function groupItems(items: Item[]): Grouped[] {
+  const out: Grouped[] = [];
+  for (const item of items) {
+    const quiet = item.kind === "tool" || (item.kind === "approval" && item.status !== "pending");
+    if (!quiet) {
+      out.push(item as Grouped);
+      continue;
+    }
+    const last = out.at(-1);
+    if (last?.kind === "activity") last.items.push(item as ActivityItem);
+    else out.push({ kind: "activity", id: `activity-${item.id}`, items: [item as ActivityItem] });
+  }
+  return out;
+}
+
+export const TOOL_VERBS: Record<string, [string, string]> = {
+  read_file: ["read", "file"],
+  list_files: ["listed", "folder"],
+  run_command: ["ran", "command"],
+  search: ["searched", "time"],
+  grep: ["searched", "time"],
+  write_file: ["wrote", "file"],
+  edit_file: ["edited", "file"],
+};
+
+export function activityLabel(items: ActivityItem[]): string {
+  const counts = new Map<string, number>();
+  for (const i of items) if (i.kind === "tool") counts.set(i.tool, (counts.get(i.tool) ?? 0) + 1);
+  const parts = [...counts].map(([tool, n]) => {
+    const [verb, noun] = TOOL_VERBS[tool] ?? [tool.replace(/_/g, " "), "time"];
+    return `${verb} ${n} ${noun}${n === 1 ? "" : "s"}`;
+  });
+  const text = parts.join(", ") || "Reviewed changes";
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}

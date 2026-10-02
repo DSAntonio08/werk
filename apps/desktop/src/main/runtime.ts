@@ -1,0 +1,30 @@
+import { resolveModel } from "@rokura/core";
+import { LocalSandbox } from "@rokura/sandbox";
+import { artifactProblem, sandboxMounts } from "./artifacts";
+import type { SettingsStore } from "./stores/settings-store";
+import type { WorkspaceStore } from "./stores/workspace-store";
+
+/** The agent can't run because of the project, so the fix lives on the project page rather than in settings. */
+export class ProjectError extends Error {}
+
+export type Runtime = ReturnType<typeof resolveRuntime>;
+
+/** The model and sandbox for a thread (or a blank one) in a project, or why the agent can't run there. */
+export function resolveRuntime(
+  settings: SettingsStore,
+  store: WorkspaceStore,
+  projectId: string,
+  threadId: string | null,
+) {
+  const project = store.project(projectId);
+  if (!project) throw new ProjectError("Project not found.");
+  const problem = project.artifacts.map(artifactProblem).find(Boolean);
+  if (problem) throw new ProjectError(`${problem}. Edit the project to remove or replace it.`);
+  const mounts = sandboxMounts(project.artifacts);
+  if (mounts.length === 0) throw new ProjectError("This project has no folders. Edit it to add one.");
+  const config = settings.modelFor(threadId ? store.thread(threadId)?.modelId : undefined);
+  if (!config) throw new Error("No models are enabled. Add one in Settings.");
+  const { config: connected, keys, env } = settings.connection(config.id)!;
+  const resolved = resolveModel(connected, keys, env);
+  return { ...resolved, modelId: config.id, sandbox: new LocalSandbox({ mounts }) };
+}

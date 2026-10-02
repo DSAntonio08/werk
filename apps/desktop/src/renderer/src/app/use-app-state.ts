@@ -1,0 +1,68 @@
+import type { AppSettings, SessionInfo, Workspace } from "@shared/types";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { emptyTranscript, reduce } from "@/features/transcript";
+import { ipcErrorMessage } from "@/lib/ipc-error";
+
+interface Callbacks {
+  /** First settings load, e.g. to open settings when no model can run yet. */
+  onSettingsLoaded(settings: AppSettings): void;
+  /** A session is shown; `navigated` when it's a different project or thread than before. */
+  onSessionShown(info: SessionInfo, navigated: boolean): void;
+}
+
+/** Loads settings, workspace and the open session, and keeps them in sync with pushes from main. */
+export function useAppState(callbacks: Callbacks) {
+  const [settings, setSettings] = useState<AppSettings | null>(null);
+  const [workspace, setWorkspace] = useState<Workspace | null>(null);
+  const [session, setSession] = useState<SessionInfo | null>(null);
+  const [transcript, dispatch] = useReducer(reduce, emptyTranscript);
+  const latest = useRef(callbacks);
+  latest.current = callbacks;
+  // Background threads keep streaming events; only the open thread's belong in the transcript.
+  const openThread = useRef<string | null>(null);
+  const openProject = useRef<string | null>(null);
+
+  useEffect(() => {
+    const showSession = (info: SessionInfo, navigated: boolean) => {
+      openThread.current = info.threadId;
+      openProject.current = info.projectId;
+      setSession(info);
+      dispatch({ type: "load", events: info.events });
+      latest.current.onSessionShown(info, navigated);
+    };
+    void window.rokura.getSettings().then((s) => {
+      setSettings(s);
+      latest.current.onSettingsLoaded(s);
+    });
+    void window.rokura.getWorkspace().then(setWorkspace);
+    void window.rokura.getSession().then((info) => showSession(info, false));
+    const offEvent = window.rokura.onEvent((event) => {
+      if (event.sessionId === openThread.current) dispatch({ type: "event", event });
+    });
+    const offSession = window.rokura.onSessionChanged((info) =>
+      showSession(info, info.threadId !== openThread.current || info.projectId !== openProject.current),
+    );
+    const offWorkspace = window.rokura.onWorkspaceChanged(setWorkspace);
+    return () => {
+      offEvent();
+      offSession();
+      offWorkspace();
+    };
+  }, []);
+
+  const send = useCallback(async (text: string) => {
+    try {
+      await window.rokura.send({ type: "session.message", text });
+    } catch (err) {
+      dispatch({ type: "error", text: ipcErrorMessage(err) });
+    }
+  }, []);
+
+  const answer = useCallback(async (requestId: string, approved: boolean, note?: string) => {
+    await window.rokura.send({ type: "approval.respond", requestId, decision: approved ? "approve" : "reject", note });
+  }, []);
+
+  const stop = useCallback(() => void window.rokura.send({ type: "session.cancel" }), []);
+
+  return { settings, setSettings, workspace, session, transcript, send, answer, stop };
+}

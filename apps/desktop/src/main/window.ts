@@ -1,0 +1,59 @@
+import { join } from "node:path";
+import { pathToFileURL } from "node:url";
+import { BrowserWindow, type IpcMainInvokeEvent, shell } from "electron";
+import type { Pushes } from "../shared/ipc";
+import { pushChannels } from "../shared/ipc-channels";
+
+/** The app's single window, and the only page allowed to talk to the main process. */
+export class MainWindow {
+  private win: BrowserWindow | null = null;
+
+  get browserWindow(): BrowserWindow | null {
+    return this.win;
+  }
+
+  open(): void {
+    const win = new BrowserWindow({
+      width: 1280,
+      height: 820,
+      minWidth: 800,
+      minHeight: 480,
+      title: "Rokura",
+      backgroundColor: "#ece9e2",
+      titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
+      webPreferences: {
+        preload: join(__dirname, "../preload/index.js"),
+        contextIsolation: true,
+        nodeIntegration: false,
+        sandbox: true,
+      },
+    });
+
+    // Links in agent output open in the system browser, never inside the app.
+    win.webContents.setWindowOpenHandler(({ url }) => {
+      if (/^https?:\/\//.test(url)) void shell.openExternal(url);
+      return { action: "deny" };
+    });
+    win.webContents.on("will-navigate", (e) => e.preventDefault());
+
+    if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
+    else void win.loadFile(join(__dirname, "../renderer/index.html"));
+
+    win.on("closed", () => {
+      this.win = null;
+    });
+    this.win = win;
+  }
+
+  push<K extends keyof Pushes>(name: K, payload: Pushes[K]): void {
+    if (this.win && !this.win.isDestroyed()) this.win.webContents.send(pushChannels[name], payload);
+  }
+
+  /** Whether an IPC call comes from the app's own page, not from a frame or page that got loaded some other way. */
+  isTrustedSender = (e: IpcMainInvokeEvent): boolean => {
+    const url = e.senderFrame?.url;
+    if (!url || e.senderFrame !== this.win?.webContents.mainFrame) return false;
+    if (process.env.ELECTRON_RENDERER_URL) return url.startsWith(process.env.ELECTRON_RENDERER_URL);
+    return url.startsWith(pathToFileURL(join(__dirname, "../renderer/")).href);
+  };
+}

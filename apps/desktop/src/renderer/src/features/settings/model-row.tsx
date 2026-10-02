@@ -1,0 +1,75 @@
+import type { CredentialSummary, ModelSummary } from "@shared/types";
+import { ChipSelect } from "@/components/chip-select";
+import { EffortIcon, KeyIcon, XIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { capitalize, effortBars, formatTokens } from "@/lib/model-format";
+import type { ModelActions } from "./models-tab";
+import { ProviderAvatar } from "./provider-avatar";
+
+export const NO_CREDENTIAL = "__none__";
+
+export function ModelRow({
+  model,
+  credentials,
+  actions,
+  run,
+}: {
+  model: ModelSummary;
+  credentials: CredentialSummary[];
+  actions: ModelActions;
+  run: (action: () => Promise<unknown>) => Promise<void>;
+}) {
+  const detail = [model.providerName, `${formatTokens(model.contextWindow)} context`].join(" · ");
+  const usable = credentials.filter((c) => c.adapter === model.adapter || c.id === model.credentialId);
+  const credentialName = credentials.find((c) => c.id === model.credentialId)?.name;
+
+  return (
+    <div className="item-row">
+      <div className="item-main">
+        <ProviderAvatar providerId={model.providerId} name={model.providerName} />
+        <span className="item-text">
+          <span className="item-name">{model.name}</span>
+          <span className="item-detail" title={model.baseURL ?? detail}>
+            {detail}
+            {model.keySource === "missing" && <span className="item-warning"> · No credential</span>}
+          </span>
+        </span>
+        <ChipSelect
+          small
+          icon={<KeyIcon size={12} />}
+          title="Credential"
+          label={credentialName ?? (model.keySource === "env" ? "Environment variable" : "No credential")}
+          value={model.credentialId ?? NO_CREDENTIAL}
+          aria-label={`${model.name} credential`}
+          onValueChange={(value) =>
+            void run(() => actions.update(model.id, { credentialId: value === NO_CREDENTIAL ? null : value }))
+          }
+          options={[
+            { value: NO_CREDENTIAL, label: model.keySource === "env" ? "Environment variable" : "No credential" },
+            ...usable.map((c) => ({ value: c.id, label: c.name })),
+          ]}
+        />
+        {model.reasoning && model.effort && (
+          <ChipSelect
+            small
+            icon={<EffortIcon bars={effortBars(model.reasoning, model.effort)} size={12} />}
+            title="Reasoning effort"
+            label={capitalize(model.effort)}
+            value={model.effort}
+            aria-label={`${model.name} reasoning effort`}
+            onValueChange={(value) => void run(() => actions.update(model.id, { effort: value }))}
+            options={model.reasoning.levels.map((l) => ({ value: l, label: capitalize(l) }))}
+          />
+        )}
+        <Button
+          size="icon-sm"
+          variant="ghost"
+          title={`Remove ${model.name}`}
+          onClick={() => void run(() => actions.remove(model.id))}
+        >
+          <XIcon size={13} />
+        </Button>
+      </div>
+    </div>
+  );
+}
