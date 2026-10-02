@@ -1,34 +1,24 @@
+import type { AddModelInput, AppSettings, CatalogProviderInfo, CredentialSummary } from "@shared/api";
 import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import type { AddModelInput, AppSettings, CatalogProviderInfo, CredentialSummary } from "../../shared/api";
-import { capitalize, formatTokens, reasoningSummary } from "./modelFormat";
+import { Field, FieldDescription, FieldLabel } from "@/components/field";
+import { CheckIcon } from "@/components/icons";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  AlertDescription,
-  Badge,
-  Button,
-  CheckIcon,
-  cx,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Field,
-  FieldDescription,
-  FieldLabel,
-  Input,
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue,
-  Tabs,
-  TabsContent,
-  TabsList,
-  TabsTrigger,
-} from "./ui";
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { capitalize, formatTokens, reasoningSummary } from "@/lib/model-format";
+import { cn } from "@/lib/utils";
 
 type Mode = "predefined" | "custom";
 
@@ -185,7 +175,7 @@ function PredefinedTab({
             <li key={m.id}>
               <button
                 type="button"
-                className={cx("catalog-row", checked && "catalog-row-checked")}
+                className={cn("catalog-row", checked && "catalog-row-checked")}
                 disabled={added}
                 onClick={() => toggle(key)}
               >

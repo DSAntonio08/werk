@@ -28,7 +28,7 @@ import type {
   ModelUpdate,
   ProviderInfo,
   SettingsUpdate,
-} from "../shared/api";
+} from "../../shared/api";
 
 /** Providers that always show up in Settings so their key can be added before any model is. */
 export const PRESET_PROVIDERS = ["anthropic", "openai"] as const;

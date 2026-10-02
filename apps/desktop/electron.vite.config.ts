@@ -20,6 +20,7 @@ export default defineConfig({
     resolve: {
       alias: {
         "@": path.resolve(root, "src/renderer/src"),
+        "@shared": path.resolve(root, "src/shared"),
       },
     },
     plugins: [react(), tailwindcss()],

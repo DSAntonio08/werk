@@ -1,5 +1,7 @@
 import type { ContextBreakdown } from "@rokura/protocol";
-import { Button, ComposeIcon, cx } from "./ui";
+import { ComposeIcon } from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 
 const WARN_AT = 0.7;
 const CRITICAL_AT = 0.9;
@@ -33,7 +35,7 @@ export function ContextToggle({
   return (
     <button
       type="button"
-      className={cx("context-trigger", open && "context-trigger-open")}
+      className={cn("context-trigger", open && "context-trigger-open")}
       aria-label={`Context ${percent}% full`}
       aria-expanded={open}
       title={open ? "Hide context usage" : "Show context usage"}
@@ -73,7 +75,7 @@ export function ContextPanel({
         {rows.map((row) => (
           <div
             key={row.key}
-            className={cx("context-bar-seg", `context-slice-${row.key}`)}
+            className={cn("context-bar-seg", `context-slice-${row.key}`)}
             style={{ width: `${(row.tokens / contextWindow) * 100}%` }}
           />
         ))}
@@ -82,7 +84,7 @@ export function ContextPanel({
         <ul className="context-legend">
           {rows.map((row) => (
             <li key={row.key}>
-              <span className={cx("context-swatch", `context-slice-${row.key}`)} />
+              <span className={cn("context-swatch", `context-slice-${row.key}`)} />
               <span>{row.label}</span>
               <span className="context-legend-value">{compact(row.tokens)}</span>
             </li>
@@ -124,7 +126,7 @@ function Ring({ ratio, level }: { ratio: number; level: string }) {
       width={size}
       height={size}
       viewBox={`0 0 ${size} ${size}`}
-      className={cx("context-ring", `context-${level}`)}
+      className={cn("context-ring", `context-${level}`)}
       aria-hidden
     >
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="context-ring-track" />

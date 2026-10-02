@@ -1,4 +1,4 @@
-import { cx } from "./ui";
+import { cn } from "@/lib/utils";
 
 const TONES = ["accent-1", "accent-2", "accent-3", "accent-4"] as const;
 const KNOWN: Record<string, (typeof TONES)[number]> = { anthropic: "accent-4", openai: "accent-2" };
@@ -16,7 +16,7 @@ export function ProviderAvatar({ providerId, name, size = 36 }: { providerId: st
   const letters = name.trim().slice(0, 1).toUpperCase() || "?";
   return (
     <span
-      className={cx("provider-avatar", `provider-avatar-${toneFor(providerId)}`)}
+      className={cn("provider-avatar", `provider-avatar-${toneFor(providerId)}`)}
       style={{ width: size, height: size }}
       aria-hidden
     >

@@ -22,8 +22,8 @@ import {
   type Workspace,
 } from "../shared/api";
 import { artifactProblem, parseArtifactInputs, sandboxMounts } from "./artifacts";
-import { PRESET_PROVIDERS, SettingsStore } from "./settings";
-import { type History, WorkspaceStore } from "./store";
+import { PRESET_PROVIDERS, SettingsStore } from "./stores/settings-store";
+import { type History, WorkspaceStore } from "./stores/workspace-store";
 import {
   parseAddModels,
   parseCredentialInput,

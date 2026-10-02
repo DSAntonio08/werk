@@ -1,20 +1,19 @@
+import type { AdapterKind, CredentialInput, ProviderInfo } from "@shared/api";
 import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import type { AdapterKind, CredentialInput, ProviderInfo } from "../../shared/api";
+import { Field, FieldDescription, FieldLabel } from "@/components/field";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  AlertDescription,
-  Button,
   Dialog,
   DialogContent,
   DialogDescription,
   DialogFooter,
   DialogHeader,
   DialogTitle,
-  Field,
-  FieldDescription,
-  FieldLabel,
-  Input,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import {
   Select,
   SelectContent,
   SelectGroup,
@@ -22,7 +21,7 @@ import {
   SelectLabel,
   SelectTrigger,
   SelectValue,
-} from "./ui";
+} from "@/components/ui/select";
 
 const CUSTOM = "custom";
 const PINNED = ["anthropic", "openai"];

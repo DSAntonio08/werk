@@ -1,7 +1,7 @@
 import { memo } from "react";
 import ReactMarkdown, { type Components } from "react-markdown";
 import remarkGfm from "remark-gfm";
-import { CodeBlock, languageFor } from "./CodeBlock";
+import { CodeBlock, languageFor } from "./code-block";
 
 const components: Components = {
   // Opening in a new window routes the link through the main process, which hands it to the system browser.

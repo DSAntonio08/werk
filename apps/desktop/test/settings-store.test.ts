@@ -19,7 +19,7 @@ mock.module("electron", {
 });
 
 async function load() {
-  const { SettingsStore } = await import("../src/main/settings.ts");
+  const { SettingsStore } = await import("../src/main/stores/settings-store.ts");
   const { snapshotCatalog, listProviders } = await import("@rokura/core");
   return { SettingsStore, catalog: snapshotCatalog(), providers: listProviders(snapshotCatalog()) };
 }

@@ -1,41 +1,39 @@
 import type { ApprovalPolicy } from "@rokura/protocol";
+import type { AppSettings, Project, SessionInfo, Workspace } from "@shared/api";
 import { CircleAlertIcon } from "lucide-react";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import type { AppSettings, Project, SessionInfo, Workspace } from "../../shared/api";
-import { artifactDetail } from "./artifacts";
-import { CodeBlock, languageFor } from "./CodeBlock";
-import { ContextPanel, ContextToggle } from "./ContextMeter";
-import { FileTree } from "./FileTree";
-import { NewThread, StartError, Welcome } from "./Home";
-import { Markdown } from "./Markdown";
-import { capitalize, effortBars } from "./modelFormat";
-import { ProjectPage } from "./ProjectPage";
-import { POLICIES, SETTINGS_TABS, SettingsPage, type SettingsTabId } from "./SettingsPage";
-import { Sidebar } from "./Sidebar";
-import { emptyTranscript, type Item, reduce } from "./transcript";
+import { ChipSelect } from "@/components/chip-select";
+import { CodeBlock, languageFor } from "@/components/code-block";
+import { FileTree } from "@/components/file-tree";
 import {
-  Alert,
-  AlertDescription,
   ArrowUpIcon,
-  Badge,
-  Button,
   CheckIcon,
   ChevronRightIcon,
-  ChipSelect,
   ComposeIcon,
-  cx,
   EffortIcon,
   FolderIcon,
-  Input,
   SettingsIcon,
   ShieldIcon,
   SidebarIcon,
   SpinnerIcon,
   StopIcon,
   TerminalIcon,
-  Textarea,
   XIcon,
-} from "./ui";
+} from "@/components/icons";
+import { Markdown } from "@/components/markdown";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
+import { ContextPanel, ContextToggle } from "@/features/context-meter";
+import { NewThread, StartError, Welcome } from "@/features/home";
+import { artifactDetail, ProjectPage } from "@/features/projects";
+import { POLICIES, SETTINGS_TABS, SettingsPage, type SettingsTabId } from "@/features/settings";
+import { Sidebar } from "@/features/sidebar";
+import { emptyTranscript, type Item, reduce } from "@/features/transcript";
+import { capitalize, effortBars } from "@/lib/model-format";
+import { cn } from "@/lib/utils";
 
 const SIDEBAR_KEY = "rokura.sidebar";
 
@@ -208,7 +206,7 @@ export function App() {
   );
 
   return (
-    <div className={cx("app", !sidebarOpen && "app-sidebar-hidden")}>
+    <div className={cn("app", !sidebarOpen && "app-sidebar-hidden")}>
       {/* Stays mounted so it can slide; inert keeps the hidden sidebar out of tab order. */}
       <div className="sidebar-shell" inert={!sidebarOpen}>
         <Sidebar
@@ -468,7 +466,7 @@ function ResolvedApproval({ item }: { item: Extract<Item, { kind: "approval" }> 
   const { action } = item;
   const verdict = item.status === "approved" ? "Approved" : "Rejected";
   return (
-    <div className={cx("tool", "approval-line", item.status === "rejected" && "approval-line-rejected")}>
+    <div className={cn("tool", "approval-line", item.status === "rejected" && "approval-line-rejected")}>
       <div className="approval-line-row">
         <span className="tool-status">
           {item.status === "approved" ? <CheckIcon size={12} /> : <XIcon size={12} />}
@@ -490,7 +488,7 @@ function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
       <XIcon size={12} />
     );
   return (
-    <details className={cx("tool", `tool-${item.status}`)}>
+    <details className={cn("tool", `tool-${item.status}`)}>
       <summary>
         <span className="tool-status">{icon}</span>
         <span className="tool-name">{item.tool}</span>
@@ -545,7 +543,7 @@ function ApprovalCard({
   const pending = item.status === "pending";
 
   return (
-    <div className={cx("approval", `approval-${item.status}`)}>
+    <div className={cn("approval", `approval-${item.status}`)}>
       <div className="approval-header">
         <span className="approval-icon">
           {action.kind === "exec" ? <TerminalIcon size={12} /> : <ShieldIcon size={12} />}
@@ -639,7 +637,7 @@ function Composer({
   return (
     <div className={docked ? "composer-dock" : "composer-stack"}>
       {above}
-      <div className={cx("composer", disabled && "composer-disabled")}>
+      <div className={cn("composer", disabled && "composer-disabled")}>
         <Textarea
           ref={input}
           value={text}

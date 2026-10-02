@@ -1,20 +1,12 @@
+import type { Project, ThreadSummary } from "@shared/api";
 import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import type { Project, ThreadSummary } from "../../shared/api";
-import { ArtifactIcon, artifactDetail } from "./artifacts";
-import { relativeTime } from "./Sidebar";
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  Card,
-  CheckIcon,
-  ComposeIcon,
-  FolderIcon,
-  PlusIcon,
-  SettingsIcon,
-  ShieldIcon,
-} from "./ui";
+import { CheckIcon, ComposeIcon, FolderIcon, PlusIcon, SettingsIcon, ShieldIcon } from "@/components/icons";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { ArtifactIcon, artifactDetail } from "@/features/projects";
+import { relativeTime } from "@/lib/relative-time";
 
 const STEPS: { title: string; detail: string; icon: typeof FolderIcon }[] = [
   { title: "Add folders", detail: "Choose the folders Rokura can read and edit.", icon: FolderIcon },

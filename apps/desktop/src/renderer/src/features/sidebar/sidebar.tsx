@@ -1,13 +1,9 @@
+import type { Project, ThreadSummary, Workspace } from "@shared/api";
 import { useState } from "react";
-import type { Project, ThreadSummary, Workspace } from "../../shared/api";
-import { SETTINGS_TABS, type SettingsTabId } from "./SettingsPage";
 import {
-  Button,
   ChevronLeftIcon,
   ChevronRightIcon,
-  cx,
   FolderIcon,
-  Input,
   MoreIcon,
   PencilIcon,
   PlusIcon,
@@ -15,7 +11,12 @@ import {
   SidebarIcon,
   SpinnerIcon,
   TrashIcon,
-} from "./ui";
+} from "@/components/icons";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { SETTINGS_TABS, type SettingsTabId } from "@/features/settings";
+import { relativeTime } from "@/lib/relative-time";
+import { cn } from "@/lib/utils";
 
 const COLLAPSED_KEY = "rokura.collapsedProjects";
 
@@ -85,7 +86,7 @@ export function Sidebar({
               <Button
                 key={t.id}
                 variant="ghost"
-                className={cx("sidebar-nav justify-start", settingsTab === t.id && "sidebar-nav-active")}
+                className={cn("sidebar-nav justify-start", settingsTab === t.id && "sidebar-nav-active")}
                 onClick={() => onSettingsTab(t.id)}
                 aria-current={settingsTab === t.id ? "page" : undefined}
               >
@@ -116,7 +117,7 @@ export function Sidebar({
       <div className="sidebar-primary">
         <Button
           variant="ghost"
-          className={cx("sidebar-nav justify-start", creatingProject && "sidebar-nav-active")}
+          className={cn("sidebar-nav justify-start", creatingProject && "sidebar-nav-active")}
           onClick={onNewProject}
         >
           <PlusIcon size={14} />
@@ -133,14 +134,14 @@ export function Sidebar({
           const drafting = active && workspace.activeThreadId === null;
           return (
             <section key={project.id} className="sidebar-project">
-              <div className={cx("sidebar-row", "sidebar-project-row", active && "sidebar-row-current")}>
+              <div className={cn("sidebar-row", "sidebar-project-row", active && "sidebar-row-current")}>
                 <button
                   type="button"
                   className="sidebar-row-main"
                   onClick={() => toggle(project.id)}
                   aria-expanded={open}
                 >
-                  <ChevronRightIcon size={11} className={cx("sidebar-chevron", open && "sidebar-chevron-open")} />
+                  <ChevronRightIcon size={11} className={cn("sidebar-chevron", open && "sidebar-chevron-open")} />
                   <FolderIcon size={13} />
                   <span className="sidebar-label">{project.name}</span>
                   {project.artifacts.length > 1 && (
@@ -229,7 +230,7 @@ function ThreadRow({ thread, active }: { thread: ThreadSummary; active: boolean 
   };
 
   return (
-    <li className={cx("sidebar-row", "sidebar-thread", active && "sidebar-row-active")}>
+    <li className={cn("sidebar-row", "sidebar-thread", active && "sidebar-row-active")}>
       {editing ? (
         <Input
           className="sidebar-rename"
@@ -293,15 +294,4 @@ function ThreadStatusMark({ thread }: { thread: ThreadSummary }) {
   if (thread.status === "running") return <SpinnerIcon size={12} className="sidebar-status" />;
   if (thread.status === "waiting") return <span className="sidebar-attention" title="Needs approval" />;
   return <span className="sidebar-meta">{relativeTime(thread.updatedAt)}</span>;
-}
-
-export function relativeTime(ms: number): string {
-  const minutes = Math.floor((Date.now() - ms) / 60_000);
-  if (minutes < 1) return "now";
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h`;
-  const days = Math.floor(hours / 24);
-  if (days < 7) return `${days}d`;
-  return new Date(ms).toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }

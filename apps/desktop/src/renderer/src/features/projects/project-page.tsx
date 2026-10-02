@@ -1,23 +1,18 @@
+import type { ArtifactInput, Project } from "@shared/api";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
-import type { ArtifactInput, Project } from "../../shared/api";
-import { ADDABLE_KINDS, ArtifactIcon, artifactDetail, draftName } from "./artifacts";
+import { Field, FieldLabel } from "@/components/field";
+import { ChevronDownIcon, FolderIcon, PlusIcon, XIcon } from "@/components/icons";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import {
-  Alert,
-  AlertDescription,
-  Button,
-  ChevronDownIcon,
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
   DropdownMenuTrigger,
-  Field,
-  FieldLabel,
-  FolderIcon,
-  Input,
-  PlusIcon,
-  XIcon,
-} from "./ui";
+} from "@/components/ui/dropdown-menu";
+import { Input } from "@/components/ui/input";
+import { ADDABLE_KINDS, ArtifactIcon, artifactDetail, draftName } from "./artifacts";
 
 interface Draft {
   input: ArtifactInput;

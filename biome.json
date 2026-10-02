@@ -32,6 +32,10 @@
       "preset": "recommended",
       "style": {
         "noNonNullAssertion": "off",
+        "useFilenamingConvention": {
+          "level": "error",
+          "options": { "filenameCases": ["kebab-case"], "requireAscii": true }
+        },
         "noDescendingSpecificity": "warn"
       },
       "complexity": {

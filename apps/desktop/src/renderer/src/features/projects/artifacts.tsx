@@ -1,5 +1,5 @@
-import type { Artifact, ArtifactInput, ArtifactKind } from "../../shared/api";
-import { FolderIcon } from "./ui";
+import type { Artifact, ArtifactInput, ArtifactKind } from "@shared/api";
+import { FolderIcon } from "@/components/icons";
 
 /** What the "Add" menu offers, one entry per kind. `pick` returns nothing when the user cancels. */
 export const ADDABLE_KINDS: { kind: ArtifactKind; label: string; pick: () => Promise<ArtifactInput[]> }[] = [

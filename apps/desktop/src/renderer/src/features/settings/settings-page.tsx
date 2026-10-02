@@ -1,6 +1,4 @@
 import type { ApprovalPolicy } from "@rokura/protocol";
-import { CircleAlertIcon } from "lucide-react";
-import { useState } from "react";
 import type {
   AddModelInput,
   AppSettings,
@@ -10,28 +8,20 @@ import type {
   ModelSummary,
   ModelUpdate,
   SettingsUpdate,
-} from "../../shared/api";
-import { AddCredentialDialog } from "./AddCredential";
-import { AddModelDialog } from "./AddModel";
-import { capitalize, effortBars, formatTokens } from "./modelFormat";
-import { ProviderAvatar } from "./ProviderAvatar";
-import {
-  Alert,
-  AlertDescription,
-  Button,
-  Card,
-  ChipSelect,
-  EffortIcon,
-  Field,
-  FieldLabel,
-  Input,
-  KeyIcon,
-  PencilIcon,
-  PlusIcon,
-  ShieldIcon,
-  SparkIcon,
-  XIcon,
-} from "./ui";
+} from "@shared/api";
+import { CircleAlertIcon } from "lucide-react";
+import { useState } from "react";
+import { ChipSelect } from "@/components/chip-select";
+import { Field, FieldLabel } from "@/components/field";
+import { EffortIcon, KeyIcon, PencilIcon, PlusIcon, ShieldIcon, SparkIcon, XIcon } from "@/components/icons";
+import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
+import { Card } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { capitalize, effortBars, formatTokens } from "@/lib/model-format";
+import { AddCredentialDialog } from "./add-credential-dialog";
+import { AddModelDialog } from "./add-model-dialog";
+import { ProviderAvatar } from "./provider-avatar";
 
 export const SETTINGS_TABS = [
   {

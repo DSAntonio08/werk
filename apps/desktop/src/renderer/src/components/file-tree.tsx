@@ -1,4 +1,4 @@
-import { ChevronRightIcon, FileIcon, FolderIcon } from "./ui";
+import { ChevronRightIcon, FileIcon, FolderIcon } from "@/components/icons";
 
 type Dir = { name: string; dirs: Map<string, Dir>; files: string[]; count: number };
 
