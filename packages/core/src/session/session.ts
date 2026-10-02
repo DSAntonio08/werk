@@ -9,10 +9,11 @@ import {
 } from "@rokura/protocol";
 import type { Sandbox } from "@rokura/sandbox";
 import { type LanguageModel, type ModelMessage, streamText, type ToolResultPart } from "ai";
-import { contextBreakdown, type PromptSizes, promptSizes } from "./context.ts";
-import type { ProviderOptions } from "./models.ts";
-import { buildSystemPrompt } from "./prompt.ts";
-import { modelToolSet, type ToolContext, type ToolName, type ToolResult, tools } from "./tools.ts";
+import { contextBreakdown, type PromptSizes, promptSizes } from "../context/context-breakdown.ts";
+import { buildSystemPrompt } from "../context/system-prompt.ts";
+import type { ProviderOptions } from "../models/model-config.ts";
+import type { ToolContext, ToolResult } from "../tools/define-tool.ts";
+import { modelToolSet, type ToolName, tools } from "../tools/registry.ts";
 
 /** Cap on tool output copied into events, so large reads don't flood clients. */
 const MAX_EVENT_OUTPUT = 50_000;

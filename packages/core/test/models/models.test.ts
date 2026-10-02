@@ -12,7 +12,7 @@ import {
   reasoningControl,
   resolveModel,
   snapshotCatalog,
-} from "../src/index.ts";
+} from "../../src/index.ts";
 
 const raw = {
   acme: {

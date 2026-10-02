@@ -1,8 +1,8 @@
 import type { ApprovalPolicy, ContextBreakdown } from "@rokura/protocol";
 import type { Sandbox } from "@rokura/sandbox";
 import type { ModelMessage } from "ai";
-import { buildSystemPrompt } from "./prompt.ts";
-import { toolDefinitionChars } from "./tools.ts";
+import { toolDefinitionChars } from "../tools/registry.ts";
+import { buildSystemPrompt } from "./system-prompt.ts";
 
 export interface PromptSizes {
   /** System prompt characters, excluding project rules. */

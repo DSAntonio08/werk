@@ -1,0 +1,57 @@
+import { execFile } from "node:child_process";
+import path from "node:path";
+import { promisify } from "node:util";
+import { z } from "zod";
+import { defineTool, fail, ok } from "./define-tool.ts";
+
+const execFileAsync = promisify(execFile);
+
+const MAX_SEARCH_CHARS = 30_000;
+
+export const search = defineTool({
+  description:
+    "Search file contents with a regular expression (ripgrep syntax). Returns matching lines with paths and line numbers.",
+  schema: z.object({
+    pattern: z.string(),
+    path: z.string().optional().describe("File or directory to search (default: workspace root)"),
+    glob: z.string().optional().describe("Only search files matching this glob, e.g. '*.ts'"),
+    ignore_case: z.boolean().optional(),
+  }),
+  async run({ pattern, path: p = ".", glob, ignore_case }, { sandbox, signal }) {
+    const args = [
+      "-n",
+      "--no-heading",
+      "--with-filename",
+      "--color=never",
+      "--max-columns=300",
+      "-g",
+      "!.git",
+      "--hidden",
+    ];
+    if (ignore_case) args.push("-i");
+    if (glob) args.push("-g", glob);
+    const multi = sandbox.mounts.length > 1;
+    let stdout = "";
+    for (const { mount, abs } of sandbox.locate(p)) {
+      try {
+        const target = path.relative(mount.path, abs) || ".";
+        const r = await execFileAsync("rg", [...args, "-e", pattern, target], {
+          cwd: mount.path,
+          signal,
+          maxBuffer: 16 * 1024 * 1024,
+        });
+        stdout += multi ? r.stdout.replace(/^(?:\.\/)?(?=.)/gm, `${mount.name}/`) : r.stdout;
+      } catch (err) {
+        const e = err as { code?: unknown; stderr?: string };
+        // rg exits 1 when nothing matches.
+        if (e.code === 1) continue;
+        if (e.code === "ENOENT") return fail("ripgrep (rg) is not installed");
+        return fail(e.stderr?.trim() || String(err));
+      }
+    }
+    if (!stdout) return ok("(no matches)", `No matches for /${pattern}/`);
+    const count = stdout.split("\n").filter(Boolean).length;
+    const out = stdout.length > MAX_SEARCH_CHARS ? `${stdout.slice(0, MAX_SEARCH_CHARS)}\n[output truncated]` : stdout;
+    return ok(out, `Found ${count} matches for /${pattern}/`);
+  },
+});

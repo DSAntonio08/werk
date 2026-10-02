@@ -8,7 +8,7 @@ import type { CoreEvent } from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
 import { simulateReadableStream } from "ai";
 import { MockLanguageModelV4 } from "ai/test";
-import { decideExec, Session, tools } from "../src/index.ts";
+import { decideExec, Session, tools } from "../../src/index.ts";
 
 const usage = {
   inputTokens: { total: 10, noCache: 10, cacheRead: 0, cacheWrite: 0 },

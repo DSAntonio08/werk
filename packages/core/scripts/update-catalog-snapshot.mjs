@@ -1,4 +1,4 @@
-// Refreshes src/catalog-snapshot.json from https://models.dev/api.json.
+// Refreshes src/models/catalog-snapshot.json from https://models.dev/api.json.
 // Only the providers that ship as presets are kept, trimmed to the fields the parser reads.
 import { writeFileSync } from "node:fs";
 
@@ -36,5 +36,5 @@ for (const id of PRESETS) {
     ),
   };
 }
-writeFileSync(new URL("../src/catalog-snapshot.json", import.meta.url), `${JSON.stringify(out, null, 1)}\n`);
+writeFileSync(new URL("../src/models/catalog-snapshot.json", import.meta.url), `${JSON.stringify(out, null, 1)}\n`);
 console.log("wrote snapshot for", PRESETS.join(", "));

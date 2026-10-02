@@ -1,3 +1,4 @@
+export { estimateContextBreakdown } from "./context/context-breakdown.ts";
 export {
   type AdapterId,
   baseURLProblem,
@@ -14,8 +15,7 @@ export {
   reasoningControl,
   snapshotCatalog,
   validEffort,
-} from "./catalog.ts";
-export { estimateContextBreakdown } from "./context.ts";
+} from "./models/catalog.ts";
 export {
   type CustomModelInput,
   configFromCatalog,
@@ -28,8 +28,8 @@ export {
   modelFromSpec,
   type ProviderOptions,
   type ResolvedModel,
-  resolveModel,
-} from "./models.ts";
-export { type Decision, decideExec, decideWrite } from "./policy.ts";
-export { Session, type SessionOptions } from "./session.ts";
-export { type ToolName, tools } from "./tools.ts";
+} from "./models/model-config.ts";
+export { resolveModel } from "./models/resolve-model.ts";
+export { type Decision, decideExec, decideWrite } from "./policy/approval-policy.ts";
+export { Session, type SessionOptions } from "./session/session.ts";
+export { type ToolName, tools } from "./tools/registry.ts";
