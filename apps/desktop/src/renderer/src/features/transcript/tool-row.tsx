@@ -5,6 +5,9 @@ import { CheckIcon, ChevronRightIcon, SpinnerIcon, XIcon } from "@/components/ic
 import { cn } from "@/lib/utils";
 import type { Item } from "./transcript-reducer";
 
+// Results line up with the status icon's left edge, i.e. the summary's left padding.
+const RESULT_MARGIN = "mt-1.5 mr-0 mb-2 ml-1.5";
+
 export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   const icon =
     item.status === "running" ? (
@@ -15,19 +18,33 @@ export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
       <XIcon size={12} />
     );
   return (
-    <details className={cn("tool", `tool-${item.status}`)}>
-      <summary>
-        <span className="tool-status">{icon}</span>
-        <span className="tool-name">{item.tool}</span>
-        <span className="tool-detail">{item.summary ?? toolCallSubject(item.input) ?? ""}</span>
-        <ChevronRightIcon size={12} className="tool-chevron" />
+    <details className="group/tool type-small">
+      <summary className="group/summary flex cursor-pointer list-none items-center gap-2 rounded-(--radius-sm) py-1.5 pr-2.5 pl-1.5 text-muted-ink transition-[background-color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-soft [&::-webkit-details-marker]:hidden">
+        <span
+          className={cn(
+            "inline-flex size-5 shrink-0 items-center justify-center rounded-full",
+            item.status === "ok"
+              ? "bg-success-soft text-success-ink"
+              : item.status === "error"
+                ? "bg-warning-soft text-warning-ink"
+                : "bg-surface-card text-muted-ink",
+          )}
+        >
+          {icon}
+        </span>
+        <span className="font-mono text-[12.5px] text-ink">{item.tool}</span>
+        <span className="min-w-0 flex-1 truncate">{item.summary ?? toolCallSubject(item.input) ?? ""}</span>
+        <ChevronRightIcon
+          size={12}
+          className="shrink-0 opacity-0 transition-[rotate,opacity] duration-(--duration-fast) ease-(--ease-out) group-open/tool:rotate-90 group-open/tool:opacity-100 group-hover/summary:opacity-100"
+        />
       </summary>
       {item.tool === "read_file" && item.status === "ok" ? (
         <FileExcerpt output={item.output} path={toolCallSubject(item.input) ?? ""} />
       ) : item.tool === "list_files" && item.status === "ok" ? (
-        <FileTree output={item.output} />
+        <FileTree className={RESULT_MARGIN} output={item.output} />
       ) : (
-        <CodePre className="code">{item.output || JSON.stringify(item.input, null, 2)}</CodePre>
+        <CodePre className={RESULT_MARGIN}>{item.output || JSON.stringify(item.input, null, 2)}</CodePre>
       )}
     </details>
   );
@@ -40,7 +57,7 @@ export function FileExcerpt({ output, path }: { output: string; path: string }) 
   const lines = output.split("\n");
   const matches = lines.map((l) => NUMBERED_LINE.exec(l));
   const first = matches.findIndex(Boolean);
-  if (first === -1) return <CodePre className="code">{output}</CodePre>;
+  if (first === -1) return <CodePre className={RESULT_MARGIN}>{output}</CodePre>;
 
   let end = first;
   while (end < matches.length && matches[end]) end++;
@@ -51,14 +68,14 @@ export function FileExcerpt({ output, path }: { output: string; path: string }) 
   const note = lines.slice(end).join("\n").trim();
 
   return (
-    <div className="file-excerpt">
+    <div>
       <CodeBlock
-        className="code"
+        className={RESULT_MARGIN}
         code={code}
         language={languageFor(path)}
         startingLineNumber={Number(matches[first]![1])}
       />
-      {note && <p className="code-note">{note}</p>}
+      {note && <p className={cn(RESULT_MARGIN, "type-caption text-muted-ink")}>{note}</p>}
     </div>
   );
 }

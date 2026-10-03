@@ -1,11 +1,33 @@
-import { memo } from "react";
-import ReactMarkdown, { type Components } from "react-markdown";
+import { createElement, type JSX, memo } from "react";
+import ReactMarkdown, { type Components, type ExtraProps } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { cn } from "@/lib/utils";
 import { CodeBlock, languageFor } from "./code-block";
+
+/** Renders `tag` with `classes`, keeping any class react-markdown adds (task lists, footnotes). */
+function styled<T extends keyof JSX.IntrinsicElements>(tag: T, classes: string) {
+  return ({ node: _node, className, ...props }: JSX.IntrinsicElements[T] & ExtraProps) =>
+    createElement(tag, { ...props, className: cn(classes, className) });
+}
+
+const BLOCK = "mb-3";
+const HEADING = "mt-6 mb-2 type-h3 text-ink";
+const LIST = cn(BLOCK, "pl-[22px] [li>&]:mt-[3px] [li>&]:mb-0");
+const CELL = "border-b border-hairline-soft px-3 py-1.5 text-left";
 
 const components: Components = {
   // Opening in a new window routes the link through the main process, which hands it to the system browser.
-  a: ({ node: _node, ...props }) => <a {...props} target="_blank" rel="noreferrer" />,
+  a: ({ node: _node, className, ...props }) => (
+    <a
+      className={cn(
+        "text-ink underline decoration-link-underline underline-offset-3 hover:decoration-current",
+        className,
+      )}
+      {...props}
+      target="_blank"
+      rel="noreferrer"
+    />
+  ),
   // Fenced blocks render their own <pre> in CodeBlock.
   pre: ({ children }) => <>{children}</>,
   code: ({ node: _node, className, children, ...props }) => {
@@ -14,23 +36,43 @@ const components: Components = {
     // Fenced blocks always end in a newline; inline code never contains one.
     if (!tag && !text.includes("\n")) {
       return (
-        <code className={className} {...props}>
+        <code
+          className={cn(
+            "rounded-(--radius-xs) bg-surface-card px-[5px] py-px font-mono text-[0.86em] text-ink",
+            className,
+          )}
+          {...props}
+        >
           {children}
         </code>
       );
     }
-    return <CodeBlock code={text.replace(/\n$/, "")} language={languageFor(tag)} />;
+    return <CodeBlock className={BLOCK} code={text.replace(/\n$/, "")} language={languageFor(tag)} />;
   },
-  table: ({ node: _node, ...props }) => (
-    <div className="md-table">
-      <table {...props} />
+  p: styled("p", BLOCK),
+  ul: styled("ul", LIST),
+  ol: styled("ol", LIST),
+  li: styled("li", "my-[3px] marker:text-muted-ink"),
+  blockquote: styled("blockquote", cn(BLOCK, "border-l-3 border-hairline pl-3 text-body")),
+  hr: styled("hr", "my-4 border-t border-hairline"),
+  // type-h3 sorts after text-[…] utilities, so the larger sizes go through its size variable.
+  h1: styled("h1", cn(HEADING, "[--text-h3-size:19px]")),
+  h2: styled("h2", cn(HEADING, "[--text-h3-size:17px]")),
+  h3: styled("h3", HEADING),
+  h4: styled("h4", HEADING),
+  strong: styled("strong", "font-semibold text-ink"),
+  table: ({ node: _node, className, ...props }) => (
+    <div className={cn(BLOCK, "overflow-x-auto")}>
+      <table className={cn("border-collapse text-[13.5px]", className)} {...props} />
     </div>
   ),
+  th: styled("th", cn(CELL, "border-hairline font-semibold text-ink")),
+  td: styled("td", CELL),
 };
 
 export const Markdown = memo(function Markdown({ text }: { text: string }) {
   return (
-    <div className="md">
+    <div className="[&>:first-child]:mt-0 [&>:last-child]:mb-0">
       <ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>
         {text}
       </ReactMarkdown>

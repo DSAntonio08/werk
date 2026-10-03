@@ -1,4 +1,5 @@
 import { ChevronRightIcon, FileIcon, FolderIcon } from "@/components/icons";
+import { cn } from "@/lib/utils";
 
 type Dir = { name: string; dirs: Map<string, Dir>; files: string[]; count: number };
 
@@ -41,28 +42,39 @@ const byName = (a: string, b: string) => a.localeCompare(b, undefined, { numeric
 /** Small listings open fully; big ones open only the top level so the shape is visible at a glance. */
 const OPEN_ALL_BELOW = 40;
 
+const ROW = "flex h-6 items-center gap-1.5 rounded-(--radius-xs) px-1.5 whitespace-nowrap text-body";
+const NOTE = "mx-1.5 mt-1.5 mb-0.5 type-caption text-muted-ink";
+
 function Entries({ dir, depth, openAll }: { dir: Dir; depth: number; openAll: boolean }) {
   const dirs = [...dir.dirs.values()].sort((a, b) => byName(a.name, b.name));
   const files = [...dir.files].sort(byName);
   return (
-    <ul className="file-tree-list">
+    <ul className={cn("m-0 list-none p-0", depth > 0 && "ml-[11px] border-l border-hairline pl-2")}>
       {dirs.map((d) => (
         <li key={d.name}>
           <details open={openAll || depth === 0}>
-            <summary className="file-tree-row file-tree-dir">
-              <ChevronRightIcon size={11} className="file-tree-chevron" />
-              <FolderIcon size={13} />
-              <span className="file-tree-name">{d.name}</span>
-              <span className="file-tree-count">{d.count}</span>
+            <summary
+              className={cn(
+                ROW,
+                "cursor-pointer list-none text-ink hover:bg-surface-card [&::-webkit-details-marker]:hidden",
+              )}
+            >
+              <ChevronRightIcon
+                size={11}
+                className="shrink-0 text-muted-soft transition-transform duration-(--duration-fast) ease-(--ease-out) [[open]>summary>&]:rotate-90"
+              />
+              <FolderIcon size={13} className="shrink-0 text-muted-ink" />
+              <span className="overflow-hidden text-ellipsis">{d.name}</span>
+              <span className="ml-auto pl-3 type-caption text-muted-soft tabular-nums">{d.count}</span>
             </summary>
             <Entries dir={d} depth={depth + 1} openAll={openAll} />
           </details>
         </li>
       ))}
       {files.map((f) => (
-        <li key={f} className="file-tree-row file-tree-file">
-          <FileIcon size={13} />
-          <span className="file-tree-name">{f}</span>
+        <li key={f} className={cn(ROW, "pl-[23px]")}>
+          <FileIcon size={13} className="shrink-0 text-muted-soft" />
+          <span className="overflow-hidden text-ellipsis">{f}</span>
         </li>
       ))}
     </ul>
@@ -70,20 +82,25 @@ function Entries({ dir, depth, openAll }: { dir: Dir; depth: number; openAll: bo
 }
 
 /** list_files output is one path per line, optionally followed by a "[N more files not shown]" note. */
-export function FileTree({ output }: { output: string }) {
+export function FileTree({ output, className }: { output: string; className?: string }) {
   const lines = output.split("\n").map((l) => l.trim());
   const paths = lines.filter((l) => l && !l.startsWith("[") && l !== "(no files)");
   const note = lines.find((l) => l.startsWith("["))?.slice(1, -1);
 
-  if (paths.length === 0) return <p className="file-tree-empty">No files</p>;
+  if (paths.length === 0) return <p className={cn(NOTE, className)}>No files</p>;
 
   const root = build(paths);
   root.dirs = new Map([...root.dirs].map(([k, v]) => [k, compact(v)]));
 
   return (
-    <div className="file-tree">
+    <div
+      className={cn(
+        "max-h-[360px] overflow-auto rounded-(--radius-control) border border-hairline-soft bg-surface-soft p-1.5 type-small",
+        className,
+      )}
+    >
       <Entries dir={root} depth={0} openAll={paths.length < OPEN_ALL_BELOW} />
-      {note && <p className="file-tree-note">{note}</p>}
+      {note && <p className={NOTE}>{note}</p>}
     </div>
   );
 }

@@ -9,19 +9,22 @@ export function ActivityGroup({ items }: { items: ActivityItem[] }) {
   const running = tools.some((t) => t.status === "running");
   const failed = tools.filter((t) => t.status === "error").length;
   return (
-    <details className="activity">
-      <summary>
-        <ChevronRightIcon size={12} className="activity-chevron" />
-        <span className="activity-label">{activityLabel(items)}</span>
+    <details className="group/activity">
+      <summary className="flex cursor-pointer list-none items-center gap-1.5 rounded-(--radius-sm) px-1.5 py-[3px] type-small text-muted-soft transition-[color] duration-(--duration-fast) ease-(--ease-out) hover:text-ink [&::-webkit-details-marker]:hidden">
+        <ChevronRightIcon
+          size={12}
+          className="shrink-0 transition-transform duration-(--duration-fast) ease-(--ease-out) group-open/activity:rotate-90"
+        />
+        <span>{activityLabel(items)}</span>
         {running ? (
-          <span className="activity-meta">
+          <span className="inline-flex items-center type-caption text-muted-soft">
             <SpinnerIcon size={11} />
           </span>
         ) : failed > 0 ? (
-          <span className="activity-meta activity-failed">{failed} failed</span>
+          <span className="inline-flex items-center type-caption text-error-ink">{failed} failed</span>
         ) : null}
       </summary>
-      <div className="activity-body">
+      <div className="mt-0.5 mb-1 ml-[11px] border-l border-hairline pl-2">
         {items.map((item) =>
           item.kind === "tool" ? <ToolRow key={item.id} item={item} /> : <ResolvedApproval key={item.id} item={item} />,
         )}
@@ -34,7 +37,7 @@ export function ResolvedApproval({ item }: { item: Extract<Item, { kind: "approv
   const { action } = item;
   const verdict = item.status === "approved" ? "Approved" : "Rejected";
   return (
-    <div className="tool">
+    <div className="type-small">
       <div className="flex items-center gap-2 py-1.5 pr-2.5 pl-1.5 text-muted-ink">
         <span
           className={cn(
@@ -45,7 +48,7 @@ export function ResolvedApproval({ item }: { item: Extract<Item, { kind: "approv
           {item.status === "approved" ? <CheckIcon size={12} /> : <XIcon size={12} />}
         </span>
         <span className="font-sans text-[12.5px] text-ink">{verdict}</span>
-        <span className="tool-detail font-mono text-[12px]">
+        <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
           {action.kind === "exec" ? action.command : action.path}
         </span>
       </div>

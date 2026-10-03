@@ -24,20 +24,23 @@ export function TranscriptView({
   }, [items]);
 
   return (
-    <div className="items">
+    <div className="mx-auto flex max-w-(--content-width) flex-col gap-3 px-6 pt-6 pb-4">
       {groupItems(items).map((item) => {
         switch (item.kind) {
           case "activity":
             return <ActivityGroup key={item.id} items={item.items} />;
           case "user":
             return (
-              <div key={item.id} className="msg msg-user">
+              <div
+                key={item.id}
+                className="my-2 max-w-[80%] self-end rounded-(--radius-card) rounded-br-(--radius-xs) bg-surface-card px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-ink"
+              >
                 {item.text}
               </div>
             );
           case "assistant":
             return (
-              <div key={item.id} className="msg-assistant">
+              <div key={item.id} className="text-[14.5px] leading-[1.65] wrap-break-word text-body-strong">
                 <Markdown text={item.text} />
               </div>
             );
@@ -55,7 +58,7 @@ export function TranscriptView({
         }
       })}
       {running && (
-        <div className="thinking">
+        <div className="inline-flex animate-thinking items-center gap-2 type-small text-muted-ink">
           <SpinnerIcon size={14} />
           Working…
         </div>
