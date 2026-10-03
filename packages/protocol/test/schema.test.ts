@@ -1,6 +1,19 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AdapterId, ClientMsg, CoreEvent, PendingAction, toolCallSubject } from "../src/index.ts";
+import {
+  AdapterId,
+  APP_TOOLS,
+  AppProposal,
+  ClientMsg,
+  CoreEvent,
+  describeProposal,
+  McpCatalog,
+  McpCatalogEntry,
+  mcpCatalogInfo,
+  mcpSecretRefs,
+  PendingAction,
+  toolCallSubject,
+} from "../src/index.ts";
 
 test("client messages round-trip and reject empty text", () => {
   const message = ClientMsg.parse({ type: "session.message", text: "hello" });
@@ -37,6 +50,92 @@ test("pending actions keep exec and write apart", () => {
   const write = PendingAction.parse({ kind: "write", path: "src/main.ts", preview: "+ const x = 1;" });
   assert.equal(write.kind, "write");
   assert.equal(PendingAction.safeParse({ kind: "write", path: "src/main.ts" }).success, false);
+});
+
+test("app proposals carry a domain's own request, and approvals may carry the user's revision", () => {
+  const action = {
+    kind: "app",
+    proposal: {
+      domain: "mcp",
+      request: { type: "mcp.save", scope: "project", projectId: "p1", name: "langsmith", config: { command: "uvx" } },
+      missingSecrets: ["LANGSMITH_API_KEY"],
+    },
+  };
+  assert.deepEqual(PendingAction.parse(action), action);
+  assert.equal(PendingAction.safeParse({ kind: "app", proposal: { domain: "nope", request: {} } }).success, false);
+  const bad = { ...action, proposal: { ...action.proposal, request: { type: "mcp.save", scope: "x" } } };
+  assert.equal(PendingAction.safeParse(bad).success, false);
+
+  const answer = { type: "approval.respond", requestId: "r", decision: "approve", revised: action };
+  assert.deepEqual(ClientMsg.parse(answer), answer);
+  assert.equal(ClientMsg.safeParse({ ...answer, revised: { kind: "app" } }).success, false);
+  assert.equal(APP_TOOLS.mcp, "rokura_mcp");
+});
+
+test("settings proposals never carry an API key; clients send keys straight to the host", () => {
+  const credential = { name: "OpenAI", providerId: "openai" };
+  const proposal = { domain: "settings", request: { type: "settings.addCredential", credential }, subject: "OpenAI" };
+  assert.deepEqual(PendingAction.parse({ kind: "app", proposal }), { kind: "app", proposal });
+  assert.equal(describeProposal(AppProposal.parse(proposal)), "Save an API key for OpenAI");
+
+  const withKey = { ...proposal, request: { ...proposal.request, credential: { ...credential, apiKey: "sk-x" } } };
+  assert.equal(PendingAction.safeParse({ kind: "app", proposal: withKey }).success, false);
+  const answer = { type: "approval.respond", requestId: "r", decision: "approve" };
+  assert.equal(ClientMsg.safeParse({ ...answer, revised: { kind: "app", proposal: withKey } }).success, false);
+  const replaced = { type: "settings.updateCredential", credentialId: "c1", update: { apiKey: "sk-x" } };
+  assert.equal(
+    PendingAction.safeParse({ kind: "app", proposal: { domain: "settings", request: replaced } }).success,
+    false,
+  );
+
+  const select = {
+    domain: "settings",
+    request: { type: "settings.selectModel", modelId: "a/b", effort: "max" },
+    subject: "Claude Opus 4.5",
+  };
+  assert.equal(describeProposal(AppProposal.parse(select)), "Switch to Claude Opus 4.5 (max effort)");
+  assert.equal(APP_TOOLS.settings, "rokura_settings");
+});
+
+test("secret references are found in every part of a server config", () => {
+  assert.deepEqual(
+    mcpSecretRefs({
+      command: "run",
+      args: ["--token=${TOKEN}", "${TOKEN}"],
+      env: { A: "${A_KEY}", B: "plain" },
+      headers: { Authorization: "Bearer ${API_KEY}" },
+    }),
+    ["TOKEN", "A_KEY", "API_KEY"],
+  );
+  assert.deepEqual(mcpSecretRefs({ url: "https://x/${bad-name}" }), []);
+});
+
+test("catalog entries describe exactly the secrets their config needs, and proposals carry them without the config", () => {
+  const entry = {
+    id: "github",
+    server: "github",
+    name: "GitHub",
+    description: "Repositories.",
+    homepage: "https://github.com/github/github-mcp-server",
+    source: "curated",
+    auth: "secret",
+    secrets: [{ name: "GH_TOKEN", label: "GitHub token", help: "https://github.com/settings/tokens" }],
+    config: { url: "https://api.githubcopilot.com/mcp/", headers: { Authorization: "Bearer ${GH_TOKEN}" } },
+  } as const;
+  assert.deepEqual(McpCatalogEntry.parse(entry), entry);
+  assert.throws(() => McpCatalogEntry.parse({ ...entry, secrets: [] }), /exactly the secrets/);
+  assert.throws(() => McpCatalogEntry.parse({ ...entry, server: "not a name" }));
+  assert.throws(() => McpCatalogEntry.parse({ ...entry, secrets: [{ ...entry.secrets[0], help: "nope" }] }));
+  assert.doesNotThrow(() => McpCatalog.parse({ entries: [entry], registry: "searching" }));
+
+  const proposal = {
+    domain: "mcp",
+    request: { type: "mcp.save", scope: "global", name: "github", config: entry.config },
+    missingSecrets: ["GH_TOKEN"],
+    catalog: mcpCatalogInfo(McpCatalogEntry.parse(entry)),
+  } as const;
+  assert.deepEqual(AppProposal.parse(proposal), proposal);
+  assert.equal("config" in proposal.catalog, false);
 });
 
 test("adapter ids are the three supported families", () => {

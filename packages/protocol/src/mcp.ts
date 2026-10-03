@@ -89,6 +89,10 @@ export const McpView = z.object({
 });
 export type McpView = z.infer<typeof McpView>;
 
+export const McpSecretName = z
+  .string()
+  .regex(/^[A-Za-z_][A-Za-z0-9_]{0,99}$/, "Secret names look like environment variables.");
+
 const target = { scope: McpScope, projectId: z.string().optional(), name: McpServerName };
 
 /** Requests any client (desktop, CLI, mobile) sends to the host that runs the agent. */
@@ -113,11 +117,93 @@ export const McpRequest = z.discriminatedUnion("type", [
   /** Saves a secret for `${NAME}` values, or deletes it when `value` is null. */
   z.object({
     type: z.literal("mcp.setSecret"),
-    name: z.string().regex(/^[A-Za-z_][A-Za-z0-9_]{0,99}$/, "Secret names look like environment variables."),
+    name: McpSecretName,
     value: z.string().max(10_000).nullable(),
   }),
 ]);
 export type McpRequest = z.infer<typeof McpRequest>;
+
+/** A `${NAME}` value a catalog entry's config needs, and where the user gets it. */
+export const McpCatalogSecret = z.object({
+  name: McpSecretName,
+  /** What it is, in plain words, e.g. "GitHub personal access token". */
+  label: z.string().min(1).max(200),
+  /** The page where the user creates or finds it. */
+  help: z.url().optional(),
+});
+export type McpCatalogSecret = z.infer<typeof McpCatalogSecret>;
+
+/**
+ * `oauth`: a remote server the user signs in to, no secrets. `secret`: needs the values in `secrets`.
+ * `none`: works as it is.
+ */
+export const McpCatalogAuth = z.enum(["oauth", "secret", "none"]);
+export type McpCatalogAuth = z.infer<typeof McpCatalogAuth>;
+
+/** What the catalog says about an entry, without its config; enough for a proposal card to explain it. */
+export const McpCatalogInfo = z.object({
+  id: z.string().min(1).max(200),
+  /** The service's name for people, e.g. "GitHub". */
+  name: z.string().min(1).max(100),
+  /** One line. */
+  description: z.string().max(300),
+  /** The vendor's docs for the server. */
+  homepage: z.url().optional(),
+  /** `curated`: checked by Rokura against the vendor's docs. `registry`: as published to the MCP registry, unverified. */
+  source: z.enum(["curated", "registry"]),
+  auth: McpCatalogAuth,
+  secrets: z.array(McpCatalogSecret),
+});
+export type McpCatalogInfo = z.infer<typeof McpCatalogInfo>;
+
+/** A known MCP server with the config to add it, `${NAME}` placeholders for its secrets. */
+export const McpCatalogEntry = McpCatalogInfo.extend({
+  /** The name it's saved under unless the user picks another. */
+  server: McpServerName,
+  config: McpServerConfig,
+  /** The vendor's logo as a data URL, once the host has found it. */
+  icon: z.string().optional(),
+}).refine(
+  (e) => mcpSecretRefs(e.config).join() === e.secrets.map((s) => s.name).join(),
+  "A catalog entry describes exactly the secrets its config refers to.",
+);
+export type McpCatalogEntry = z.infer<typeof McpCatalogEntry>;
+
+/** Looks up catalog entries: matches for `query`, the entry with `id`, or the curated list with neither. */
+export const McpCatalogQuery = z.object({
+  query: z.string().max(200).optional(),
+  id: z.string().max(200).optional(),
+});
+export type McpCatalogQuery = z.infer<typeof McpCatalogQuery>;
+
+/**
+ * Catalog entries, best match first. `registry` says whether the MCP registry was searched too:
+ * `searching` means more results may follow (the host signals a change, as for the view).
+ */
+export const McpCatalog = z.object({
+  entries: z.array(McpCatalogEntry),
+  registry: z.enum(["off", "searching", "done", "unavailable"]),
+});
+export type McpCatalog = z.infer<typeof McpCatalog>;
+
+/** The parts of an entry a proposal carries. */
+export function mcpCatalogInfo(e: McpCatalogInfo): McpCatalogInfo {
+  const { id, name, description, homepage, source, auth, secrets } = e;
+  return { id, name, description, ...(homepage ? { homepage } : {}), source, auth, secrets };
+}
+
+/** The `${NAME}` values a config refers to, in order of first use. */
+export function mcpSecretRefs(config: McpServerConfig): string[] {
+  const values = [
+    config.command,
+    ...(config.args ?? []),
+    config.url,
+    ...Object.values(config.env ?? {}),
+    ...Object.values(config.headers ?? {}),
+  ];
+  const names = values.flatMap((v) => (v ? [...v.matchAll(/\$\{([A-Za-z_][A-Za-z0-9_]*)\}/g)].map((m) => m[1]!) : []));
+  return [...new Set(names)];
+}
 
 /** The model-facing tool name for an MCP tool: `mcp__<server>__<tool>`, within providers' 64-character limit. */
 export function mcpToolName(server: string, tool: string): string {

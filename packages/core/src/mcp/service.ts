@@ -1,8 +1,18 @@
 import os from "node:os";
 import { auth } from "@modelcontextprotocol/sdk/client/auth.js";
-import type { McpRequest, McpServerStatus, McpView } from "@rokura/protocol";
+import type {
+  McpCatalog,
+  McpCatalogEntry,
+  McpCatalogQuery,
+  McpRequest,
+  McpScope,
+  McpServerConfig,
+  McpServerStatus,
+  McpView,
+} from "@rokura/protocol";
 import type { ExtraTools } from "../session/session.ts";
 import type { Tools } from "../tools/registry.ts";
+import { type McpCatalogOptions, McpCatalogSource } from "./catalog.ts";
 import {
   expandConfig,
   globalMcpFile,
@@ -34,6 +44,12 @@ export interface McpProject {
   dirs: readonly string[];
 }
 
+/** A server by where it's configured and its name. */
+export interface McpRef {
+  scope: McpScope;
+  name: string;
+}
+
 export interface McpServiceOptions {
   globalFile?: string;
   trust?: TrustStore;
@@ -48,6 +64,8 @@ export interface McpServiceOptions {
   findIcons?: boolean;
   /** Opens a sign-in page in the user's browser. Without it, clients open `authorizationUrl` themselves. */
   openUrl?: (url: string) => void;
+  /** Searched for servers the curated catalog doesn't know; without it the catalog is only the curated list. */
+  registry?: McpCatalogOptions["registry"];
 }
 
 const SIGN_IN_TIMEOUT_MS = 10 * 60_000;
@@ -76,6 +94,7 @@ export class McpService {
   private readonly onChange: () => void;
   private readonly callback = new OAuthCallbackServer();
   private readonly icons?: IconFinder;
+  private readonly catalogSource: McpCatalogSource;
   /** Sign-ins in progress or that failed, by connection key. */
   private readonly signIns = new Map<string, SignIn>();
 
@@ -89,6 +108,22 @@ export class McpService {
     this.onChange = opts.onChange ?? (() => {});
     this.manager = new McpManager(this.onChange);
     this.icons = opts.findIcons ? new IconFinder(this.onChange) : undefined;
+    this.catalogSource = new McpCatalogSource({ registry: opts.registry, icons: this.icons, onChange: this.onChange });
+  }
+
+  /** Known servers to add: matches for a query or one entry by id, without waiting for the registry. */
+  catalog(query: McpCatalogQuery = {}): McpCatalog {
+    return this.catalogSource.list(query);
+  }
+
+  /** Catalog matches for `query`, waiting up to `timeoutMs` for the registry's. */
+  searchCatalog(query: string, timeoutMs = 8_000): Promise<McpCatalog> {
+    return this.catalogSource.search(query, timeoutMs);
+  }
+
+  /** A curated entry, or a registry entry an earlier search found. */
+  catalogEntry(id: string): McpCatalogEntry | undefined {
+    return this.catalogSource.entry(id);
   }
 
   view(project: McpProject | null): McpView {
@@ -104,6 +139,25 @@ export class McpService {
       projectFile: project ? (projectMcpFiles(project.dirs)[0] ?? null) : null,
       canSaveSecrets: Boolean(this.secrets.set),
     };
+  }
+
+  /** One server as `view` shows it, or undefined when there's none of that name in the scope. */
+  server(ref: McpRef, project: McpProject | null): McpServerStatus | undefined {
+    return this.view(project).servers.find((s) => s.scope === ref.scope && s.name === ref.name);
+  }
+
+  /** Starts the server if it may run and waits up to `timeoutMs` for it to connect or fail, then returns its status. */
+  async settle(ref: McpRef, project: McpProject | null, timeoutMs: number): Promise<McpServerStatus | undefined> {
+    if (ref.scope === "project" && !project) return undefined;
+    await this.sync(project, true);
+    const conn = this.manager.get(this.key(ref.scope, ref.name, project));
+    if (conn) await Promise.race([conn.ready, new Promise((resolve) => setTimeout(resolve, timeoutMs).unref())]);
+    return this.server(ref, project);
+  }
+
+  /** The `${NAME}` values of a config that no saved secret or environment variable provides. */
+  missingSecrets(config: McpServerConfig): string[] {
+    return expandConfig(config, (n) => this.secrets.get(n) ?? process.env[n]).missing;
   }
 
   /** Applies a client's request. `project` is the project named by `projectId`, resolved by the host. */

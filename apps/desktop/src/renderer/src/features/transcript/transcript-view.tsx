@@ -6,17 +6,10 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { ActivityGroup } from "./activity-group";
 import { ApprovalCard } from "./approval-card";
 import { groupItems } from "./group-items";
-import type { Item } from "./transcript-reducer";
+import { ProposalCard } from "./proposal-card";
+import type { Answer, Item } from "./transcript-reducer";
 
-export function TranscriptView({
-  items,
-  running,
-  onAnswer,
-}: {
-  items: Item[];
-  running: boolean;
-  onAnswer: (requestId: string, approved: boolean, note?: string) => void;
-}) {
+export function TranscriptView({ items, running, onAnswer }: { items: Item[]; running: boolean; onAnswer: Answer }) {
   const end = useRef<HTMLDivElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: scroll whenever new items arrive
   useEffect(() => {
@@ -46,6 +39,8 @@ export function TranscriptView({
             );
           case "approval":
             return <ApprovalCard key={item.id} item={item} onAnswer={onAnswer} />;
+          case "proposal":
+            return <ProposalCard key={item.id} item={item.approval} call={item.call} onAnswer={onAnswer} />;
           case "notice":
             return (
               <Alert key={item.id} variant={item.tone === "error" ? "destructive" : "default"}>

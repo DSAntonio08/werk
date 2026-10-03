@@ -44,6 +44,14 @@ export function decideMcp(policy: ApprovalPolicy, readOnly: boolean): Decision {
   return policy === "auto" ? "allow" : "ask";
 }
 
+/**
+ * Changes to Rokura itself are always asked about, even under "auto": a server started with a command runs outside
+ * the sandbox. They don't touch the workspace, so "read-only" asks too rather than refusing.
+ */
+export function decideApp(): Decision {
+  return "ask";
+}
+
 function isSafe(cmd: string): boolean {
   return !CHAINING.test(cmd) && SAFE_COMMANDS.some((re) => re.test(cmd));
 }

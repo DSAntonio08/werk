@@ -49,7 +49,51 @@ test("MCP requests are validated before they reach config files", () => {
   assert.throws(() => parse("mcp", { type: "mcp.trust" }));
 });
 
+test("catalog lookups take an optional query or id", () => {
+  assert.deepEqual(parse("mcpCatalog", {}), [{}]);
+  assert.deepEqual(parse("mcpCatalog", { query: "github" }), [{ query: "github" }]);
+  assert.throws(() => parse("mcpCatalog", { query: 5 }));
+  assert.throws(() => parse("mcpCatalog", { query: "x".repeat(201) }));
+  assert.throws(() => parse("mcpCatalog"));
+});
+
+test("skill lookups take an optional project id", () => {
+  assert.deepEqual(parse("skills", {}), [{}]);
+  assert.deepEqual(parse("skills", { projectId: "p1" }), [{ projectId: "p1" }]);
+  assert.throws(() => parse("skills", { projectId: 5 }));
+  assert.throws(() => parse("skills"));
+  assert.doesNotThrow(() => parse("openSkill", { file: "/a/SKILL.md", action: "reveal" }));
+  assert.throws(() => parse("openSkill", { file: "/a/SKILL.md", action: "delete" }));
+  assert.throws(() => parse("openSkill", { file: "", action: "open" }));
+});
+
+test("settings requests are validated, and the old settings calls share their inputs", () => {
+  assert.doesNotThrow(() => parse("settings", { type: "settings.setPolicy", policy: "auto" }));
+  assert.throws(() => parse("settings", { type: "settings.setPolicy", policy: "yolo" }));
+  assert.doesNotThrow(() =>
+    parse("settings", { type: "settings.addCredential", credential: { name: "", providerId: "openai", apiKey: "k" } }),
+  );
+  assert.throws(() => parse("settings", { type: "settings.updateModel", modelId: "m", update: { apiKey: "sneaky" } }));
+  assert.throws(() => parse("settings", { type: "settings.addModels", models: [] }));
+  assert.throws(() => parse("settings", { type: "settings.selectModel", modelId: "" }));
+});
+
 test("session messages use the protocol schema", () => {
   assert.throws(() => parse("send", { type: "session.message", text: "" }));
   assert.deepEqual(parse("send", { type: "session.cancel" }), [{ type: "session.cancel" }]);
+});
+
+test("an approval may carry the proposal as the user changed it, validated like any MCP request", () => {
+  const answer = (request: unknown) =>
+    parse("send", {
+      type: "approval.respond",
+      requestId: "r1",
+      decision: "approve",
+      revised: { kind: "app", proposal: { domain: "mcp", request } },
+    });
+  assert.doesNotThrow(() =>
+    answer({ type: "mcp.save", scope: "global", projectId: "p1", name: "langsmith", config: { command: "uvx" } }),
+  );
+  assert.throws(() => answer({ type: "mcp.save", scope: "global", name: "../escape", config: { command: "uvx" } }));
+  assert.throws(() => answer({ type: "mcp.setSecret", name: "not a name", value: "x" }));
 });

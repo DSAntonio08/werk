@@ -1,4 +1,5 @@
 import { listProviders } from "@rokura/core";
+import type { SettingsRequest } from "@rokura/protocol";
 import type { AppContext } from "../app-context";
 import { PRESET_PROVIDERS } from "../stores/settings-store";
 import type { Handlers } from "./register";
@@ -16,23 +17,72 @@ type SettingsHandlers = Pick<
   | "updateModel"
   | "removeModel"
   | "selectModel"
+  | "settings"
 >;
+
+/**
+ * Applies a settings change from any client: the settings page, a proposal card, or the agent's tool.
+ * Sessions it affects pick it up from their next message.
+ */
+export function applySettings(ctx: AppContext, req: SettingsRequest): void {
+  const { settings, store, threads } = ctx;
+  switch (req.type) {
+    case "settings.setPolicy":
+      settings.update({ policy: req.policy });
+      break;
+    case "settings.selectModel":
+      if (!settings.model(req.modelId)) throw new Error("Model not found.");
+      if (req.threadId && !store.thread(req.threadId)) throw new Error("Thread not found.");
+      if (req.effort !== undefined) settings.updateModel(req.modelId, { effort: req.effort });
+      settings.update({ defaultModelId: req.modelId });
+      if (req.threadId) store.updateThread(req.threadId, { modelId: req.modelId });
+      break;
+    case "settings.addModels":
+      settings.addModels(req.models, ctx.catalog);
+      break;
+    case "settings.updateModel":
+      settings.updateModel(req.modelId, req.update);
+      break;
+    case "settings.removeModel":
+      settings.removeModel(req.modelId);
+      break;
+    case "settings.addCredential":
+      settings.addCredential(req.credential, listProviders(ctx.catalog));
+      break;
+    case "settings.updateCredential":
+      settings.updateCredential(req.credentialId, req.update);
+      break;
+    case "settings.removeCredential":
+      settings.removeCredential(req.credentialId);
+      break;
+  }
+  // Picking a model only changes the thread's; a new effort applies wherever the model runs.
+  if (req.type === "settings.selectModel" && req.effort === undefined) {
+    if (req.threadId) threads.invalidate(req.threadId);
+  } else {
+    threads.invalidateAll();
+  }
+  ctx.broadcastSession();
+  ctx.broadcastSettings();
+}
 
 export function settingsHandlers(ctx: AppContext): SettingsHandlers {
   const { settings, store } = ctx;
   const publicSettings = () => settings.toPublic(ctx.catalog);
-  const settingsChanged = () => {
-    ctx.threads.invalidateAll();
-    ctx.broadcastSession();
+  const apply = (req: SettingsRequest) => {
+    applySettings(ctx, req);
     return publicSettings();
   };
 
   return {
     getSettings: publicSettings,
 
-    updateSettings(update) {
-      settings.update(update);
-      return settingsChanged();
+    settings: apply,
+
+    updateSettings({ policy, defaultModelId }) {
+      if (policy !== undefined) applySettings(ctx, { type: "settings.setPolicy", policy });
+      if (defaultModelId !== undefined) applySettings(ctx, { type: "settings.selectModel", modelId: defaultModelId });
+      return publicSettings();
     },
 
     // Preset providers, plus any provider the user has a credential for, can have models added from the catalog.
@@ -63,46 +113,17 @@ export function settingsHandlers(ctx: AppContext): SettingsHandlers {
         envKey: env[0],
       })),
 
-    addCredential(input) {
-      settings.addCredential(input, listProviders(ctx.catalog));
-      return settingsChanged();
-    },
-
-    updateCredential(id, update) {
-      settings.updateCredential(id, update);
-      return settingsChanged();
-    },
-
-    removeCredential(id) {
-      settings.removeCredential(id);
-      return settingsChanged();
-    },
-
-    addModels(inputs) {
-      settings.addModels(inputs, ctx.catalog);
-      return settingsChanged();
-    },
-
-    updateModel(id, update) {
-      settings.updateModel(id, update);
-      return settingsChanged();
-    },
-
-    removeModel(id) {
-      settings.removeModel(id);
-      return settingsChanged();
-    },
-
-    selectModel(id) {
-      if (!settings.model(id)) throw new Error("Model not found.");
-      settings.update({ defaultModelId: id });
-      const threadId = store.activeThreadId;
-      if (threadId) {
-        store.updateThread(threadId, { modelId: id });
-        ctx.threads.invalidate(threadId);
-      }
-      ctx.broadcastSession();
-      return publicSettings();
-    },
+    addCredential: (credential) => apply({ type: "settings.addCredential", credential }),
+    updateCredential: (credentialId, update) => apply({ type: "settings.updateCredential", credentialId, update }),
+    removeCredential: (credentialId) => apply({ type: "settings.removeCredential", credentialId }),
+    addModels: (models) => apply({ type: "settings.addModels", models }),
+    updateModel: (modelId, update) => apply({ type: "settings.updateModel", modelId, update }),
+    removeModel: (modelId) => apply({ type: "settings.removeModel", modelId }),
+    selectModel: (modelId) =>
+      apply({
+        type: "settings.selectModel",
+        modelId,
+        ...(store.activeThreadId ? { threadId: store.activeThreadId } : {}),
+      }),
   };
 }

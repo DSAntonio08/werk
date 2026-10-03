@@ -139,7 +139,7 @@ export class SettingsStore {
 
   /** Saves a credential and connects the models of its provider that have none yet. */
   addCredential(input: CredentialInput, providers: ProviderSummary[]): string {
-    const apiKey = input.apiKey.trim();
+    const apiKey = input.apiKey?.trim();
     if (!apiKey) throw new Error("Enter an API key.");
     const provider = providers.find((p) => p.id === input.providerId);
     if (!provider && input.providerId !== "custom") throw new Error("Unknown provider.");

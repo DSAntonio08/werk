@@ -4,6 +4,7 @@ import { FileTree } from "@/components/file-tree";
 import { CheckIcon, ChevronRightIcon, SpinnerIcon, XIcon } from "@/components/icons";
 import { McpLogo } from "@/features/mcp";
 import { cn } from "@/lib/utils";
+import { APP_TOOL_LABELS } from "./group-items";
 import type { Item } from "./transcript-reducer";
 
 // Results line up with the status icon's left edge, i.e. the summary's left padding.
@@ -19,8 +20,11 @@ function inputPreview(input: unknown): string {
   return text ?? (values.length > 0 ? JSON.stringify(input) : "");
 }
 
+const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
+
 export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   const mcp = parseMcpToolName(item.tool);
+  const appLabel = APP_TOOL_LABELS[item.tool];
   const icon =
     item.status === "running" ? (
       <SpinnerIcon size={12} />
@@ -49,11 +53,13 @@ export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
             <McpLogo server={mcp.server} />
             {mcp.tool}
           </span>
+        ) : appLabel ? (
+          <span className="min-w-0 truncate text-[12.5px] text-ink">{item.summary ?? capitalize(appLabel)}</span>
         ) : (
           <span className="font-mono text-[12.5px] text-ink">{item.tool}</span>
         )}
         <span className="min-w-0 flex-1 truncate">
-          {mcp ? inputPreview(item.input) : (item.summary ?? toolCallSubject(item.input) ?? "")}
+          {mcp ? inputPreview(item.input) : appLabel ? "" : (item.summary ?? toolCallSubject(item.input) ?? "")}
         </span>
         <ChevronRightIcon
           size={12}

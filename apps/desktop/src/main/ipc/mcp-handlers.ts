@@ -1,3 +1,4 @@
+import type { McpProject } from "@rokura/core";
 import type { McpRequest } from "@rokura/protocol";
 import type { AppContext } from "../app-context";
 import type { Handlers } from "./register";
@@ -19,14 +20,21 @@ function onlyThisProject(req: McpRequest): boolean {
   }
 }
 
-export function mcpHandlers(ctx: AppContext): Pick<Handlers, "mcp"> {
+/** Rebuilds the sessions a request affects, so they pick up the changed tools with their next message. */
+export function invalidateSessions(ctx: AppContext, req: McpRequest, project: McpProject | null | undefined): void {
+  ctx.threads.invalidateAll(project && onlyThisProject(req) ? project.id : undefined);
+}
+
+export function mcpHandlers(ctx: AppContext): Pick<Handlers, "mcp" | "mcpCatalog"> {
   return {
+    async mcpCatalog(query) {
+      return ctx.mcp.catalog(query);
+    },
     async mcp(req) {
       const projectId = "projectId" in req ? req.projectId : undefined;
       const project = projectId ? ctx.mcpProject(projectId) : undefined;
       if (projectId && !project) throw new Error("Project not found.");
-      // Sessions pick up the changed tools with their next message.
-      const invalidate = () => ctx.threads.invalidateAll(project && onlyThisProject(req) ? project.id : undefined);
+      const invalidate = () => invalidateSessions(ctx, req, project);
       if (req.type === "mcp.signIn") {
         // The user finishes in the browser; the view shows progress meanwhile.
         ctx.mcp.signIn(req, project ?? null).then(invalidate, () => {});

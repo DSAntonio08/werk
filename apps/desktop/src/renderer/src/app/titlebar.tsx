@@ -2,7 +2,7 @@ import type { Project } from "@shared/types";
 import type { ComponentProps } from "react";
 import { ChevronRightIcon, ComposeIcon, FolderIcon, SettingsIcon, SidebarIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
-import { artifactDetail } from "@/features/projects";
+import { artifactDetail, PROJECT_TABS, type ProjectTabId } from "@/features/projects";
 import { SETTINGS_TABS, type SettingsTabId } from "@/features/settings";
 import { cn } from "@/lib/utils";
 
@@ -10,6 +10,8 @@ import { cn } from "@/lib/utils";
 export function Titlebar({
   sidebarOpen,
   settingsTab,
+  projectTab,
+  projectSettingsName,
   project,
   threadTitle,
   onShowSidebar,
@@ -20,6 +22,9 @@ export function Titlebar({
   sidebarOpen: boolean;
   /** The settings tab being shown, or null outside settings. */
   settingsTab: SettingsTabId | null;
+  /** The project section being shown, or null outside project editing. */
+  projectTab: ProjectTabId | null;
+  projectSettingsName: string | undefined;
   project: Project | undefined;
   threadTitle: string | undefined;
   onShowSidebar: () => void;
@@ -47,6 +52,15 @@ export function Titlebar({
           </span>
           <BreadcrumbSeparator />
           <BreadcrumbCurrent>{SETTINGS_TABS.find((t) => t.id === settingsTab)?.label}</BreadcrumbCurrent>
+        </Breadcrumb>
+      ) : projectTab ? (
+        <Breadcrumb>
+          <span className={BREADCRUMB_ITEM}>
+            <FolderIcon size={14} />
+            <BreadcrumbText>{projectSettingsName}</BreadcrumbText>
+          </span>
+          <BreadcrumbSeparator />
+          <BreadcrumbCurrent>{PROJECT_TABS.find((t) => t.id === projectTab)?.label}</BreadcrumbCurrent>
         </Breadcrumb>
       ) : (
         project && (

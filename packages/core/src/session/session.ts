@@ -12,7 +12,7 @@ import { type LanguageModel, type ModelMessage, streamText, type ToolResultPart 
 import { contextBreakdown, type PromptSizes, promptSizes } from "../context/context-breakdown.ts";
 import { buildSystemPrompt } from "../context/system-prompt.ts";
 import type { ProviderOptions } from "../models/model-config.ts";
-import type { ToolContext, ToolResult } from "../tools/define-tool.ts";
+import type { Gate, ToolContext, ToolResult } from "../tools/define-tool.ts";
 import { builtinTools, modelToolSet, type Tools, toolDefinitionChars } from "../tools/registry.ts";
 
 /** Cap on tool output copied into events, so large reads don't flood clients. */
@@ -44,7 +44,13 @@ export interface ExtraTools {
 
 const NO_EXTRA_TOOLS: ExtraTools = { tools: {} };
 
-type ApprovalDecision = { approved: boolean; note?: string };
+/** Several sources of extra tools as one; instructions are joined in order. */
+export function mergeExtraTools(...parts: ExtraTools[]): ExtraTools {
+  const instructions = parts.flatMap((p) => (p.instructions ? [p.instructions] : [])).join("\n\n");
+  return { tools: Object.assign({}, ...parts.map((p) => p.tools)), ...(instructions ? { instructions } : {}) };
+}
+
+type ApprovalDecision = { approved: boolean; note?: string; revised?: PendingAction };
 
 interface PendingCall {
   toolCallId: string;
@@ -64,6 +70,7 @@ export class Session {
   private tools: Tools = builtinTools;
   private systemPrompt: string | undefined;
   private promptSizes: PromptSizes | undefined;
+  private toolsStale = false;
   private abort: AbortController | undefined;
   private seq: number;
 
@@ -93,13 +100,22 @@ export class Session {
       case "session.message":
         return this.runTurn(msg.text);
       case "approval.respond":
-        this.approvals.get(msg.requestId)?.({ approved: msg.decision === "approve", note: msg.note });
+        this.approvals.get(msg.requestId)?.({
+          approved: msg.decision === "approve",
+          note: msg.note,
+          revised: msg.revised,
+        });
         this.approvals.delete(msg.requestId);
         return;
       case "session.cancel":
         this.cancel();
         return;
     }
+  }
+
+  /** Loads the extra tools and their instructions again when the next turn starts, e.g. after MCP servers changed. */
+  reloadTools(): void {
+    this.toolsStale = true;
   }
 
   cancel(): void {
@@ -122,7 +138,8 @@ export class Session {
     this.messages.push({ role: "user", content: text });
 
     try {
-      if (!this.systemPrompt) {
+      if (!this.systemPrompt || this.toolsStale) {
+        this.toolsStale = false;
         const [built, extra] = await Promise.all([
           buildSystemPrompt(this.opts.sandbox, this.opts.policy),
           this.opts.loadTools?.() ?? NO_EXTRA_TOOLS,
@@ -255,12 +272,13 @@ export class Session {
         });
       }
       if (gate?.decision === "ask") {
-        const decision = await this.requestApproval(gate.action);
+        const decision = await this.requestApproval(gate, toolCallId);
         if (!decision.approved) {
           this.emit({ type: "tool.finished", callId: toolCallId, ok: false, summary: "Rejected by user" });
           const note = decision.note ? ` User's note: ${decision.note}` : "";
           return reply({ type: "execution-denied", reason: `The user rejected this action.${note}` });
         }
+        ctx.approved = decision.action;
       }
       return finish(await def.run(input, ctx));
     } catch (err) {
@@ -269,14 +287,32 @@ export class Session {
     }
   }
 
-  private requestApproval(action: PendingAction): Promise<ApprovalDecision> {
+  /** Asks the client about a gated call. Resolves with the action to run, which the user may have changed. */
+  private requestApproval(
+    gate: Gate,
+    callId: string,
+  ): Promise<{ approved: false; note?: string } | { approved: true; action: PendingAction }> {
     const requestId = randomUUID();
     return new Promise((resolve) => {
-      this.approvals.set(requestId, (decision) => {
-        this.emit({ type: "approval.resolved", requestId, approved: decision.approved });
-        resolve(decision);
+      this.approvals.set(requestId, ({ approved, note, revised }) => {
+        if (!approved) {
+          this.emit({ type: "approval.resolved", requestId, approved });
+          return resolve({ approved, note });
+        }
+        let action = gate.action;
+        if (revised && gate.revise) {
+          try {
+            action = gate.revise(revised);
+          } catch (err) {
+            this.emit({ type: "approval.resolved", requestId, approved: false });
+            return resolve({ approved: false, note: `The changed request was invalid: ${errorMessage(err)}` });
+          }
+        }
+        const changed = action !== gate.action;
+        this.emit({ type: "approval.resolved", requestId, approved, ...(changed ? { action } : {}) });
+        resolve({ approved, action });
       });
-      this.emit({ type: "approval.request", requestId, action });
+      this.emit({ type: "approval.request", requestId, callId, action: gate.action });
     });
   }
 

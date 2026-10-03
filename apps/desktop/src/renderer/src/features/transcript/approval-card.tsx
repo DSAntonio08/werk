@@ -6,18 +6,14 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { McpLogo } from "@/features/mcp";
 import { cn } from "@/lib/utils";
-import type { Item } from "./transcript-reducer";
+import type { Answer, Item } from "./transcript-reducer";
 
-export function ApprovalCard({
-  item,
-  onAnswer,
-}: {
-  item: Extract<Item, { kind: "approval" }>;
-  onAnswer: (requestId: string, approved: boolean, note?: string) => void;
-}) {
+export function ApprovalCard({ item, onAnswer }: { item: Extract<Item, { kind: "approval" }>; onAnswer: Answer }) {
   const [note, setNote] = useState("");
   const { action } = item;
   const pending = item.status === "pending";
+  // App proposals have their own cards; see ProposalCard.
+  if (action.kind === "app") return null;
 
   return (
     <div

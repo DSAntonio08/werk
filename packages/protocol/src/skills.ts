@@ -1,0 +1,42 @@
+import { z } from "zod";
+
+/** Where a skill was found: in the user's home, for every project, or in one of a project's folders. */
+export const SkillScope = z.enum(["global", "project"]);
+export type SkillScope = z.infer<typeof SkillScope>;
+
+/** A folder holding a `SKILL.md`, whose frontmatter names the skill and says when to use it. */
+export const SkillInfo = z.object({
+  name: z.string(),
+  description: z.string(),
+  /** The start of the instructions after the frontmatter, ending in `…` when cut. */
+  preview: z.string(),
+  scope: SkillScope,
+  /** The skill's `SKILL.md`. */
+  file: z.string(),
+  /** The skills folder it was found in, for display, e.g. `~/.claude/skills`. */
+  location: z.string(),
+});
+export type SkillInfo = z.infer<typeof SkillInfo>;
+
+/** The skills a client shows for one project, or for no project (global settings). */
+export const SkillsView = z.object({
+  projectId: z.string().nullable(),
+  skills: z.array(SkillInfo),
+  /** `SKILL.md` files that couldn't be read as a skill, with the reason. */
+  problems: z.array(z.object({ file: z.string(), error: z.string() })),
+  /** The folders searched, for display, Rokura's own first. */
+  globalFolders: z.array(z.string()),
+  projectFolders: z.array(z.string()),
+});
+export type SkillsView = z.infer<typeof SkillsView>;
+
+export const SkillsQuery = z.object({ projectId: z.string().optional() });
+export type SkillsQuery = z.infer<typeof SkillsQuery>;
+
+/** Opens a skill's `SKILL.md` in its default app, or shows it in the file manager. Only listed skills qualify. */
+export const SkillOpen = z.object({
+  projectId: z.string().optional(),
+  file: z.string().min(1),
+  action: z.enum(["open", "reveal"]),
+});
+export type SkillOpen = z.infer<typeof SkillOpen>;

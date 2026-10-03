@@ -1,0 +1,127 @@
+import { readdir, readFile, realpath } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import type { SkillInfo, SkillScope, SkillsView } from "@rokura/protocol";
+import { rokuraHome } from "../mcp/config.ts";
+
+/** Folders, inside a project folder or the home folder, holding one folder per skill. Rokura's own comes first. */
+export const SKILL_FOLDERS = [".rokura", ".agents", ".claude", ".cursor"].map((d) => path.join(d, "skills"));
+
+export interface SkillRoot {
+  dir: string;
+  scope: SkillScope;
+  /** `dir` as the user would recognize it. */
+  label: string;
+}
+
+/** Where to look for skills: the home folder's, then each project folder's. */
+export function skillRoots(projectDirs: readonly string[], home = os.homedir()): SkillRoot[] {
+  const tilde = (p: string) => (p === home || p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p);
+  const global = [path.join(rokuraHome(), "skills"), ...SKILL_FOLDERS.slice(1).map((f) => path.join(home, f))];
+  const roots: SkillRoot[] = global.map((dir) => ({ dir, scope: "global", label: tilde(dir) }));
+  for (const project of projectDirs) {
+    for (const folder of SKILL_FOLDERS) {
+      const dir = path.join(project, folder);
+      // A project folder that is the home folder would list the global skills again.
+      if (global.includes(dir)) continue;
+      const label = projectDirs.length > 1 ? path.join(path.basename(project), folder) : folder;
+      roots.push({ dir, scope: "project", label });
+    }
+  }
+  return roots;
+}
+
+/**
+ * Every skill in `roots`, in their order and by name within each. A skill reached through several roots,
+ * e.g. by a symlink from `.claude/skills` to `.agents/skills`, is listed once.
+ */
+export async function listSkills(projectId: string | null, roots: readonly SkillRoot[]): Promise<SkillsView> {
+  const skills: SkillInfo[] = [];
+  const problems: SkillsView["problems"] = [];
+  const seen = new Set<string>();
+  for (const root of roots) {
+    let entries: string[];
+    try {
+      entries = (await readdir(root.dir)).filter((e) => !e.startsWith(".")).sort();
+    } catch {
+      continue;
+    }
+    for (const entry of entries) {
+      const file = path.join(root.dir, entry, "SKILL.md");
+      let text: string;
+      let real: string;
+      try {
+        text = await readFile(file, "utf8");
+        real = await realpath(file);
+      } catch {
+        continue;
+      }
+      if (seen.has(real)) continue;
+      seen.add(real);
+      const parsed = parseSkill(text, entry);
+      if ("error" in parsed) problems.push({ file, error: parsed.error });
+      else skills.push({ ...parsed, scope: root.scope, file, location: root.label });
+    }
+  }
+  const folders = (scope: SkillScope) => roots.filter((r) => r.scope === scope).map((r) => r.label);
+  return { projectId, skills, problems, globalFolders: folders("global"), projectFolders: folders("project") };
+}
+
+const PREVIEW_LINES = 16;
+const PREVIEW_CHARS = 1200;
+
+/**
+ * The name and description from a `SKILL.md`'s frontmatter, and the start of its body.
+ * The name defaults to the skill's folder.
+ */
+export function parseSkill(
+  text: string,
+  folder: string,
+): { name: string; description: string; preview: string } | { error: string } {
+  const parsed = frontmatter(text);
+  if (!parsed) return { error: "Doesn't start with a --- frontmatter block giving the skill's name and description." };
+  const { fields, body } = parsed;
+  const description = fields.description?.replace(/\s+/g, " ").trim();
+  if (!description) return { error: "Its frontmatter has no description, which says when to use the skill." };
+  const lines = body.trim().split(/\r?\n/);
+  let preview = lines.slice(0, PREVIEW_LINES).join("\n");
+  const cut = lines.length > PREVIEW_LINES || preview.length > PREVIEW_CHARS;
+  preview = preview.slice(0, PREVIEW_CHARS).trimEnd();
+  return { name: fields.name?.trim() || folder, description, preview: cut ? `${preview}\n…` : preview };
+}
+
+/**
+ * The top-level `key: value` pairs of a YAML frontmatter block, and the text after it. Enough for skill
+ * files: plain, quoted, multi-line and block (`>`, `|`) strings. Nested values come back as their raw text.
+ */
+export function frontmatter(text: string): { fields: Record<string, string>; body: string } | null {
+  const match = /^\uFEFF?---\r?\n((?:[\s\S]*?\r?\n)?)---[ \t]*(?:\r?\n|$)/.exec(text);
+  if (!match) return null;
+  const lines = match[1]!.split(/\r?\n/);
+  const fields: Record<string, string> = {};
+  for (let i = 0; i < lines.length; i++) {
+    const field = /^([A-Za-z0-9_-]+):[ \t]*(.*)$/.exec(lines[i]!);
+    if (!field) continue;
+    const more: string[] = [];
+    while (i + 1 < lines.length && (/^\s/.test(lines[i + 1]!) || lines[i + 1]!.trim() === "")) {
+      more.push(lines[++i]!.trim());
+    }
+    const value = field[2]!.trim();
+    if (/^[>|][+-]?$/.test(value)) {
+      fields[field[1]!] = more.join(value.startsWith("|") ? "\n" : " ").trim();
+    } else {
+      fields[field[1]!] = unquote([value, ...more].join(" ").trim());
+    }
+  }
+  return { fields, body: text.slice(match[0].length) };
+}
+
+function unquote(value: string): string {
+  if (value.length >= 2 && value.startsWith('"') && value.endsWith('"')) {
+    return value.slice(1, -1).replace(/\\(["\\])/g, "$1");
+  }
+  if (value.length >= 2 && value.startsWith("'") && value.endsWith("'")) {
+    return value.slice(1, -1).replace(/''/g, "'");
+  }
+  return value;
+}

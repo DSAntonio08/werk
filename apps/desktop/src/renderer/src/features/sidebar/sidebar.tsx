@@ -13,7 +13,15 @@ import {
   SpinnerIcon,
   TrashIcon,
 } from "@/components/icons";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { PROJECT_TABS, type ProjectTabId } from "@/features/projects";
 import { SETTINGS_TABS, type SettingsTabId } from "@/features/settings";
 import { relativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
@@ -51,6 +59,10 @@ export function Sidebar({
   settingsTab,
   onSettingsTab,
   onCloseSettings,
+  projectTab,
+  projectName,
+  onProjectTab,
+  onCloseProject,
 }: {
   workspace: Workspace;
   creatingProject: boolean;
@@ -62,6 +74,11 @@ export function Sidebar({
   settingsTab: SettingsTabId | null;
   onSettingsTab: (tab: SettingsTabId) => void;
   onCloseSettings: () => void;
+  /** Non-null while an existing project is being edited; the sidebar then shows its sections. */
+  projectTab: ProjectTabId | null;
+  projectName: string;
+  onProjectTab: (tab: ProjectTabId) => void;
+  onCloseProject: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const toggle = (id: string) => {
@@ -92,6 +109,38 @@ export function Sidebar({
                 active={settingsTab === t.id}
                 onClick={() => onSettingsTab(t.id)}
                 aria-current={settingsTab === t.id ? "page" : undefined}
+              >
+                <t.icon size={14} />
+                {t.label}
+              </SidebarNav>
+            ))}
+          </div>
+        </SidebarScroll>
+      </SidebarFrame>
+    );
+  }
+
+  if (projectTab) {
+    return (
+      <SidebarFrame>
+        <SidebarTop>
+          <HideSidebarButton onClick={onCollapse} />
+        </SidebarTop>
+        <div className="shrink-0 px-2 pb-2">
+          <SidebarNav onClick={onCloseProject}>
+            <ChevronLeftIcon size={14} />
+            Back
+          </SidebarNav>
+        </div>
+        <SidebarScroll>
+          <SidebarSection className="truncate">{projectName}</SidebarSection>
+          <div className="flex flex-col gap-0.5">
+            {PROJECT_TABS.map((t) => (
+              <SidebarNav
+                key={t.id}
+                active={projectTab === t.id}
+                onClick={() => onProjectTab(t.id)}
+                aria-current={projectTab === t.id ? "page" : undefined}
               >
                 <t.icon size={14} />
                 {t.label}
@@ -153,9 +202,14 @@ export function Sidebar({
                 </SidebarRowMain>
                 {/* A project row's icons stay muted, even on a hovered action. */}
                 <SidebarRowActions className="[&_svg]:text-muted-ink">
-                  <SidebarAction onClick={() => onEditProject(project)} title="Edit project" aria-label="Edit project">
-                    <MoreIcon size={14} />
-                  </SidebarAction>
+                  <ProjectMenu
+                    project={project}
+                    onEdit={() => onEditProject(project)}
+                    onNewThread={() => {
+                      if (!open) toggle(project.id);
+                      void window.rokura.newThread(project.id);
+                    }}
+                  />
                   <SidebarAction
                     onClick={() => {
                       if (!open) toggle(project.id);
@@ -206,6 +260,49 @@ export function Sidebar({
         </SidebarNav>
       </div>
     </SidebarFrame>
+  );
+}
+
+/** The project row's menu: everything you can do with it, including opening the edit page. */
+function ProjectMenu({
+  project,
+  onEdit,
+  onNewThread,
+}: {
+  project: Project;
+  onEdit: () => void;
+  onNewThread: () => void;
+}) {
+  return (
+    <DropdownMenu>
+      <DropdownMenuTrigger
+        render={<SidebarAction title="Project actions" aria-label={`Actions for ${project.name}`} />}
+      >
+        <MoreIcon size={14} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" sideOffset={6} className="min-w-48">
+        <DropdownMenuItem onClick={onNewThread}>
+          <PlusIcon size={13} />
+          New thread
+        </DropdownMenuItem>
+        <DropdownMenuItem onClick={onEdit}>
+          <PencilIcon size={13} />
+          Edit project
+        </DropdownMenuItem>
+        <DropdownMenuSeparator />
+        <DropdownMenuItem
+          variant="destructive"
+          onClick={() => {
+            if (confirm(`Delete "${project.name}" and all of its threads? Nothing on disk is touched.`)) {
+              void window.rokura.deleteProject(project.id);
+            }
+          }}
+        >
+          <TrashIcon size={13} />
+          Delete project
+        </DropdownMenuItem>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

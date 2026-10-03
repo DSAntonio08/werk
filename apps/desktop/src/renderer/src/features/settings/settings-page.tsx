@@ -1,6 +1,7 @@
 import type { AppSettings } from "@shared/types";
 import { Page, PageBody, PageDescription, PageHeader, PageTitle } from "@/components/page";
 import { McpPanel } from "@/features/mcp";
+import { SkillsPanel } from "@/features/skills";
 import { AgentTab, type Save } from "./agent-tab";
 import { type CredentialActions, type ModelActions, ModelsTab } from "./models-tab";
 import { SETTINGS_TABS, type SettingsTabId } from "./settings-tabs";
@@ -34,6 +35,7 @@ export function SettingsPage({
         {tab === "models" && <ModelsTab settings={settings} onModels={onModels} onCredentials={onCredentials} />}
         {tab === "agent" && <AgentTab settings={settings} onSave={onSave} />}
         {tab === "mcp" && <McpPanel projectId={null} />}
+        {tab === "skills" && <SkillsPanel projectId={null} />}
       </PageBody>
     </Page>
   );

@@ -1,18 +1,17 @@
 import { z } from "zod";
+import { AppProposal } from "./app.ts";
 
+export * from "./app.ts";
 export * from "./mcp.ts";
-
-export const ApprovalPolicy = z.enum(["read-only", "ask", "auto"]);
-export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>;
-
-/** The AI SDK adapters Rokura can drive a model with. */
-export const AdapterId = z.enum(["anthropic", "openai", "openai-compatible"]);
-export type AdapterId = z.infer<typeof AdapterId>;
+export * from "./settings.ts";
+export * from "./skills.ts";
 
 export const PendingAction = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("exec"), command: z.string(), reason: z.string().optional() }),
   z.object({ kind: z.literal("write"), path: z.string(), preview: z.string() }),
   z.object({ kind: z.literal("mcp"), server: z.string(), tool: z.string(), input: z.unknown() }),
+  /** A change to Rokura itself; always asked about, whatever the approval policy. */
+  z.object({ kind: z.literal("app"), proposal: AppProposal }),
 ]);
 export type PendingAction = z.infer<typeof PendingAction>;
 
@@ -41,6 +40,8 @@ export const ClientMsg = z.discriminatedUnion("type", [
     requestId: z.string(),
     decision: z.enum(["approve", "reject"]),
     note: z.string().optional(),
+    /** The action as the user changed it before approving, for actions that allow it (app proposals). */
+    revised: PendingAction.optional(),
   }),
   z.object({ type: z.literal("session.cancel") }),
 ]);
@@ -83,9 +84,18 @@ export const CoreEvent = z.discriminatedUnion("type", [
     ...base,
     type: z.literal("approval.request"),
     requestId: z.string(),
+    /** The tool call waiting for the answer. */
+    callId: z.string().optional(),
     action: PendingAction,
   }),
-  z.object({ ...base, type: z.literal("approval.resolved"), requestId: z.string(), approved: z.boolean() }),
+  z.object({
+    ...base,
+    type: z.literal("approval.resolved"),
+    requestId: z.string(),
+    approved: z.boolean(),
+    /** The action that was approved, when the user changed it from the one requested. */
+    action: PendingAction.optional(),
+  }),
   z.object({
     ...base,
     type: z.literal("turn.finished"),

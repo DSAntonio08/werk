@@ -12,8 +12,19 @@ export type Item =
       status: "running" | "ok" | "error";
       summary?: string;
     }
-  | { kind: "approval"; id: string; action: PendingAction; status: "pending" | "approved" | "rejected" }
+  | {
+      kind: "approval";
+      id: string;
+      /** The tool call waiting for it. */
+      callId?: string;
+      /** What was asked, or what was approved when the user changed it. */
+      action: PendingAction;
+      status: "pending" | "approved" | "rejected";
+    }
   | { kind: "notice"; id: string; tone: "info" | "error"; text: string };
+
+/** Answers an approval; `revised` carries the action as the user changed it, for actions that allow it. */
+export type Answer = (requestId: string, approved: boolean, note?: string, revised?: PendingAction) => Promise<void>;
 
 export interface Transcript {
   items: Item[];
@@ -101,12 +112,17 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
     case "approval.request":
       return {
         ...state,
-        items: [...state.items, { kind: "approval", id: e.requestId, action: e.action, status: "pending" }],
+        items: [
+          ...state.items,
+          { kind: "approval", id: e.requestId, callId: e.callId, action: e.action, status: "pending" },
+        ],
       };
 
     case "approval.resolved":
       return update(state, e.requestId, (item) =>
-        item.kind === "approval" ? { ...item, status: e.approved ? "approved" : "rejected" } : item,
+        item.kind === "approval"
+          ? { ...item, status: e.approved ? "approved" : "rejected", action: e.action ?? item.action }
+          : item,
       );
 
     case "turn.finished": {

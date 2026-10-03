@@ -1,6 +1,6 @@
 import type { AppSettings, SessionInfo, Workspace } from "@shared/types";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
-import { emptyTranscript, reduce } from "@/features/transcript";
+import { type Answer, emptyTranscript, reduce } from "@/features/transcript";
 import { ipcErrorMessage } from "@/lib/ipc-error";
 
 interface Callbacks {
@@ -21,14 +21,18 @@ export function useAppState(callbacks: Callbacks) {
   // Background threads keep streaming events; only the open thread's belong in the transcript.
   const openThread = useRef<string | null>(null);
   const openProject = useRef<string | null>(null);
+  const seenSession = useRef(false);
 
   useEffect(() => {
     const showSession = (info: SessionInfo, navigated: boolean) => {
+      // The first session is the one we launched into, even if a push beats getSession.
+      const first = !seenSession.current;
+      seenSession.current = true;
       openThread.current = info.threadId;
       openProject.current = info.projectId;
       setSession(info);
       dispatch({ type: "load", events: info.events });
-      latest.current.onSessionShown(info, navigated);
+      latest.current.onSessionShown(info, !first && navigated);
     };
     void window.rokura.getSettings().then((s) => {
       setSettings(s);
@@ -43,10 +47,12 @@ export function useAppState(callbacks: Callbacks) {
       showSession(info, info.threadId !== openThread.current || info.projectId !== openProject.current),
     );
     const offWorkspace = window.rokura.onWorkspaceChanged(setWorkspace);
+    const offSettings = window.rokura.onSettingsChanged(setSettings);
     return () => {
       offEvent();
       offSession();
       offWorkspace();
+      offSettings();
     };
   }, []);
 
@@ -58,8 +64,14 @@ export function useAppState(callbacks: Callbacks) {
     }
   }, []);
 
-  const answer = useCallback(async (requestId: string, approved: boolean, note?: string) => {
-    await window.rokura.send({ type: "approval.respond", requestId, decision: approved ? "approve" : "reject", note });
+  const answer = useCallback<Answer>(async (requestId, approved, note, revised) => {
+    await window.rokura.send({
+      type: "approval.respond",
+      requestId,
+      decision: approved ? "approve" : "reject",
+      note,
+      revised,
+    });
   }, []);
 
   const stop = useCallback(() => void window.rokura.send({ type: "session.cancel" }), []);

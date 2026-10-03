@@ -14,6 +14,7 @@ export const invokeChannels = {
   updateModel: "model:update",
   removeModel: "model:remove",
   selectModel: "model:select",
+  settings: "settings:request",
   getWorkspace: "workspace:get",
   pickFolders: "dialog:pick-folders",
   createProject: "project:create",
@@ -26,6 +27,9 @@ export const invokeChannels = {
   getSession: "session:get",
   send: "session:send",
   mcp: "mcp:request",
+  mcpCatalog: "mcp:catalog",
+  skills: "skills:list",
+  openSkill: "skills:open",
 } as const;
 
 /** Messages main pushes to the renderer; the preload exposes each as `on<Name>`. */
@@ -33,5 +37,6 @@ export const pushChannels = {
   event: "session:event",
   sessionChanged: "session:changed",
   workspaceChanged: "workspace:changed",
+  settingsChanged: "settings:changed",
   mcpChanged: "mcp:changed",
 } as const;

@@ -1,33 +1,6 @@
-import type { AdapterId, ApprovalPolicy, CoreEvent } from "@rokura/protocol";
+import type { AdapterId, CoreEvent, ModelReasoning, SettingsView } from "@rokura/protocol";
 
-/** How a model exposes reasoning, reduced to ordered levels (lowest first). */
-export interface ModelReasoning {
-  via: "effort" | "budget" | "toggle";
-  levels: string[];
-}
-
-/** `credential`: the model's credential holds a key. `env`: from an environment variable. */
-export type ModelKeySource = "credential" | "env" | "missing";
-
-/** A model the user has enabled, as the UI sees it. Never contains a key. */
-export interface ModelSummary {
-  id: string;
-  name: string;
-  providerId: string;
-  providerName: string;
-  modelId: string;
-  source: "catalog" | "custom";
-  adapter: AdapterId;
-  baseURL?: string;
-  contextWindow: number;
-  reasoning: ModelReasoning | null;
-  /** The chosen level, or null when the model has no reasoning control. */
-  effort: string | null;
-  /** The credential this model connects with, or null when none is chosen. */
-  credentialId: string | null;
-  /** Where this model's key comes from right now. */
-  keySource: ModelKeySource;
-}
+export type { CredentialSummary, ModelKeySource, ModelReasoning, ModelSummary } from "@rokura/protocol";
 
 /** A provider Rokura can connect to, for creating credentials. */
 export interface ProviderSummary {
@@ -38,27 +11,7 @@ export interface ProviderSummary {
   envKey?: string;
 }
 
-/** A saved key and endpoint that any number of models can point to. Never contains the key itself. */
-export interface CredentialSummary {
-  id: string;
-  name: string;
-  /** The catalog provider it was created for, or "custom". */
-  providerId: string;
-  providerName: string;
-  adapter: AdapterId;
-  baseURL?: string;
-  hasKey: boolean;
-  /** How many models use it. */
-  modelCount: number;
-}
-
-export interface AppSettings {
-  policy: ApprovalPolicy;
-  credentials: CredentialSummary[];
-  models: ModelSummary[];
-  /** The model new threads start with: whichever was picked last. */
-  defaultModelId: string | null;
-}
+export type AppSettings = SettingsView;
 
 /** A model in the catalog that can be enabled. */
 export interface CatalogModelSummary {

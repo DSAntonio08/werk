@@ -1,3 +1,4 @@
+import { describeProposal } from "@rokura/protocol";
 import { CheckIcon, ChevronRightIcon, SpinnerIcon, XIcon } from "@/components/icons";
 import { McpLogo } from "@/features/mcp";
 import { cn } from "@/lib/utils";
@@ -71,6 +72,8 @@ export function ResolvedApproval({ item }: { item: Extract<Item, { kind: "approv
             <McpLogo server={action.server} />
             <span className="truncate">{action.tool}</span>
           </span>
+        ) : action.kind === "app" ? (
+          <span className="min-w-0 flex-1 truncate text-[12.5px]">{describeProposal(action.proposal)}</span>
         ) : (
           <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
             {action.kind === "exec" ? action.command : action.path}

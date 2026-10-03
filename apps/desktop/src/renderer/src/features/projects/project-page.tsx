@@ -1,10 +1,13 @@
 import type { ArtifactInput } from "@shared/inputs";
 import type { Project } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
-import { useState } from "react";
+import { type FormEvent, useState } from "react";
 import { Field, FieldLabel } from "@/components/field";
-import { ChevronDownIcon, FolderIcon, PlusIcon, XIcon } from "@/components/icons";
-import { Page, PageActions, PageDescription, PageForm, PageHeader, PageTitle } from "@/components/page";
+import { ChevronDownIcon, FolderIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "@/components/icons";
+import { InfoHint } from "@/components/info-hint";
+import { ItemDetail, ItemIcon, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
+import { Page, PageActions, PageBody, PageDescription, PageForm, PageHeader, PageTitle } from "@/components/page";
+import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } from "@/components/settings-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,8 +18,10 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
 import { McpPanel } from "@/features/mcp";
+import { SkillsPanel } from "@/features/skills";
 import { ipcErrorMessage } from "@/lib/ipc-error";
 import { ADDABLE_KINDS, ArtifactIcon, artifactDetail, draftName } from "./artifacts";
+import { PROJECT_TABS, type ProjectTabId } from "./project-tabs";
 
 interface Draft {
   input: ArtifactInput;
@@ -26,8 +31,16 @@ interface Draft {
 
 const keyOf = (a: ArtifactInput) => `${a.kind}:${a.path}`;
 
-/** Creates a project, or edits one when `project` is given. */
-export function ProjectPage({ project, onClose }: { project?: Project; onClose: () => void }) {
+/** Creates a project, or edits one when `project` is given. Editing uses the settings layout and `tab`. */
+export function ProjectPage({
+  project,
+  tab = "general",
+  onClose,
+}: {
+  project?: Project;
+  tab?: ProjectTabId;
+  onClose: () => void;
+}) {
   const [name, setName] = useState(project?.name ?? "");
   const [drafts, setDrafts] = useState<Draft[]>(
     project?.artifacts.map((a) => ({
@@ -65,107 +78,243 @@ export function ProjectPage({ project, onClose }: { project?: Project; onClose: 
     onClose();
   };
 
+  const fields = (
+    <>
+      <Field>
+        <FieldLabel htmlFor="project-name">Name</FieldLabel>
+        <Input
+          id="project-name"
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          placeholder={drafts[0]?.name ?? "My project"}
+          autoFocus={!project}
+        />
+      </Field>
+
+      <Field>
+        <FieldLabel>Folders</FieldLabel>
+        <FolderList
+          drafts={drafts}
+          firstFolder={firstFolder}
+          folderCount={folderCount}
+          onAdd={add}
+          onRemove={(draft) => setDrafts((current) => current.filter((x) => x !== draft))}
+        />
+        {drafts.length > 0 && <AddMenu className="self-start" onAdd={add} />}
+      </Field>
+
+      {error && (
+        <Alert variant="destructive">
+          <CircleAlertIcon />
+          <AlertDescription>{error}</AlertDescription>
+        </Alert>
+      )}
+    </>
+  );
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    void save();
+  };
+
+  if (!project) {
+    return (
+      <Page onKeyDown={(e) => e.key === "Escape" && onClose()}>
+        <PageForm onSubmit={onSubmit}>
+          <PageHeader>
+            <PageTitle>New project</PageTitle>
+            <PageDescription>Rokura reads and changes files only inside the folders you add.</PageDescription>
+          </PageHeader>
+          {fields}
+          <PageActions>
+            <Button type="button" variant="outline" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit">Create project</Button>
+          </PageActions>
+        </PageForm>
+      </Page>
+    );
+  }
+
+  const current = PROJECT_TABS.find((t) => t.id === tab)!;
+
   return (
-    <Page>
-      <PageForm
-        onKeyDown={(e) => e.key === "Escape" && onClose()}
-        onSubmit={(e) => {
-          e.preventDefault();
-          void save();
-        }}
-      >
+    <Page className="project-page-wide" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <PageBody key={tab}>
         <PageHeader>
-          <PageTitle>{project ? project.name : "New project"}</PageTitle>
-          <PageDescription>Rokura reads and changes files only inside the folders you add.</PageDescription>
+          <PageTitle>{current.label}</PageTitle>
+          <PageDescription>{current.blurb}</PageDescription>
         </PageHeader>
 
-        <Field>
-          <FieldLabel htmlFor="project-name">Name</FieldLabel>
-          <Input
-            id="project-name"
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            placeholder={drafts[0]?.name ?? "My project"}
-            autoFocus
-          />
-        </Field>
+        {tab === "mcp" ? (
+          <McpPanel projectId={project.id} />
+        ) : tab === "skills" ? (
+          <SkillsPanel projectId={project.id} />
+        ) : (
+          <>
+            <PageForm onSubmit={onSubmit}>
+              <SettingsGroup>
+                <SettingsGroupHead>
+                  <SettingsGroupTitle>Name</SettingsGroupTitle>
+                  <InfoHint>Shown in the sidebar and the title bar.</InfoHint>
+                </SettingsGroupHead>
+                <SettingsCard>
+                  <ItemRow className="hover:bg-transparent">
+                    <ItemMain>
+                      <ItemIcon>
+                        <PencilIcon size={16} />
+                      </ItemIcon>
+                      <Input
+                        id="project-name"
+                        value={name}
+                        onChange={(e) => setName(e.target.value)}
+                        placeholder={drafts[0]?.name ?? "My project"}
+                      />
+                    </ItemMain>
+                  </ItemRow>
+                </SettingsCard>
+              </SettingsGroup>
 
-        <Field>
-          <FieldLabel>Folders</FieldLabel>
-          {drafts.length === 0 ? (
-            <button type="button" className="artifact-empty" onClick={async () => add(await ADDABLE_KINDS[0]!.pick())}>
-              <span className="artifact-empty-icon">
-                <FolderIcon size={16} />
-              </span>
-              <span className="artifact-empty-text">
-                <span className="artifact-empty-title">Choose a folder</span>
-                <span className="artifact-empty-detail">You can add more than one.</span>
-              </span>
-            </button>
-          ) : (
-            <ul className="artifact-list">
-              {drafts.map((d) => (
-                <li key={keyOf(d.input)} className="artifact-item">
-                  <ArtifactIcon kind={d.input.kind} />
-                  <span className="artifact-text">
-                    <span className="artifact-name">
-                      {d.name}
-                      {d === firstFolder && folderCount > 1 && (
-                        <span className="artifact-tag">default for commands</span>
-                      )}
-                      {d.problem && (
-                        <span className="artifact-tag artifact-tag-error" title={d.problem}>
-                          unavailable
-                        </span>
-                      )}
-                    </span>
-                    <span className="artifact-detail">{artifactDetail(d.input)}</span>
-                  </span>
-                  <Button
-                    variant="ghost"
-                    size="icon-sm"
-                    title="Remove"
-                    onClick={() => setDrafts((current) => current.filter((x) => x !== d))}
-                  >
-                    <XIcon size={13} />
-                  </Button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {drafts.length > 0 && <AddMenu onAdd={add} />}
-        </Field>
+              <SettingsGroup>
+                <SettingsGroupHead>
+                  <SettingsGroupTitle>Folders</SettingsGroupTitle>
+                  <span className="settings-count">{drafts.length}</span>
+                  <InfoHint>Rokura reads and changes files only inside these. Commands run in the first one.</InfoHint>
+                  <span className="flex-1" />
+                  {drafts.length > 0 && <AddMenu onAdd={add} />}
+                </SettingsGroupHead>
+                <FolderList
+                  drafts={drafts}
+                  firstFolder={firstFolder}
+                  folderCount={folderCount}
+                  onAdd={add}
+                  onRemove={(draft) => setDrafts((current) => current.filter((x) => x !== draft))}
+                />
+              </SettingsGroup>
 
-        {project && <McpPanel projectId={project.id} />}
+              {error && (
+                <Alert variant="destructive">
+                  <CircleAlertIcon />
+                  <AlertDescription>{error}</AlertDescription>
+                </Alert>
+              )}
 
-        {error && (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
+              <PageActions>
+                <Button type="button" variant="outline" onClick={onClose}>
+                  Cancel
+                </Button>
+                <Button type="submit">Save</Button>
+              </PageActions>
+            </PageForm>
+            <DeleteProjectSection name={project.name} onDelete={() => void remove()} />
+          </>
         )}
-
-        <PageActions>
-          {project && (
-            <Button variant="destructive" className="mr-auto" onClick={() => void remove()}>
-              Delete project
-            </Button>
-          )}
-          <Button variant="outline" onClick={onClose}>
-            Cancel
-          </Button>
-          <Button type="submit">{project ? "Save" : "Create project"}</Button>
-        </PageActions>
-      </PageForm>
+      </PageBody>
     </Page>
   );
 }
 
-function AddMenu({ onAdd }: { onAdd: (inputs: ArtifactInput[]) => void }) {
+function FolderList({
+  drafts,
+  firstFolder,
+  folderCount,
+  onAdd,
+  onRemove,
+}: {
+  drafts: Draft[];
+  firstFolder: Draft | undefined;
+  folderCount: number;
+  onAdd: (inputs: ArtifactInput[]) => void;
+  onRemove: (draft: Draft) => void;
+}) {
+  if (drafts.length === 0) {
+    return (
+      <SettingsCard>
+        <button type="button" className="settings-empty" onClick={async () => onAdd(await ADDABLE_KINDS[0]!.pick())}>
+          <span className="settings-empty-icon">
+            <FolderIcon size={16} />
+          </span>
+          <span className="settings-empty-text">
+            <span className="settings-empty-title">Choose a folder</span>
+            <span className="settings-empty-detail">You can add more than one.</span>
+          </span>
+        </button>
+      </SettingsCard>
+    );
+  }
+
+  return (
+    <SettingsCard>
+      {drafts.map((d) => (
+        <ItemRow key={keyOf(d.input)}>
+          <ItemMain>
+            <ItemIcon>
+              <ArtifactIcon kind={d.input.kind} size={16} />
+            </ItemIcon>
+            <ItemText>
+              <span className="flex min-w-0 items-center gap-2">
+                <ItemName>{d.name}</ItemName>
+                {d === firstFolder && folderCount > 1 && (
+                  <span className="shrink-0 type-caption font-normal text-muted-ink">default for commands</span>
+                )}
+                {d.problem && (
+                  <span className="item-warning shrink-0 type-caption" title={d.problem}>
+                    unavailable
+                  </span>
+                )}
+              </span>
+              <ItemDetail title={artifactDetail(d.input)}>{artifactDetail(d.input)}</ItemDetail>
+            </ItemText>
+            <Button type="button" variant="ghost" size="icon-sm" title="Remove" onClick={() => onRemove(d)}>
+              <XIcon size={13} />
+            </Button>
+          </ItemMain>
+        </ItemRow>
+      ))}
+    </SettingsCard>
+  );
+}
+
+function DeleteProjectSection({ name, onDelete }: { name: string; onDelete: () => void }) {
+  return (
+    <SettingsGroup className="border-t border-hairline-soft pt-6">
+      <SettingsGroupHead>
+        <SettingsGroupTitle>Delete project</SettingsGroupTitle>
+      </SettingsGroupHead>
+      <SettingsCard className="ring-destructive/25">
+        <ItemRow className="hover:bg-transparent">
+          <ItemMain>
+            <ItemIcon className="bg-destructive/10 text-destructive">
+              <TrashIcon size={16} />
+            </ItemIcon>
+            <ItemText>
+              <ItemName>Delete this project</ItemName>
+              <span className="text-pretty type-caption text-muted-ink">
+                Removes "{name}" and all of its threads. Nothing on disk is touched.
+              </span>
+            </ItemText>
+            <Button type="button" variant="destructive" onClick={onDelete}>
+              Delete project
+            </Button>
+          </ItemMain>
+        </ItemRow>
+      </SettingsCard>
+    </SettingsGroup>
+  );
+}
+
+function AddMenu({ onAdd, className }: { onAdd: (inputs: ArtifactInput[]) => void; className?: string }) {
   if (ADDABLE_KINDS.length === 1) {
     const only = ADDABLE_KINDS[0]!;
     return (
-      <Button variant="ghost" size="sm" className="add-menu" onClick={async () => onAdd(await only.pick())}>
+      <Button
+        type="button"
+        variant="ghost"
+        size="sm"
+        className={className}
+        onClick={async () => onAdd(await only.pick())}
+      >
         <PlusIcon size={13} />
         Add {only.label.replace("…", "").toLowerCase()}
       </Button>
@@ -174,7 +323,7 @@ function AddMenu({ onAdd }: { onAdd: (inputs: ArtifactInput[]) => void }) {
 
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="outline" size="sm" className="add-menu" />}>
+      <DropdownMenuTrigger render={<Button type="button" variant="outline" size="sm" className={className} />}>
         <PlusIcon size={13} />
         Add
         <ChevronDownIcon size={12} />

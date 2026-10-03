@@ -6,6 +6,7 @@ import { mcpHandlers } from "./ipc/mcp-handlers";
 import { projectHandlers } from "./ipc/project-handlers";
 import { registerHandlers } from "./ipc/register";
 import { settingsHandlers } from "./ipc/settings-handlers";
+import { skillHandlers } from "./ipc/skill-handlers";
 import { threadHandlers } from "./ipc/thread-handlers";
 import { adoptLoginShellPath } from "./shell-path";
 import { SettingsStore } from "./stores/settings-store";
@@ -23,7 +24,13 @@ app.whenReady().then(() => {
   const context = new AppContext(settings, store, window);
   ctx = context;
   registerHandlers(
-    { ...settingsHandlers(context), ...projectHandlers(context), ...threadHandlers(context), ...mcpHandlers(context) },
+    {
+      ...settingsHandlers(context),
+      ...projectHandlers(context),
+      ...threadHandlers(context),
+      ...mcpHandlers(context),
+      ...skillHandlers(context),
+    },
     window.isTrustedSender,
   );
   window.open();

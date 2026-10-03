@@ -75,7 +75,8 @@ function SidebarRow({ active, className, ...props }: ComponentProps<"div"> & { a
     <div
       data-active={active || undefined}
       className={cn(
-        "group/row relative flex h-[30px] items-center rounded-(--radius-sm) text-body-strong transition-[background-color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-card",
+        "group/row relative flex h-[30px] items-center rounded-(--radius-sm) text-body-strong transition-[background-color] duration-(--duration-fast) ease-(--ease-out)",
+        "hover:bg-surface-card has-data-popup-open:bg-surface-card data-active:has-data-popup-open:bg-surface",
         active && "bg-surface text-ink shadow-(--shadow-sm) hover:bg-surface",
         className,
       )}
@@ -101,7 +102,9 @@ function SidebarRowActions({ className, ...props }: ComponentProps<"span">) {
   return (
     <span
       className={cn(
-        "absolute inset-y-0 right-1 hidden items-center gap-px bg-[linear-gradient(to_right,transparent,var(--color-surface-card)_10px)] pl-3 group-focus-within/row:flex group-hover/row:flex group-data-active/row:bg-[linear-gradient(to_right,transparent,var(--color-surface)_10px)]",
+        "absolute inset-y-0 right-1 hidden items-center gap-px bg-[linear-gradient(to_right,transparent,var(--color-surface-card)_10px)] pl-3",
+        "group-focus-within/row:flex group-hover/row:flex has-data-popup-open:flex",
+        "group-data-active/row:bg-[linear-gradient(to_right,transparent,var(--color-surface)_10px)]",
         className,
       )}
       {...props}

@@ -1,0 +1,143 @@
+import { z } from "zod";
+
+export const ApprovalPolicy = z.enum(["read-only", "ask", "auto"]);
+export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>;
+
+/** How each approval policy is presented, from least to most the agent may do on its own. */
+export const APPROVAL_POLICIES: Record<ApprovalPolicy, { label: string; detail: string }> = {
+  "read-only": { label: "Read only", detail: "Can look at your files, never change them." },
+  ask: { label: "Ask before changes", detail: "Every edit and command waits for your approval." },
+  auto: { label: "Auto", detail: "Works on its own and only asks for risky commands." },
+};
+
+/** The AI SDK adapters Rokura can drive a model with. */
+export const AdapterId = z.enum(["anthropic", "openai", "openai-compatible"]);
+export type AdapterId = z.infer<typeof AdapterId>;
+
+const Id = z.string().min(1).max(200);
+const text = (max: number) => z.string().max(max);
+
+/** How a model exposes reasoning, reduced to ordered levels (lowest first). */
+export const ModelReasoning = z.object({ via: z.enum(["effort", "budget", "toggle"]), levels: z.array(z.string()) });
+export type ModelReasoning = z.infer<typeof ModelReasoning>;
+
+/** `credential`: the model's credential holds a key. `env`: from an environment variable. */
+export const ModelKeySource = z.enum(["credential", "env", "missing"]);
+export type ModelKeySource = z.infer<typeof ModelKeySource>;
+
+/** A model the user has enabled, as clients see it. Never contains a key. */
+export const ModelSummary = z.object({
+  id: z.string(),
+  name: z.string(),
+  providerId: z.string(),
+  providerName: z.string(),
+  modelId: z.string(),
+  source: z.enum(["catalog", "custom"]),
+  adapter: AdapterId,
+  baseURL: z.string().optional(),
+  contextWindow: z.number(),
+  reasoning: ModelReasoning.nullable(),
+  /** The chosen level, or null when the model has no reasoning control. */
+  effort: z.string().nullable(),
+  /** The credential this model connects with, or null when none is chosen. */
+  credentialId: z.string().nullable(),
+  /** Where this model's key comes from right now. */
+  keySource: ModelKeySource,
+});
+export type ModelSummary = z.infer<typeof ModelSummary>;
+
+/** A saved key and endpoint that any number of models can point to. Never contains the key itself. */
+export const CredentialSummary = z.object({
+  id: z.string(),
+  name: z.string(),
+  /** The catalog provider it was created for, or "custom". */
+  providerId: z.string(),
+  providerName: z.string(),
+  adapter: AdapterId,
+  baseURL: z.string().optional(),
+  hasKey: z.boolean(),
+  /** How many models use it. */
+  modelCount: z.number(),
+});
+export type CredentialSummary = z.infer<typeof CredentialSummary>;
+
+/** Rokura's settings as every client shows them. Keys never leave the host. */
+export const SettingsView = z.object({
+  policy: ApprovalPolicy,
+  credentials: z.array(CredentialSummary),
+  models: z.array(ModelSummary),
+  /** The model new threads start with: whichever was picked last. */
+  defaultModelId: z.string().nullable(),
+});
+export type SettingsView = z.infer<typeof SettingsView>;
+
+const apiKey = text(4096);
+const url = text(2048);
+
+export const CredentialInput = z.strictObject({
+  name: text(200),
+  providerId: Id,
+  /** Only used when `providerId` is "custom". */
+  adapter: AdapterId.optional(),
+  baseURL: url.optional(),
+  /** Required to save; absent only in a proposal, whose client asks the user for it. */
+  apiKey: apiKey.optional(),
+});
+export type CredentialInput = z.infer<typeof CredentialInput>;
+
+export const CredentialUpdate = z.strictObject({
+  name: text(200).optional(),
+  baseURL: url.optional(),
+  /** A non-empty string replaces the key. */
+  apiKey: apiKey.optional(),
+});
+export type CredentialUpdate = z.infer<typeof CredentialUpdate>;
+
+export const AddModelInput = z.discriminatedUnion("kind", [
+  z.strictObject({ kind: z.literal("catalog"), providerId: Id, modelId: Id, credentialId: Id.optional() }),
+  z.strictObject({
+    kind: z.literal("custom"),
+    name: text(200),
+    modelId: text(200),
+    /** Required: the credential supplies the key, endpoint and API type. */
+    credentialId: Id.optional(),
+    contextWindow: z.number().int().min(1000).max(100_000_000),
+    /** Levels the model accepts, lowest first; empty for none. */
+    reasoning: z.union([z.literal("toggle"), z.array(text(40)).max(20)]),
+  }),
+]);
+export type AddModelInput = z.infer<typeof AddModelInput>;
+
+export const ModelUpdate = z.strictObject({
+  effort: text(40).optional(),
+  /** The credential to connect with; null disconnects it. */
+  credentialId: Id.nullable().optional(),
+});
+export type ModelUpdate = z.infer<typeof ModelUpdate>;
+
+/** Changes to settings any client (desktop, CLI, mobile) sends to the host that keeps them. */
+export const SettingsRequest = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("settings.setPolicy"), policy: ApprovalPolicy }),
+  /** Runs the thread on the model, at `effort` when given, and makes it the default for new threads. */
+  z.object({
+    type: z.literal("settings.selectModel"),
+    modelId: Id,
+    threadId: Id.optional(),
+    effort: text(40).optional(),
+  }),
+  z.object({ type: z.literal("settings.addModels"), models: z.array(AddModelInput).min(1).max(200) }),
+  z.object({ type: z.literal("settings.updateModel"), modelId: Id, update: ModelUpdate }),
+  z.object({ type: z.literal("settings.removeModel"), modelId: Id }),
+  /** Saves a key and endpoint, and connects the provider's models that have none yet. */
+  z.object({ type: z.literal("settings.addCredential"), credential: CredentialInput }),
+  z.object({ type: z.literal("settings.updateCredential"), credentialId: Id, update: CredentialUpdate }),
+  z.object({ type: z.literal("settings.removeCredential"), credentialId: Id }),
+]);
+export type SettingsRequest = z.infer<typeof SettingsRequest>;
+
+/** Whether a request carries an API key, which only a client may send, straight to the host. */
+export function carriesApiKey(req: SettingsRequest): boolean {
+  if (req.type === "settings.addCredential") return Boolean(req.credential.apiKey);
+  if (req.type === "settings.updateCredential") return Boolean(req.update.apiKey);
+  return false;
+}

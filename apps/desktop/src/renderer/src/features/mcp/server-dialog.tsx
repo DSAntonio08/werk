@@ -1,8 +1,8 @@
-import { McpServerConfig, McpServerName, type McpServerStatus } from "@rokura/protocol";
+import { type McpCatalogEntry, McpServerConfig, McpServerName } from "@rokura/protocol";
 import { CircleAlertIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { Field, FieldLabel } from "@/components/field";
-import { PlusIcon, TrashIcon } from "@/components/icons";
+import { ChevronLeftIcon, PlusIcon, TrashIcon } from "@/components/icons";
 import { InfoHint } from "@/components/info-hint";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -18,6 +18,9 @@ import { Input } from "@/components/ui/input";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Textarea } from "@/components/ui/textarea";
 import { ipcErrorMessage } from "@/lib/ipc-error";
+import { CatalogPicker } from "./catalog-picker";
+import { SecretFields, saveSecrets } from "./secret-fields";
+import { ServerTile } from "./server-row";
 
 export interface ServerEntry {
   name: string;
@@ -25,21 +28,36 @@ export interface ServerEntry {
 }
 
 type Mode = "command" | "url" | "json";
+/** Adding starts from the catalog; picking an entry shows what it needs; `form` is the config by hand. */
+type Step = "catalog" | "entry" | "form";
 
-/** Adds servers, or edits `server` when given. Saving several at once is possible by pasting an `mcpServers` object. */
+const LINK = "underline decoration-dotted underline-offset-2 hover:text-ink";
+
+/** Adds servers, or edits `server` (a saved one, or one the agent proposed) when given. Saving several at once is possible by pasting an `mcpServers` object. */
 export function ServerDialog({
   server,
   where,
   onClose,
   onSave,
+  secrets,
+  taken = [],
 }: {
-  server?: McpServerStatus;
+  server?: ServerEntry;
   /** "for every project" or "for this project", for the description. */
   where: string;
   onClose: () => void;
   onSave: (entries: ServerEntry[]) => Promise<void>;
+  /** The secrets the host has, and whether it can save more, for servers added from the catalog. */
+  secrets?: { saved: string[]; canSave: boolean };
+  /** Names of the servers already where new ones are added. */
+  taken?: string[];
 }) {
   const config = server?.config;
+  const [step, setStep] = useState<Step>(server ? "form" : "catalog");
+  const [entry, setEntry] = useState<McpCatalogEntry | null>(null);
+  const [details, setDetails] = useState(false);
+  const [secretValues, setSecretValues] = useState<Record<string, string>>({});
+  const [busy, setBusy] = useState(false);
   const [mode, setMode] = useState<Mode>(config?.command ? "command" : "url");
   const [name, setName] = useState(server?.name ?? "");
   const [commandLine, setCommandLine] = useState(config?.command ? joinCommand(config.command, config.args) : "");
@@ -49,8 +67,14 @@ export function ServerDialog({
   const [json, setJson] = useState("");
   const [error, setError] = useState<string | null>(null);
 
+  const canSaveSecrets = secrets?.canSave ?? false;
+  const fromEntry = step === "entry" ? entry : null;
+  const asks = fromEntry && canSaveSecrets ? fromEntry.secrets.filter((s) => !secrets?.saved.includes(s.name)) : [];
+  const unsaved = fromEntry && !canSaveSecrets ? fromEntry.secrets : [];
+  const ready = asks.every((s) => secretValues[s.name]?.trim());
+
   const entries = (): ServerEntry[] => {
-    if (mode === "json") return parseJson(json, name);
+    if (mode === "json") return unique(parseJson(json, name));
     const keep = config?.disabled ? { disabled: true } : {};
     let draft: unknown;
     if (mode === "command") {
@@ -59,16 +83,152 @@ export function ServerDialog({
     } else {
       draft = { ...keep, url: url.trim(), headers: fromRows(headers, "header") };
     }
-    return [{ name: checkName(name), config: checkConfig(draft) }];
+    return unique([{ name: checkName(name), config: checkConfig(draft) }]);
   };
 
-  const submit = async () => {
+  const unique = (list: ServerEntry[]): ServerEntry[] => {
+    const clash = server ? undefined : list.find((e) => taken.includes(e.name));
+    if (clash) throw new Error(`There's already a server named "${clash.name}" here. Pick another name.`);
+    return list;
+  };
+
+  const submit = async (direct?: ServerEntry[]) => {
+    setBusy(true);
+    setError(null);
     try {
-      await onSave(entries());
+      const list = direct ?? entries();
+      if (!direct) await saveSecrets(asks, secretValues);
+      await onSave(list);
       onClose();
     } catch (err) {
       setError(ipcErrorMessage(err));
+      setBusy(false);
     }
+  };
+
+  /** Fills the form with the entry's config; servers that need nothing are added right away. */
+  const pick = (e: McpCatalogEntry) => {
+    setEntry(e);
+    setName(e.server);
+    setMode(e.config.command ? "command" : "url");
+    setCommandLine(e.config.command ? joinCommand(e.config.command, e.config.args) : "");
+    setEnv(toRows(e.config.env));
+    setUrl(e.config.url ?? "");
+    setHeaders(toRows(e.config.headers));
+    setSecretValues({});
+    setDetails(false);
+    setError(null);
+    const oneClick = e.source === "curated" && e.config.url && e.secrets.length === 0 && !taken.includes(e.server);
+    if (oneClick) void submit([{ name: e.server, config: e.config }]);
+    else setStep("entry");
+  };
+
+  const nameField = (
+    <Field>
+      <HintedLabel
+        htmlFor="mcp-name"
+        hint={
+          mode === "json"
+            ? "Only needed when the JSON is a single server's entry."
+            : "Letters, digits, - and _. The agent sees its tools as mcp__name__tool."
+        }
+      >
+        Name
+      </HintedLabel>
+      <Input
+        id="mcp-name"
+        value={name}
+        onChange={(e) => setName(e.target.value)}
+        placeholder="github"
+        spellCheck={false}
+        autoFocus={step === "form"}
+      />
+    </Field>
+  );
+
+  const configFields = (
+    <>
+      <Tabs value={mode} onValueChange={(value) => setMode(value as Mode)}>
+        <TabsList>
+          <TabsTrigger value="url">URL</TabsTrigger>
+          <TabsTrigger value="command">Command</TabsTrigger>
+          {!server && !fromEntry && <TabsTrigger value="json">Paste JSON</TabsTrigger>}
+        </TabsList>
+      </Tabs>
+      {!fromEntry && nameField}
+      {mode === "command" && (
+        <>
+          <Field>
+            <HintedLabel
+              htmlFor="mcp-command"
+              hint="Runs on this computer in your home folder, or the project's first folder for project servers."
+            >
+              Command
+            </HintedLabel>
+            <Input
+              id="mcp-command"
+              value={commandLine}
+              onChange={(e) => setCommandLine(e.target.value)}
+              placeholder="npx -y @modelcontextprotocol/server-github"
+              className="font-mono"
+              spellCheck={false}
+            />
+          </Field>
+          <Field>
+            <HintedLabel hint={`Passed to the command. Write \${NAME} in a value to use a saved secret.`}>
+              Environment variables
+            </HintedLabel>
+            <PairRows rows={env} onChange={setEnv} addLabel="Add environment variable" />
+          </Field>
+        </>
+      )}
+      {mode === "url" && (
+        <>
+          <Field>
+            <FieldLabel htmlFor="mcp-url">URL</FieldLabel>
+            <Input
+              id="mcp-url"
+              value={url}
+              onChange={(e) => setUrl(e.target.value)}
+              placeholder="https://mcp.example.com/mcp"
+              spellCheck={false}
+            />
+          </Field>
+          <Field>
+            <HintedLabel
+              hint={`Optional. Leave empty for servers you sign in to; you'll get a Sign in button. For a token, add Authorization with Bearer \${NAME} to use a saved secret.`}
+            >
+              Headers
+            </HintedLabel>
+            <PairRows rows={headers} onChange={setHeaders} addLabel="Add header" keyPlaceholder="Name" />
+          </Field>
+        </>
+      )}
+      {mode === "json" && (
+        <Field>
+          <HintedLabel
+            htmlFor="mcp-json"
+            hint="The snippet from a server's README, in the format Claude, Cursor and others use."
+          >
+            Configuration
+          </HintedLabel>
+          <Textarea
+            id="mcp-json"
+            value={json}
+            onChange={(e) => setJson(e.target.value)}
+            placeholder={'{ "mcpServers": { "github": { "command": "npx", "args": ["-y", "…"] } } }'}
+            className="font-mono"
+            rows={8}
+            spellCheck={false}
+          />
+        </Field>
+      )}
+    </>
+  );
+
+  const back = (to: Step) => () => {
+    setStep(to);
+    setError(null);
   };
 
   return (
@@ -80,110 +240,76 @@ export function ServerDialog({
             // The dialog may sit inside another form, e.g. the project page.
             e.preventDefault();
             e.stopPropagation();
-            void submit();
+            if (step !== "catalog" && ready && !busy) void submit();
           }}
         >
           <DialogHeader>
-            <DialogTitle>{server ? `Edit ${server.name}` : "Add an MCP server"}</DialogTitle>
+            <DialogTitle className={fromEntry ? "flex items-center gap-3" : undefined}>
+              {fromEntry && <ServerTile server={fromEntry} />}
+              {server ? `Edit ${server.name}` : fromEntry ? `Add ${fromEntry.name}` : "Add an MCP server"}
+            </DialogTitle>
             <DialogDescription>
-              Its tools become available to the agent {where}. Servers started with a command run on this computer as
-              you, outside the sandbox.
+              {fromEntry ? (
+                <>
+                  {fromEntry.description}{" "}
+                  {fromEntry.homepage && (
+                    <a href={fromEntry.homepage} target="_blank" rel="noreferrer" className={LINK}>
+                      Docs
+                    </a>
+                  )}
+                </>
+              ) : step === "catalog" ? (
+                `Connect a service to give the agent its tools ${where}.`
+              ) : (
+                `Its tools become available to the agent ${where}. Servers started with a command run on this computer as you, outside the sandbox.`
+              )}
             </DialogDescription>
           </DialogHeader>
-          <Tabs value={mode} onValueChange={(value) => setMode(value as Mode)}>
-            <TabsList>
-              <TabsTrigger value="url">URL</TabsTrigger>
-              <TabsTrigger value="command">Command</TabsTrigger>
-              {!server && <TabsTrigger value="json">Paste JSON</TabsTrigger>}
-            </TabsList>
-          </Tabs>
-          <Field>
-            <HintedLabel
-              htmlFor="mcp-name"
-              hint={
-                mode === "json"
-                  ? "Only needed when the JSON is a single server's entry."
-                  : "Letters, digits, - and _. The agent sees its tools as mcp__name__tool."
-              }
-            >
-              Name
-            </HintedLabel>
-            <Input
-              id="mcp-name"
-              value={name}
-              onChange={(e) => setName(e.target.value)}
-              placeholder="github"
-              spellCheck={false}
-              autoFocus
-            />
-          </Field>
-          {mode === "command" && (
+
+          {step === "catalog" && <CatalogPicker onPick={pick} onCustom={back("form")} disabled={busy} />}
+
+          {fromEntry && (
             <>
-              <Field>
-                <HintedLabel
-                  htmlFor="mcp-command"
-                  hint="Runs on this computer in your home folder, or the project's first folder for project servers."
+              {fromEntry.source === "registry" && (
+                <Alert>
+                  <CircleAlertIcon />
+                  <AlertDescription>
+                    This comes from the public MCP registry and Rokura hasn't checked it. Add it only if you trust who
+                    published it.
+                  </AlertDescription>
+                </Alert>
+              )}
+              {(fromEntry.auth === "oauth" || fromEntry.config.command) && (
+                <p className="type-caption text-muted-ink">
+                  {fromEntry.auth === "oauth"
+                    ? `Once it's added, sign in to ${fromEntry.name} in your browser with the Sign in button.`
+                    : `It runs on this computer as you, outside the sandbox, ${where}.`}
+                </p>
+              )}
+              <SecretFields asks={asks} values={secretValues} onChange={setSecretValues} disabled={busy} />
+              {unsaved.length > 0 && (
+                <p className="type-caption text-muted-ink">
+                  Set {unsaved.map((s) => s.name).join(", ")} as{" "}
+                  {unsaved.length === 1 ? "an environment variable" : "environment variables"} for Rokura first.
+                </p>
+              )}
+              {nameField}
+              {details ? (
+                configFields
+              ) : (
+                <button
+                  type="button"
+                  className={`self-start type-caption text-muted-ink ${LINK}`}
+                  onClick={() => setDetails(true)}
                 >
-                  Command
-                </HintedLabel>
-                <Input
-                  id="mcp-command"
-                  value={commandLine}
-                  onChange={(e) => setCommandLine(e.target.value)}
-                  placeholder="npx -y @modelcontextprotocol/server-github"
-                  className="font-mono"
-                  spellCheck={false}
-                />
-              </Field>
-              <Field>
-                <HintedLabel hint={`Passed to the command. Write \${NAME} in a value to use a saved secret.`}>
-                  Environment variables
-                </HintedLabel>
-                <PairRows rows={env} onChange={setEnv} addLabel="Add environment variable" />
-              </Field>
+                  Show the configuration
+                </button>
+              )}
             </>
           )}
-          {mode === "url" && (
-            <>
-              <Field>
-                <FieldLabel htmlFor="mcp-url">URL</FieldLabel>
-                <Input
-                  id="mcp-url"
-                  value={url}
-                  onChange={(e) => setUrl(e.target.value)}
-                  placeholder="https://mcp.example.com/mcp"
-                  spellCheck={false}
-                />
-              </Field>
-              <Field>
-                <HintedLabel
-                  hint={`Optional. Leave empty for servers you sign in to; you'll get a Sign in button. For a token, add Authorization with Bearer \${NAME} to use a saved secret.`}
-                >
-                  Headers
-                </HintedLabel>
-                <PairRows rows={headers} onChange={setHeaders} addLabel="Add header" keyPlaceholder="Name" />
-              </Field>
-            </>
-          )}
-          {mode === "json" && (
-            <Field>
-              <HintedLabel
-                htmlFor="mcp-json"
-                hint="The snippet from a server's README, in the format Claude, Cursor and others use."
-              >
-                Configuration
-              </HintedLabel>
-              <Textarea
-                id="mcp-json"
-                value={json}
-                onChange={(e) => setJson(e.target.value)}
-                placeholder={'{ "mcpServers": { "github": { "command": "npx", "args": ["-y", "…"] } } }'}
-                className="font-mono"
-                rows={8}
-                spellCheck={false}
-              />
-            </Field>
-          )}
+
+          {step === "form" && configFields}
+
           {error && (
             <Alert variant="destructive">
               <CircleAlertIcon />
@@ -191,10 +317,20 @@ export function ServerDialog({
             </Alert>
           )}
           <DialogFooter>
+            {!server && step !== "catalog" && (
+              <Button variant="ghost" className="mr-auto" onClick={back("catalog")} disabled={busy}>
+                <ChevronLeftIcon size={14} />
+                All servers
+              </Button>
+            )}
             <Button variant="outline" onClick={onClose}>
               Cancel
             </Button>
-            <Button type="submit">{server ? "Save" : "Add server"}</Button>
+            {step !== "catalog" && (
+              <Button type="submit" disabled={busy || !ready}>
+                {server ? "Save" : fromEntry ? `Add ${fromEntry.name}` : "Add server"}
+              </Button>
+            )}
           </DialogFooter>
         </form>
       </DialogContent>

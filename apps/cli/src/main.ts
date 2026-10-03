@@ -5,17 +5,21 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 import {
+  appTools,
+  type ExtraTools,
   loadCatalog,
+  McpRegistry,
   McpService,
+  mergeExtraTools,
   modelFromSpec,
   type ResolvedModel,
   resolveModel,
   Session,
   validEffort,
 } from "@rokura/core";
-import { ApprovalPolicy, type CoreEvent, toolCallSubject } from "@rokura/protocol";
+import { ApprovalPolicy, type CoreEvent, describeProposal, toolCallSubject } from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
-import { describeServer, formatView, MCP_HELP, runMcpCommand } from "./mcp.ts";
+import { describeProposalDetails, describeServer, formatView, MCP_HELP, runMcpCommand } from "./mcp.ts";
 
 const HELP = `rokura - a coding agent (phase 0 CLI harness)
 
@@ -51,6 +55,7 @@ const { values: flags, positionals } = parseArgs({
     global: { type: "boolean", short: "g", default: false },
     env: { type: "string", multiple: true },
     header: { type: "string", multiple: true },
+    from: { type: "string" },
   },
 });
 
@@ -74,6 +79,7 @@ const mcp = new McpService({
       .unref();
     console.log(styleText("dim", `If your browser didn't open, visit:\n${url}`));
   },
+  registry: new McpRegistry(),
 });
 const project = { id: root, dirs: [root] };
 
@@ -136,19 +142,24 @@ if (mcpView.untrustedFiles.length > 0 && process.stdin.isTTY) {
   if (/^y(es)?$/i.test(answer.trim())) await mcp.handle({ type: "mcp.trust", projectId: project.id }, project);
 }
 // Start servers now so they're ready by the first message.
-const mcpTools = mcp.forSession(project).then((extra) => {
+let mcpTools: Promise<ExtraTools> | undefined = mcp.forSession(project).then((extra) => {
   for (const s of mcp.view(project).servers) {
     if (s.state === "error") line(styleText("red", `MCP server ${s.name}: ${s.error}`));
   }
   return extra;
 });
+const rokuraTools = appTools({ mcp: { service: mcp, project, onChanged: () => session.reloadTools() } });
 
-const session = new Session({
+const session: Session = new Session({
   model: resolved.model,
   providerOptions: resolved.providerOptions,
   sandbox,
   policy,
-  loadTools: () => mcpTools,
+  loadTools: async () => {
+    const extra = await (mcpTools ?? mcp.forSession(project));
+    mcpTools = undefined;
+    return mergeExtraTools(extra, rokuraTools);
+  },
   onEvent: render,
 });
 
@@ -204,6 +215,9 @@ async function askApproval(e: Extract<CoreEvent, { type: "approval.request" }>) 
   } else if (action.kind === "mcp") {
     line(`${styleText(["bold", "magentaBright"], `Call ${action.tool} on MCP server ${action.server}?`)}`);
     line(dim(JSON.stringify(action.input, null, 2)));
+  } else if (action.kind === "app") {
+    line(styleText(["bold", "magentaBright"], `${describeProposal(action.proposal)}?`));
+    line(dim(describeProposalDetails(action.proposal)));
   } else {
     line(styleText(["bold", "magentaBright"], `Write ${action.path}?`));
     line(action.preview.split("\n").map(colorDiffLine).join("\n"));

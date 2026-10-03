@@ -9,6 +9,8 @@ export interface ToolContext {
   policy: ApprovalPolicy;
   signal: AbortSignal;
   onOutput: (chunk: string) => void;
+  /** The action the user approved for this call, possibly changed from the one the tool asked about. */
+  approved?: PendingAction;
 }
 
 export interface ToolResult {
@@ -19,7 +21,12 @@ export interface ToolResult {
   summary: string;
 }
 
-export type Gate = { decision: Decision; action: PendingAction };
+export type Gate = {
+  decision: Decision;
+  action: PendingAction;
+  /** Accepts a version of `action` the user changed before approving, or throws why it can't be used. Without it, changes are ignored. */
+  revise?: (revised: PendingAction) => PendingAction;
+};
 
 export interface ToolDef<S extends z.ZodType> {
   description: string;

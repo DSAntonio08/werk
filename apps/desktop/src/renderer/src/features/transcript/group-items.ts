@@ -1,14 +1,39 @@
-import { parseMcpToolName } from "@rokura/protocol";
+import { APP_TOOLS, parseMcpToolName } from "@rokura/protocol";
 import type { Item } from "./transcript-reducer";
 
-export type ActivityItem = Extract<Item, { kind: "tool" | "approval" }>;
+export type ToolItem = Extract<Item, { kind: "tool" }>;
+export type ApprovalItem = Extract<Item, { kind: "approval" }>;
+export type ActivityItem = ToolItem | ApprovalItem;
 
-export type Grouped = Exclude<Item, { kind: "tool" }> | { kind: "activity"; id: string; items: ActivityItem[] };
+export type Grouped =
+  | Exclude<Item, { kind: "tool" }>
+  | { kind: "activity"; id: string; items: ActivityItem[] }
+  /** A change to Rokura the agent proposed, with the tool call applying it. */
+  | { kind: "proposal"; id: string; approval: ApprovalItem; call?: ToolItem };
 
-/** Folds runs of tool calls (and already-answered approvals) into one collapsible line; pending approvals stay prominent. */
+/**
+ * Folds runs of tool calls (and already-answered approvals) into one collapsible line; pending approvals stay
+ * prominent, and proposals stay as cards that stand in for their tool call.
+ */
 export function groupItems(items: Item[]): Grouped[] {
+  const proposalCalls = new Set(
+    items.flatMap((i) => (i.kind === "approval" && i.action.kind === "app" && i.callId ? [i.callId] : [])),
+  );
+  const calls = new Map(
+    items.flatMap((i) => (i.kind === "tool" && proposalCalls.has(i.id) ? [[i.id, i] as const] : [])),
+  );
   const out: Grouped[] = [];
   for (const item of items) {
+    if (item.kind === "tool" && proposalCalls.has(item.id)) continue;
+    if (item.kind === "approval" && item.action.kind === "app") {
+      out.push({
+        kind: "proposal",
+        id: item.id,
+        approval: item,
+        call: item.callId ? calls.get(item.callId) : undefined,
+      });
+      continue;
+    }
     const quiet = item.kind === "tool" || (item.kind === "approval" && item.status !== "pending");
     if (!quiet) {
       out.push(item as Grouped);
@@ -31,6 +56,12 @@ export const TOOL_VERBS: Record<string, [string, string]> = {
   edit_file: ["edited", "file"],
 };
 
+/** How reads by the tools that manage Rokura are summed up; their changes show as cards instead. */
+export const APP_TOOL_LABELS: Record<string, string> = {
+  [APP_TOOLS.mcp]: "checked MCP servers",
+  [APP_TOOLS.settings]: "checked settings",
+};
+
 /** One piece of a group's summary; MCP calls carry their server so it can show its logo. */
 export type LabelPart = { text: string; mcp?: { server: string; tool: string; count: number } };
 
@@ -40,6 +71,7 @@ export function activityLabel(items: ActivityItem[]): LabelPart[] {
   const parts = [...counts].map(([tool, n]): LabelPart => {
     const mcp = parseMcpToolName(tool);
     if (mcp) return { text: `${mcp.server} ${mcp.tool}`, mcp: { ...mcp, count: n } };
+    if (tool in APP_TOOL_LABELS) return { text: APP_TOOL_LABELS[tool]! };
     const [verb, noun] = TOOL_VERBS[tool] ?? [tool.replace(/_/g, " "), "time"];
     return { text: `${verb} ${n} ${noun}${n === 1 ? "" : "s"}` };
   });

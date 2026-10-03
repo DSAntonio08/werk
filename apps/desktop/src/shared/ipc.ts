@@ -1,4 +1,15 @@
-import { ClientMsg, type CoreEvent, McpRequest, type McpView } from "@rokura/protocol";
+import {
+  ClientMsg,
+  type CoreEvent,
+  type McpCatalog,
+  McpCatalogQuery,
+  McpRequest,
+  type McpView,
+  SettingsRequest,
+  SkillOpen,
+  SkillsQuery,
+  type SkillsView,
+} from "@rokura/protocol";
 import { z } from "zod";
 import {
   AddModelInput,
@@ -42,6 +53,8 @@ export const invokes = {
   removeModel: returns<AppSettings>()(z.tuple([Id])),
   /** Runs the open thread on this model, and makes it the default for new threads. */
   selectModel: returns<AppSettings>()(z.tuple([Id])),
+  /** Any settings change, as every client sends it, e.g. a proposal card saving the API key the user typed. */
+  settings: returns<AppSettings>()(z.tuple([SettingsRequest])),
   getWorkspace: returns<Workspace>()(none),
   pickFolders: returns<string[]>()(none),
   createProject: returns()(z.tuple([ProjectInput])),
@@ -56,13 +69,20 @@ export const invokes = {
   send: returns()(z.tuple([ClientMsg])),
   /** Any MCP request, as every client sends it; returns the view for the request's project, or the global one. */
   mcp: returns<McpView>()(z.tuple([McpRequest])),
+  /** Known servers to add; answers at once, and `mcpChanged` follows when registry results or logos arrive. */
+  mcpCatalog: returns<McpCatalog>()(z.tuple([McpCatalogQuery])),
+  /** The skills found on disk for a project, or the global ones without `projectId`. Read-only. */
+  skills: returns<SkillsView>()(z.tuple([SkillsQuery])),
+  openSkill: returns()(z.tuple([SkillOpen])),
 } satisfies Record<keyof typeof invokeChannels, InvokeDef<z.ZodTuple, unknown>>;
 
 export interface Pushes {
   event: CoreEvent;
   sessionChanged: SessionInfo;
   workspaceChanged: Workspace;
-  /** A server's state changed; MCP views should be fetched again. */
+  /** Settings changed, from any client or the agent. */
+  settingsChanged: AppSettings;
+  /** A server's state changed, or catalog results arrived; MCP views and catalogs should be fetched again. */
   mcpChanged: null;
 }
 

@@ -1,7 +1,19 @@
-import { type Catalog, type McpProject, McpService, snapshotCatalog } from "@rokura/core";
+import {
+  appTools,
+  type Catalog,
+  type McpProject,
+  McpRegistry,
+  McpService,
+  mergeExtraTools,
+  type SettingsHost,
+  snapshotCatalog,
+} from "@rokura/core";
+import type { McpRequest } from "@rokura/protocol";
 import { shell } from "electron";
 import type { SessionInfo, Workspace } from "../shared/types";
 import { sandboxMounts } from "./artifacts";
+import { invalidateSessions } from "./ipc/mcp-handlers";
+import { applySettings } from "./ipc/settings-handlers";
 import { ProjectError, resolveRuntime } from "./runtime";
 import type { SettingsStore } from "./stores/settings-store";
 import type { WorkspaceStore } from "./stores/workspace-store";
@@ -15,6 +27,14 @@ export class AppContext {
   readonly threads: ThreadRegistry;
   /** One for the app, so a global server runs once for every project. */
   readonly mcp: McpService;
+  /** Settings as the agent's tool sees and changes them: through the same handler as the settings page. */
+  readonly settingsHost: SettingsHost = {
+    view: () => this.settings.toPublic(this.catalog),
+    modelFor: (threadId) =>
+      this.settings.modelFor(threadId ? this.store.thread(threadId)?.modelId : undefined)?.id ?? null,
+    catalog: () => this.catalog,
+    handle: (req) => applySettings(this, req),
+  };
 
   constructor(
     readonly settings: SettingsStore,
@@ -27,13 +47,21 @@ export class AppContext {
       openUrl: (url) => void shell.openExternal(url),
       autoStart: true,
       findIcons: true,
+      registry: new McpRegistry(),
       onChange: () => window.push("mcpChanged", null),
     });
     this.threads = new ThreadRegistry({
       settings,
       store,
       runtime: (projectId, threadId) => this.runtime(projectId, threadId),
-      mcpTools: (projectId) => this.mcp.forSession(this.mcpProject(projectId) ?? { id: projectId, dirs: [] }),
+      extraTools: async (projectId, threadId) => {
+        const project = this.mcpProject(projectId) ?? { id: projectId, dirs: [] };
+        const onChanged = (req: McpRequest) => invalidateSessions(this, req, project);
+        return mergeExtraTools(
+          await this.mcp.forSession(project),
+          appTools({ mcp: { service: this.mcp, project, onChanged }, settings: { host: this.settingsHost, threadId } }),
+        );
+      },
       onEvent: (event) => window.push("event", event),
       onStatusChanged: () => this.broadcastWorkspace(),
       onThreadChanged: (threadId) => {
@@ -46,7 +74,7 @@ export class AppContext {
     return resolveRuntime(this.settings, this.store, projectId, threadId);
   }
 
-  /** The project's folders, where its `.rokura/mcp.json` files live. */
+  /** The project's folders, where its `.rokura/mcp.json` files and skills folders live. */
   mcpProject(projectId: string): McpProject | undefined {
     const project = this.store.project(projectId);
     return project && { id: project.id, dirs: sandboxMounts(project.artifacts).map((m) => m.path) };
@@ -100,6 +128,10 @@ export class AppContext {
 
   broadcastSession(): void {
     this.window.push("sessionChanged", this.sessionInfo());
+  }
+
+  broadcastSettings(): void {
+    this.window.push("settingsChanged", this.settings.toPublic(this.catalog));
   }
 
   /** Opens a project, and a thread in it or a blank one. */
