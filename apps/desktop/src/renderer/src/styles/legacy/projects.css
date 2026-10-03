@@ -1,0 +1,116 @@
+/* Legacy projects styles, pending conversion to Tailwind utilities. Delete this file once it is empty. */
+
+/* Project dialog: artifact list and the Add menu */
+.artifact-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  background: var(--color-surface-soft);
+  border: 1px solid var(--color-hairline-soft);
+  border-radius: var(--radius-sm);
+}
+
+.artifact-item {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px var(--space-1) 6px var(--space-2);
+}
+
+.artifact-item > svg {
+  flex-shrink: 0;
+  color: var(--color-muted);
+}
+
+.artifact-text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.artifact-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-small);
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.artifact-detail {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: var(--text-caption);
+  color: var(--color-muted);
+}
+
+.artifact-tag {
+  font: var(--text-caption);
+  font-weight: 400;
+  color: var(--color-muted);
+}
+
+.add-menu {
+  position: relative;
+  align-self: flex-start;
+}
+
+.artifact-tag-error {
+  color: var(--color-error-ink);
+}
+
+.artifact-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-4);
+  border: 1px dashed var(--color-hairline);
+  border-radius: var(--radius-card);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--duration-fast) var(--ease-out),
+    border-color var(--duration-fast) var(--ease-out);
+}
+
+.artifact-empty:hover {
+  background: var(--color-surface-soft);
+  border-color: var(--color-muted-soft);
+}
+
+.artifact-empty-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  width: 36px;
+  height: 36px;
+  border-radius: var(--radius-control);
+  background: var(--color-surface);
+  border: 1px solid var(--color-hairline-soft);
+  color: var(--color-ink);
+}
+
+.artifact-empty-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.artifact-empty-title {
+  font: var(--text-small);
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.artifact-empty-detail {
+  font: var(--text-caption);
+  color: var(--color-muted);
+}

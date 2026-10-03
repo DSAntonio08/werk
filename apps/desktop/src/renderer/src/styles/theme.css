@@ -1,12 +1,13 @@
 /*
- * Exposes the design tokens in ./themes as Tailwind utilities. The themes own the values; nothing here
- * is emitted as a variable (`reference`), so switching data-theme restyles every utility.
+ * Registers the design tokens in ./themes as Tailwind utilities (`text-ink`, `bg-surface-card`, `font-display`).
+ * `reference` emits no variables: each utility reads the variable of the same name and falls back to the value
+ * given here, so switching data-theme restyles every utility.
  *
  * Names that would collide with shadcn tokens are aliased: the muted text colour is `muted-ink`
  * (`text-muted` is shadcn's near-white surface), and the violet call-to-action colour is `cta`.
  * Radii, shadows, control heights and durations are used as arbitrary values, e.g. `rounded-(--radius-sm)`.
  */
-@theme inline reference {
+@theme reference {
   --color-canvas: var(--color-canvas);
   --color-surface: var(--color-surface);
   --color-surface-soft: var(--color-surface-soft);

@@ -1,0 +1,244 @@
+/* Legacy composer styles, pending conversion to Tailwind utilities. Delete this file once it is empty. */
+
+/* Composer */
+.composer-dock,
+.composer-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.composer-dock {
+  flex-shrink: 0;
+  max-width: var(--content-width);
+  width: 100%;
+  margin: 0 auto;
+  padding: var(--space-2) var(--space-5) var(--space-4);
+}
+
+.composer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-3) var(--space-3) var(--space-2) var(--space-4);
+  background: var(--color-surface);
+  border: 1px solid var(--color-hairline);
+  border-radius: var(--radius-composer);
+  box-shadow: var(--shadow-md);
+  transition:
+    border-color var(--duration-fast) var(--ease-out),
+    box-shadow var(--duration-fast) var(--ease-out);
+}
+
+.composer:has(textarea:focus) {
+  border-color: var(--color-hairline-strong);
+  box-shadow:
+    0 0 0 3px var(--color-focus-ring),
+    var(--shadow-md);
+}
+
+.composer-disabled {
+  background: var(--color-surface-soft);
+  box-shadow: none;
+}
+
+.composer textarea {
+  width: 100%;
+  min-height: 0;
+  field-sizing: fixed;
+  resize: none;
+  padding: 4px 0;
+  border: 0;
+  outline: none;
+  box-shadow: none;
+  background: transparent;
+  color: var(--color-ink);
+  font-size: 14.5px;
+}
+
+.composer textarea:focus,
+.composer textarea:focus-visible {
+  border: 0;
+  box-shadow: none;
+}
+
+.composer textarea::placeholder {
+  color: var(--color-muted-soft);
+}
+
+.composer-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.composer-left,
+.composer-right {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  min-width: 0;
+}
+
+/* Pull the chips left so their text lines up with the textarea. */
+.composer-left {
+  margin-left: calc(-1 * var(--space-2));
+}
+
+.composer-right {
+  gap: var(--space-2);
+}
+
+.composer-send {
+  border-radius: 9999px;
+}
+
+/* Context meter */
+.context-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.context-trigger:hover,
+.context-trigger-open {
+  background: var(--color-surface-soft);
+}
+
+.context-ring-track {
+  stroke: var(--color-hairline);
+}
+
+.context-ring-fill {
+  stroke: currentColor;
+  transition: stroke-dashoffset 400ms var(--ease-out);
+}
+
+.context-ok {
+  color: var(--color-body);
+}
+
+.context-warn {
+  color: var(--color-warning-ink);
+}
+
+.context-critical {
+  color: var(--color-error-ink);
+}
+
+.context-usage {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding: 12px 14px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  box-shadow: var(--shadow-md);
+  animation: context-open var(--duration-fast) var(--ease-out);
+}
+
+.context-usage-head,
+.context-usage-meta {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.context-usage-title,
+.context-usage-full {
+  font: var(--text-body-strong);
+  color: var(--color-ink);
+}
+
+.context-usage-count {
+  font: var(--text-small);
+  color: var(--color-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.context-bar {
+  display: flex;
+  height: 8px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-card);
+  overflow: hidden;
+}
+
+.context-bar-seg {
+  height: 100%;
+}
+
+.context-swatch {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.context-slice-system {
+  background: #8d8d8d;
+}
+
+.context-slice-tools {
+  background: #7a4ea3;
+}
+
+.context-slice-rules {
+  background: #3c8f55;
+}
+
+.context-slice-conversation {
+  background: #cbb6ff;
+}
+
+.context-legend {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+  font: var(--text-small);
+  color: var(--color-body);
+}
+
+.context-legend li {
+  display: grid;
+  grid-template-columns: 10px 1fr auto;
+  align-items: center;
+  gap: 10px;
+}
+
+.context-legend-value {
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.context-hint {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  margin-top: var(--space-1);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--color-hairline-soft);
+  font: var(--text-caption);
+  color: var(--color-body);
+}
+
+@keyframes context-open {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+}

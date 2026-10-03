@@ -1,0 +1,176 @@
+/* Legacy settings styles, pending conversion to Tailwind utilities. Delete this file once it is empty. */
+
+/* Models */
+.project-page-wide {
+  max-width: 880px;
+  padding-top: 8vh;
+}
+
+.settings-count {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 6px;
+  border-radius: var(--radius-pill);
+  background: var(--color-surface-card);
+  color: var(--color-body-strong);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.settings-empty {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-4);
+  border: 0;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.settings-empty:hover {
+  background: var(--color-surface);
+}
+
+.settings-empty-icon {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  border: 1px dashed var(--color-muted-soft);
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+}
+
+.settings-empty-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.settings-empty-title {
+  font: var(--text-small);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.settings-empty-detail {
+  font: var(--text-caption);
+  color: var(--color-muted);
+}
+
+.catalog-list {
+  display: flex;
+  flex-direction: column;
+  max-height: 320px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--color-hairline-soft);
+  border-radius: var(--radius-card);
+  list-style: none;
+}
+
+.catalog-empty {
+  padding: var(--space-4);
+  text-align: center;
+}
+
+.catalog-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+  border: 0;
+  border-top: 1px solid var(--color-hairline-soft);
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.catalog-list li:first-child .catalog-row {
+  border-top: 0;
+}
+
+.catalog-row:hover:not(:disabled) {
+  background: var(--color-surface-soft);
+}
+
+.catalog-row:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.catalog-check {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  width: 16px;
+  height: 16px;
+  margin-top: 2px;
+  border: 1.5px solid var(--color-hairline);
+  border-radius: var(--radius-xs);
+  color: var(--color-canvas);
+}
+
+.catalog-row-checked .catalog-check {
+  border-color: var(--color-ink);
+  background: var(--color-ink);
+}
+
+.catalog-row-checked:not(:disabled) {
+  background: var(--color-surface-soft);
+}
+
+.catalog-text {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.catalog-name {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  font: var(--text-small);
+  font-weight: 500;
+  color: var(--color-ink);
+}
+
+.catalog-meta {
+  font: var(--text-caption);
+  color: var(--color-muted);
+}
+
+.item-warning {
+  color: var(--color-warning-ink);
+}
+
+.item-edit {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding-left: calc(36px + var(--space-3));
+}
+
+.item-edit-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.item-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}

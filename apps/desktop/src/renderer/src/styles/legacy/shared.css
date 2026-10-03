@@ -1,0 +1,189 @@
+/* Legacy shared styles, pending conversion to Tailwind utilities. Delete this file once it is empty. */
+
+.spacer {
+  flex: 1;
+}
+
+/* Project create/edit page */
+.project-page {
+  max-width: 520px;
+  margin: 0 auto;
+  padding: 12vh var(--space-5) var(--space-6);
+  animation: rise-in 300ms var(--ease-out);
+}
+
+.project-page-header {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-bottom: var(--space-3);
+}
+
+.project-page-title {
+  margin: 0;
+  font: var(--text-display);
+  font-size: 30px;
+  letter-spacing: var(--tracking-display);
+  font-variation-settings: var(--variation-display);
+  color: var(--color-ink);
+}
+
+.project-page-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.diff .add {
+  color: var(--color-success-ink);
+  background: var(--color-success-soft);
+}
+
+.diff .del {
+  color: var(--color-error-ink);
+  background: var(--color-error-soft);
+}
+
+/* Settings */
+.settings-form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.settings-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.settings-group-title {
+  margin: 0;
+  font: var(--text-caption);
+  font-weight: 500;
+  color: var(--color-muted);
+}
+
+.settings-group-hint {
+  margin: 0;
+  font: var(--text-caption);
+  color: var(--color-muted);
+}
+
+.settings-card {
+  --card-spacing: 0px;
+  gap: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  overflow: hidden;
+}
+
+.settings-group-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.settings-group-head .settings-group-title {
+  font: var(--text-small);
+  font-weight: 600;
+  color: var(--color-ink);
+}
+
+.settings-group + .settings-group {
+  margin-top: var(--space-3);
+}
+
+/* Rows of credentials and models live in one rounded card, separated by hairlines. */
+.item-row {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-3) var(--space-4);
+  transition: background-color var(--duration-fast) var(--ease-out);
+}
+
+.item-row + .item-row {
+  border-top: 1px solid var(--color-hairline-soft);
+}
+
+.item-row:hover {
+  background: color-mix(in srgb, var(--color-surface) 60%, transparent);
+}
+
+.item-main {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+}
+
+.item-text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.item-name {
+  overflow: hidden;
+  font: var(--text-small);
+  font-weight: 600;
+  color: var(--color-ink);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-detail {
+  overflow: hidden;
+  font: var(--text-caption);
+  font-size: 11px;
+  color: var(--color-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.item-main .badge {
+  flex-shrink: 0;
+  height: 22px;
+  padding: 0 9px;
+  font-size: 11px;
+}
+
+.provider-avatar {
+  display: inline-flex;
+  flex-shrink: 0;
+  align-items: center;
+  justify-content: center;
+  border-radius: var(--radius-control);
+  color: var(--color-ink);
+  font-weight: 600;
+  font-size: 14px;
+}
+
+.provider-avatar-accent-1 {
+  background: var(--color-accent-1);
+  color: var(--color-on-accent-1);
+}
+.provider-avatar-accent-2 {
+  background: var(--color-accent-2);
+  color: var(--color-on-accent-2);
+}
+.provider-avatar-accent-3 {
+  background: var(--color-accent-3);
+  color: var(--color-on-accent-3);
+}
+.provider-avatar-accent-4 {
+  background: var(--color-accent-4);
+  color: var(--color-on-accent-4);
+}
+.provider-avatar-neutral {
+  background: var(--color-surface-card);
+}
+
+.item-icon {
+  width: 36px;
+  height: 36px;
+  color: var(--color-muted);
+}
