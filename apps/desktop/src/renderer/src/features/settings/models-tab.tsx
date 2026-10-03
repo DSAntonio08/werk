@@ -2,9 +2,16 @@ import type { AddModelInput, CredentialInput, CredentialUpdate, ModelUpdate } fr
 import type { AppSettings } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { EmptyStateButton } from "@/components/empty-state";
 import { PlusIcon, SparkIcon } from "@/components/icons";
 import { InfoHint } from "@/components/info-hint";
-import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } from "@/components/settings-group";
+import {
+  SettingsCard,
+  SettingsCount,
+  SettingsGroup,
+  SettingsGroupHead,
+  SettingsGroupTitle,
+} from "@/components/settings-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ipcErrorMessage } from "@/lib/ipc-error";
@@ -52,7 +59,7 @@ export function ModelsTab({
       <SettingsGroup>
         <SettingsGroupHead>
           <SettingsGroupTitle>Credentials</SettingsGroupTitle>
-          <span className="settings-count">{settings.credentials.length}</span>
+          <SettingsCount>{settings.credentials.length}</SettingsCount>
           <InfoHint>
             Models point to a credential. Keys are encrypted with your OS keychain and never leave this computer.
           </InfoHint>
@@ -64,15 +71,12 @@ export function ModelsTab({
         </SettingsGroupHead>
         <SettingsCard>
           {settings.credentials.length === 0 ? (
-            <button type="button" className="settings-empty" onClick={() => setAddingCredential(true)}>
-              <span className="settings-empty-icon">
-                <PlusIcon size={16} />
-              </span>
-              <span className="settings-empty-text">
-                <span className="settings-empty-title">Add your first credential</span>
-                <span className="settings-empty-detail">A key for Anthropic, OpenAI, Baseten or any endpoint.</span>
-              </span>
-            </button>
+            <EmptyStateButton
+              icon={<PlusIcon size={16} />}
+              title="Add your first credential"
+              detail="A key for Anthropic, OpenAI, Baseten or any endpoint."
+              onClick={() => setAddingCredential(true)}
+            />
           ) : (
             settings.credentials.map((c) => (
               <CredentialRow key={c.id} credential={c} actions={onCredentials} run={run} />
@@ -84,7 +88,7 @@ export function ModelsTab({
       <SettingsGroup>
         <SettingsGroupHead>
           <SettingsGroupTitle>Models</SettingsGroupTitle>
-          <span className="settings-count">{settings.models.length}</span>
+          <SettingsCount>{settings.models.length}</SettingsCount>
           <InfoHint>Enabled models appear in the model picker in the chat window.</InfoHint>
           <span className="flex-1" />
           <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
@@ -94,17 +98,12 @@ export function ModelsTab({
         </SettingsGroupHead>
         <SettingsCard>
           {settings.models.length === 0 ? (
-            <button type="button" className="settings-empty" onClick={() => setAdding(true)}>
-              <span className="settings-empty-icon">
-                <SparkIcon size={16} />
-              </span>
-              <span className="settings-empty-text">
-                <span className="settings-empty-title">Add your first model</span>
-                <span className="settings-empty-detail">
-                  Pick from Anthropic and OpenAI, or connect any model by hand.
-                </span>
-              </span>
-            </button>
+            <EmptyStateButton
+              icon={<SparkIcon size={16} />}
+              title="Add your first model"
+              detail="Pick from Anthropic and OpenAI, or connect any model by hand."
+              onClick={() => setAdding(true)}
+            />
           ) : (
             settings.models.map((m) => (
               <ModelRow key={m.id} model={m} credentials={settings.credentials} actions={onModels} run={run} />

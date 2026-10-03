@@ -1,9 +1,16 @@
 import type { ThreadSummary } from "@shared/types";
 import { MessageSquareIcon } from "lucide-react";
 import { useState } from "react";
+import { EmptyState } from "@/components/empty-state";
 import { ChevronLeftIcon, ChevronRightIcon, SpinnerIcon, TrashIcon } from "@/components/icons";
 import { ItemDetail, ItemIcon, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
-import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } from "@/components/settings-group";
+import {
+  SettingsCard,
+  SettingsCount,
+  SettingsGroup,
+  SettingsGroupHead,
+  SettingsGroupTitle,
+} from "@/components/settings-group";
 import { Button } from "@/components/ui/button";
 import { relativeTime } from "@/lib/relative-time";
 
@@ -22,20 +29,16 @@ export function ThreadList({ threads, onOpen }: { threads: ThreadSummary[]; onOp
     <SettingsGroup>
       <SettingsGroupHead>
         <SettingsGroupTitle>Threads</SettingsGroupTitle>
-        <span className="settings-count">{threads.length}</span>
+        <SettingsCount>{threads.length}</SettingsCount>
       </SettingsGroupHead>
 
       {threads.length === 0 ? (
         <SettingsCard>
-          <div className="settings-empty">
-            <span className="settings-empty-icon">
-              <MessageSquareIcon size={16} />
-            </span>
-            <span className="settings-empty-text">
-              <span className="settings-empty-title">No threads yet</span>
-              <span className="settings-empty-detail">Threads appear here once you send a first message.</span>
-            </span>
-          </div>
+          <EmptyState
+            icon={<MessageSquareIcon size={16} />}
+            title="No threads yet"
+            detail="Threads appear here once you send a first message."
+          />
         </SettingsCard>
       ) : (
         <SettingsCard>

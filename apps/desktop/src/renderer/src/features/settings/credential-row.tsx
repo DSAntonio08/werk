@@ -40,7 +40,7 @@ export function CredentialRow({
           <ItemName>{credential.name}</ItemName>
           <ItemDetail title={detail}>
             {detail}
-            {problem && <span className="item-warning"> · {problem}</span>}
+            {problem && <span className="text-warning-ink"> · {problem}</span>}
           </ItemDetail>
         </ItemText>
         <Button
@@ -71,8 +71,9 @@ export function CredentialRow({
         </Button>
       </ItemMain>
       {editing && (
+        // The left padding lines the fields up with the row's text, past the 36px ItemIcon and its gap.
         <form
-          className="item-edit"
+          className="flex flex-col gap-3 pl-12"
           onSubmit={(e) => {
             e.preventDefault();
             void run(async () => {
@@ -86,7 +87,7 @@ export function CredentialRow({
             });
           }}
         >
-          <Field className="item-edit-field">
+          <Field className="flex flex-col gap-1">
             <FieldLabel htmlFor={`${credential.id}-name`}>Name</FieldLabel>
             <Input
               id={`${credential.id}-name`}
@@ -96,7 +97,7 @@ export function CredentialRow({
             />
           </Field>
           {(credential.adapter === "openai-compatible" || credential.baseURL) && (
-            <Field className="item-edit-field">
+            <Field className="flex flex-col gap-1">
               <FieldLabel htmlFor={`${credential.id}-url`}>Base URL</FieldLabel>
               <Input
                 id={`${credential.id}-url`}
@@ -107,7 +108,7 @@ export function CredentialRow({
               />
             </Field>
           )}
-          <Field className="item-edit-field">
+          <Field className="flex flex-col gap-1">
             <FieldLabel htmlFor={`${credential.id}-key`}>API key</FieldLabel>
             <Input
               id={`${credential.id}-key`}
@@ -121,7 +122,7 @@ export function CredentialRow({
               aria-label="New API key"
             />
           </Field>
-          <div className="item-edit-actions">
+          <div className="flex justify-end gap-2">
             <Button size="sm" variant="ghost" onClick={() => setEditing(false)}>
               Cancel
             </Button>

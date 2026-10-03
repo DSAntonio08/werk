@@ -2,12 +2,19 @@ import type { ArtifactInput } from "@shared/inputs";
 import type { Project, ThreadSummary } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { EmptyStateButton } from "@/components/empty-state";
 import { Field, FieldLabel } from "@/components/field";
 import { ChevronDownIcon, FolderIcon, PencilIcon, PlusIcon, TrashIcon, XIcon } from "@/components/icons";
 import { InfoHint } from "@/components/info-hint";
 import { ItemDetail, ItemIcon, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
 import { Page, PageActions, PageBody, PageDescription, PageForm, PageHeader, PageTitle } from "@/components/page";
-import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } from "@/components/settings-group";
+import {
+  SettingsCard,
+  SettingsCount,
+  SettingsGroup,
+  SettingsGroupHead,
+  SettingsGroupTitle,
+} from "@/components/settings-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -144,7 +151,7 @@ export function ProjectPage({
   const current = PROJECT_TABS.find((t) => t.id === tab)!;
 
   return (
-    <Page className="project-page-wide" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <Page wide onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <PageBody key={tab}>
         <PageHeader>
           <PageTitle>{current.label}</PageTitle>
@@ -191,7 +198,7 @@ export function ProjectPage({
               <SettingsGroup>
                 <SettingsGroupHead>
                   <SettingsGroupTitle>Folders</SettingsGroupTitle>
-                  <span className="settings-count">{drafts.length}</span>
+                  <SettingsCount>{drafts.length}</SettingsCount>
                   <InfoHint>Rokura reads and changes files only inside these. Commands run in the first one.</InfoHint>
                   <span className="flex-1" />
                   {drafts.length > 0 && <AddMenu onAdd={add} />}
@@ -243,15 +250,12 @@ function FolderList({
   if (drafts.length === 0) {
     return (
       <SettingsCard>
-        <button type="button" className="settings-empty" onClick={async () => onAdd(await ADDABLE_KINDS[0]!.pick())}>
-          <span className="settings-empty-icon">
-            <FolderIcon size={16} />
-          </span>
-          <span className="settings-empty-text">
-            <span className="settings-empty-title">Choose a folder</span>
-            <span className="settings-empty-detail">You can add more than one.</span>
-          </span>
-        </button>
+        <EmptyStateButton
+          icon={<FolderIcon size={16} />}
+          title="Choose a folder"
+          detail="You can add more than one."
+          onClick={async () => onAdd(await ADDABLE_KINDS[0]!.pick())}
+        />
       </SettingsCard>
     );
   }
@@ -271,7 +275,7 @@ function FolderList({
                   <span className="shrink-0 type-caption font-normal text-muted-ink">default for commands</span>
                 )}
                 {d.problem && (
-                  <span className="item-warning shrink-0 type-caption" title={d.problem}>
+                  <span className="shrink-0 type-caption text-warning-ink" title={d.problem}>
                     unavailable
                   </span>
                 )}

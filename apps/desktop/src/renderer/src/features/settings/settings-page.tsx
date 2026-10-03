@@ -25,7 +25,7 @@ export function SettingsPage({
 
   return (
     // Catches Escape bubbling from any control on the page.
-    <Page className="project-page-wide" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <Page wide onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <PageBody key={tab}>
         <PageHeader>
           <PageTitle>{current.label}</PageTitle>

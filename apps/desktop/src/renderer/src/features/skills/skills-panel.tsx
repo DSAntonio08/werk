@@ -1,10 +1,17 @@
 import type { SkillInfo } from "@rokura/protocol";
 import { BookOpenIcon, CircleAlertIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
+import { EmptyState } from "@/components/empty-state";
 import { ChevronRightIcon } from "@/components/icons";
 import { InfoHint } from "@/components/info-hint";
 import { ItemDetail, ItemName, ItemRow, ItemText } from "@/components/item-row";
-import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } from "@/components/settings-group";
+import {
+  SettingsCard,
+  SettingsCount,
+  SettingsGroup,
+  SettingsGroupHead,
+  SettingsGroupTitle,
+} from "@/components/settings-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
@@ -74,7 +81,7 @@ export function SkillsPanel({ projectId }: { projectId: string | null }) {
       <SettingsGroup>
         <SettingsGroupHead>
           <SettingsGroupTitle>{projectId ? "Project skills" : "Skills"}</SettingsGroupTitle>
-          <span className="settings-count">{mine.length}</span>
+          <SettingsCount>{mine.length}</SettingsCount>
           <InfoHint>
             {projectId
               ? `Found in ${list(folders)} inside this project's folders.`
@@ -84,18 +91,16 @@ export function SkillsPanel({ projectId }: { projectId: string | null }) {
         </SettingsGroupHead>
         <SettingsCard>
           {mineTotal === 0 ? (
-            <div className="settings-empty cursor-default hover:bg-transparent">
-              <span className="settings-empty-icon">
-                <BookOpenIcon size={16} />
-              </span>
-              <span className="settings-empty-text">
-                <span className="settings-empty-title">No skills yet</span>
-                <span className="settings-empty-detail">
+            <EmptyState
+              icon={<BookOpenIcon size={16} />}
+              title="No skills yet"
+              detail={
+                <>
                   A skill is a folder with a SKILL.md file. Put one in {folders[0]}
                   {projectId ? " in this project" : ""} and it shows up here.
-                </span>
-              </span>
-            </div>
+                </>
+              }
+            />
           ) : mine.length === 0 ? (
             <p className="px-4 py-3 type-small text-muted-ink">No skills match “{query.trim()}”.</p>
           ) : (
@@ -108,7 +113,7 @@ export function SkillsPanel({ projectId }: { projectId: string | null }) {
         <SettingsGroup>
           <SettingsGroupHead>
             <SettingsGroupTitle>From your home folder</SettingsGroupTitle>
-            <span className="settings-count">{globalSkills.length}</span>
+            <SettingsCount>{globalSkills.length}</SettingsCount>
             <InfoHint>Skills every project sees, found in {list(view.globalFolders)}.</InfoHint>
             <SoleLocation skills={globalSkills} />
           </SettingsGroupHead>
@@ -143,7 +148,7 @@ function SkillList({ skills }: { skills: SkillInfo[] }) {
         {folder && (
           <div className="flex items-center gap-1.5 px-4 pt-3 pb-1">
             <span className="type-caption font-semibold text-ink">{folder}</span>
-            <span className="settings-count">{group.length}</span>
+            <SettingsCount>{group.length}</SettingsCount>
           </div>
         )}
         {group.map((s) => (

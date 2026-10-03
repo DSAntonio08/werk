@@ -103,7 +103,7 @@ function pending(
   const model = (id: string) => settings.models.find((m) => m.id === id);
   const avatar = (id: string, name: string) => <ProviderAvatar providerId={id} name={name} />;
   const noKey = (m: ModelSummary | undefined) =>
-    m?.keySource === "missing" && <span className="item-warning"> · No API key yet</span>;
+    m?.keySource === "missing" && <span className="text-warning-ink"> · No API key yet</span>;
   switch (r.type) {
     case "settings.setPolicy":
       return { tile: policyTile, detail: APPROVAL_POLICIES[r.policy].detail, action: "Change" };
@@ -141,7 +141,7 @@ function pending(
         detail: (
           <>
             {name}
-            {!hasKey && <span className="item-warning"> · Needs an API key</span>}
+            {!hasKey && <span className="text-warning-ink"> · Needs an API key</span>}
           </>
         ),
         action: "Add model",

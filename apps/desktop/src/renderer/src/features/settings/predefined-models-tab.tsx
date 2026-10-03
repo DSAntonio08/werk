@@ -89,8 +89,8 @@ export function PredefinedTab({
       </div>
 
       <div className="flex flex-col gap-2">
-        <ul className="catalog-list">
-          {models.length === 0 && <li className="catalog-empty text-muted-ink">No models match.</li>}
+        <ul className="flex max-h-[264px] flex-col overflow-y-auto rounded-(--radius-card) border border-hairline-soft">
+          {models.length === 0 && <li className="p-4 text-center text-muted-ink">No models match.</li>}
           {models.map((m) => {
             const key = `${providerId}/${m.id}`;
             const added = enabled.has(key);
@@ -100,17 +100,27 @@ export function PredefinedTab({
               <li key={m.id}>
                 <button
                   type="button"
-                  className={cn("catalog-row", checked && "catalog-row-checked")}
+                  className={cn(
+                    "flex w-full cursor-pointer items-start gap-3 border-hairline-soft px-3 py-2 text-left enabled:hover:bg-surface-soft disabled:cursor-default disabled:opacity-60 [li+li>&]:border-t",
+                    checked && "enabled:bg-surface-soft",
+                  )}
                   disabled={added}
                   onClick={() => toggle(key)}
                 >
-                  <span className="catalog-check">{checked && <CheckIcon size={11} />}</span>
-                  <span className="catalog-text">
-                    <span className="catalog-name">
+                  <span
+                    className={cn(
+                      "mt-0.5 inline-flex size-4 shrink-0 items-center justify-center rounded-(--radius-xs) border-[1.5px] border-hairline text-canvas",
+                      checked && "border-ink bg-ink",
+                    )}
+                  >
+                    {checked && <CheckIcon size={11} />}
+                  </span>
+                  <span className="flex min-w-0 flex-col gap-0.5">
+                    <span className="flex items-center gap-2 type-small font-medium text-ink">
                       {m.name}
                       {added && <Badge variant="secondary">Added</Badge>}
                     </span>
-                    <span className="catalog-meta">
+                    <span className="type-caption text-muted-ink">
                       {[
                         `${formatTokens(m.contextWindow)} context`,
                         reasoning,

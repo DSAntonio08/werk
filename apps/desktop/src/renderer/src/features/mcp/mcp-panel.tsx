@@ -1,10 +1,17 @@
 import type { McpRequest, McpScope, McpServerStatus, McpView } from "@rokura/protocol";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
+import { EmptyStateButton } from "@/components/empty-state";
 import { KeyIcon, PlusIcon, XIcon } from "@/components/icons";
 import { InfoHint } from "@/components/info-hint";
 import { ItemDetail, ItemIcon, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
-import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } from "@/components/settings-group";
+import {
+  SettingsCard,
+  SettingsCount,
+  SettingsGroup,
+  SettingsGroupHead,
+  SettingsGroupTitle,
+} from "@/components/settings-group";
 import { Alert, AlertAction, AlertDescription, AlertTitle } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -61,7 +68,7 @@ export function McpPanel({ projectId }: { projectId: string | null }) {
       <SettingsGroup>
         <SettingsGroupHead>
           <SettingsGroupTitle>{projectId ? "MCP servers" : "Servers"}</SettingsGroupTitle>
-          <span className="settings-count">{mine.length}</span>
+          <SettingsCount>{mine.length}</SettingsCount>
           <InfoHint>
             {projectId
               ? `Only this project's threads can use these. Saved in ${view.projectFile}; commit it to share them, with tokens kept out as \${NAME}.`
@@ -75,19 +82,16 @@ export function McpPanel({ projectId }: { projectId: string | null }) {
         </SettingsGroupHead>
         <SettingsCard>
           {mine.length === 0 ? (
-            <button type="button" className="settings-empty" onClick={addHere}>
-              <span className="settings-empty-icon">
-                <PlusIcon size={16} />
-              </span>
-              <span className="settings-empty-text">
-                <span className="settings-empty-title">Add an MCP server</span>
-                <span className="settings-empty-detail">
-                  {projectId
-                    ? "Give this project's threads tools from GitHub, a database, your docs, and more."
-                    : "Give every project tools from GitHub, Linear, a browser, and more."}
-                </span>
-              </span>
-            </button>
+            <EmptyStateButton
+              icon={<PlusIcon size={16} />}
+              title="Add an MCP server"
+              detail={
+                projectId
+                  ? "Give this project's threads tools from GitHub, a database, your docs, and more."
+                  : "Give every project tools from GitHub, Linear, a browser, and more."
+              }
+              onClick={addHere}
+            />
           ) : (
             mine.map((s) => <ServerRow key={s.name} server={s} actions={rowActions(s)} />)
           )}
@@ -98,7 +102,7 @@ export function McpPanel({ projectId }: { projectId: string | null }) {
         <SettingsGroup>
           <SettingsGroupHead>
             <SettingsGroupTitle>From settings</SettingsGroupTitle>
-            <span className="settings-count">{globalServers.length}</span>
+            <SettingsCount>{globalServers.length}</SettingsCount>
             <InfoHint>Servers every project gets. Turning one off here only affects this project.</InfoHint>
           </SettingsGroupHead>
           <SettingsCard>
@@ -140,7 +144,7 @@ function Secrets({ view, run }: { view: McpView; run: (req: McpRequest) => Promi
     <SettingsGroup>
       <SettingsGroupHead>
         <SettingsGroupTitle>Secrets</SettingsGroupTitle>
-        <span className="settings-count">{view.secrets.length}</span>
+        <SettingsCount>{view.secrets.length}</SettingsCount>
         <InfoHint>
           Tokens for server configs: write {"${NAME}"} in a command, environment value or header. Encrypted with your OS
           keychain; environment variables of the same name work too.

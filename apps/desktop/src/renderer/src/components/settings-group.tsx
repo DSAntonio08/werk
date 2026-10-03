@@ -19,9 +19,22 @@ function SettingsGroupHint({ className, ...props }: ComponentProps<"p">) {
   return <p className={cn("type-caption text-muted-ink", className)} {...props} />;
 }
 
+/** A pill with the number of items in a group, placed after its title. */
+function SettingsCount({ className, ...props }: ComponentProps<"span">) {
+  return (
+    <span
+      className={cn(
+        "inline-flex h-5 min-w-5 items-center justify-center rounded-(--radius-pill) bg-surface-card px-1.5 text-[11px] font-semibold text-body-strong",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
 /** One rounded card holding a group's rows edge to edge. */
 function SettingsCard({ className, ...props }: ComponentProps<typeof Card>) {
   return <Card className={cn("gap-0 py-0 [--card-spacing:0px]", className)} {...props} />;
 }
 
-export { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupHint, SettingsGroupTitle };
+export { SettingsCard, SettingsCount, SettingsGroup, SettingsGroupHead, SettingsGroupHint, SettingsGroupTitle };

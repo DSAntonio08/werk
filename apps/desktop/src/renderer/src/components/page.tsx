@@ -1,11 +1,15 @@
 import type { ComponentProps } from "react";
 import { cn } from "@/lib/utils";
 
-/** A narrow, centred page that rises in, e.g. project editing and settings. */
-function Page({ className, ...props }: ComponentProps<"div">) {
+/** A narrow, centred page that rises in, e.g. new project. `wide` is for tabbed pages such as settings. */
+function Page({ wide = false, className, ...props }: ComponentProps<"div"> & { wide?: boolean }) {
   return (
     <div
-      className={cn("mx-auto max-w-[520px] px-6 pt-[12vh] pb-8 animate-[rise-in_300ms_var(--ease-out)]", className)}
+      className={cn(
+        "mx-auto max-w-[520px] px-6 pt-[12vh] pb-8 animate-[rise-in_300ms_var(--ease-out)]",
+        wide && "max-w-[880px] pt-[8vh]",
+        className,
+      )}
       {...props}
     />
   );

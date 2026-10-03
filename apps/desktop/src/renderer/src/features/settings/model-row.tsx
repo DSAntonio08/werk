@@ -32,7 +32,7 @@ export function ModelRow({
           <ItemName>{model.name}</ItemName>
           <ItemDetail title={model.baseURL ?? detail}>
             {detail}
-            {model.keySource === "missing" && <span className="item-warning"> · No credential</span>}
+            {model.keySource === "missing" && <span className="text-warning-ink"> · No credential</span>}
           </ItemDetail>
         </ItemText>
         <ChipSelect

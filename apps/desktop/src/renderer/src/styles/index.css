@@ -2,4 +2,3 @@
 @import "./theme.css";
 @import "./base.css" layer(components);
 @import "./syntax.css" layer(components);
-@import "./legacy/settings.css";
