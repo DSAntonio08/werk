@@ -1,5 +1,7 @@
-import { type Catalog, snapshotCatalog } from "@rokura/core";
+import { type Catalog, type McpProject, McpService, snapshotCatalog } from "@rokura/core";
+import { shell } from "electron";
 import type { SessionInfo, Workspace } from "../shared/types";
+import { sandboxMounts } from "./artifacts";
 import { ProjectError, resolveRuntime } from "./runtime";
 import type { SettingsStore } from "./stores/settings-store";
 import type { WorkspaceStore } from "./stores/workspace-store";
@@ -11,16 +13,27 @@ export class AppContext {
   /** The bundled catalog until models.dev has been fetched or read from cache. */
   catalog: Catalog = snapshotCatalog();
   readonly threads: ThreadRegistry;
+  /** One for the app, so a global server runs once for every project. */
+  readonly mcp: McpService;
 
   constructor(
     readonly settings: SettingsStore,
     readonly store: WorkspaceStore,
     readonly window: MainWindow,
   ) {
+    this.mcp = new McpService({
+      secrets: settings.mcpSecrets,
+      auth: settings.mcpAuth,
+      openUrl: (url) => void shell.openExternal(url),
+      autoStart: true,
+      findIcons: true,
+      onChange: () => window.push("mcpChanged", null),
+    });
     this.threads = new ThreadRegistry({
       settings,
       store,
       runtime: (projectId, threadId) => this.runtime(projectId, threadId),
+      mcpTools: (projectId) => this.mcp.forSession(this.mcpProject(projectId) ?? { id: projectId, dirs: [] }),
       onEvent: (event) => window.push("event", event),
       onStatusChanged: () => this.broadcastWorkspace(),
       onThreadChanged: (threadId) => {
@@ -31,6 +44,12 @@ export class AppContext {
 
   runtime(projectId: string, threadId: string | null) {
     return resolveRuntime(this.settings, this.store, projectId, threadId);
+  }
+
+  /** The project's folders, where its `.rokura/mcp.json` files live. */
+  mcpProject(projectId: string): McpProject | undefined {
+    const project = this.store.project(projectId);
+    return project && { id: project.id, dirs: sandboxMounts(project.artifacts).map((m) => m.path) };
   }
 
   workspace(): Workspace {

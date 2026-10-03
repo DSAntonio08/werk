@@ -1,4 +1,4 @@
-import { estimateContextBreakdown, Session } from "@rokura/core";
+import { type ExtraTools, estimateContextBreakdown, Session } from "@rokura/core";
 import type { CoreEvent } from "@rokura/protocol";
 import type { ThreadStatus } from "../shared/types";
 import type { Runtime } from "./runtime";
@@ -19,6 +19,8 @@ export interface ThreadRegistryDeps {
   settings: SettingsStore;
   store: WorkspaceStore;
   runtime(projectId: string, threadId: string | null): Runtime;
+  /** The project's MCP tools, once its servers have started. */
+  mcpTools(projectId: string): Promise<ExtraTools>;
   onEvent(event: CoreEvent): void;
   /** A thread's status changed, or it started a turn. */
   onStatusChanged(): void;
@@ -56,6 +58,7 @@ export class ThreadRegistry {
       policy: this.deps.settings.policy,
       history: [...t.history],
       firstSeq: (t.events.at(-1)?.seq ?? -1) + 1,
+      loadTools: () => this.deps.mcpTools(meta.projectId),
       onEvent: (event) => this.onSessionEvent(threadId, event),
     });
     return t.session;

@@ -4,6 +4,7 @@ import { ShieldIcon, TerminalIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { McpLogo } from "@/features/mcp";
 import { cn } from "@/lib/utils";
 import type { Item } from "./transcript-reducer";
 
@@ -28,10 +29,20 @@ export function ApprovalCard({
     >
       <div className="flex items-center gap-2">
         <span className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-(--radius-control) bg-surface-soft text-muted-ink">
-          {action.kind === "exec" ? <TerminalIcon size={12} /> : <ShieldIcon size={12} />}
+          {action.kind === "exec" ? (
+            <TerminalIcon size={12} />
+          ) : action.kind === "mcp" ? (
+            <McpLogo server={action.server} size={16} />
+          ) : (
+            <ShieldIcon size={12} />
+          )}
         </span>
         <span className="min-w-0 flex-1 truncate type-body-strong">
-          {action.kind === "exec" ? "Run this command?" : `${pending ? "Apply" : "Change to"} ${action.path}`}
+          {action.kind === "exec"
+            ? "Run this command?"
+            : action.kind === "mcp"
+              ? `Use ${action.tool} from ${action.server}?`
+              : `${pending ? "Apply" : "Change to"} ${action.path}`}
         </span>
         {pending ? (
           <Badge variant="warning">Needs approval</Badge>
@@ -43,6 +54,8 @@ export function ApprovalCard({
       </div>
       {action.kind === "exec" ? (
         <CodePre className="px-2.5 py-2">{action.command}</CodePre>
+      ) : action.kind === "mcp" ? (
+        <CodePre className="px-2.5 py-2">{JSON.stringify(action.input, null, 2)}</CodePre>
       ) : (
         <CodePre className="px-2.5 py-2">
           {action.preview.split("\n").map((line, i) => (

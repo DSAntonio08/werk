@@ -14,6 +14,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 import { Input } from "@/components/ui/input";
+import { McpPanel } from "@/features/mcp";
 import { ipcErrorMessage } from "@/lib/ipc-error";
 import { ADDABLE_KINDS, ArtifactIcon, artifactDetail, draftName } from "./artifacts";
 
@@ -134,6 +135,8 @@ export function ProjectPage({ project, onClose }: { project?: Project; onClose: 
           )}
           {drafts.length > 0 && <AddMenu onAdd={add} />}
         </Field>
+
+        {project && <McpPanel projectId={project.id} />}
 
         {error && (
           <Alert variant="destructive">

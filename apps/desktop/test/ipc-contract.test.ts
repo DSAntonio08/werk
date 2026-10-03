@@ -39,6 +39,16 @@ test("artifact inputs from the renderer are validated", () => {
   assert.throws(() => project("nope"));
 });
 
+test("MCP requests are validated before they reach config files", () => {
+  const save = (name: string, config: unknown) => parse("mcp", { type: "mcp.save", scope: "global", name, config });
+  assert.doesNotThrow(() => save("github", { command: "npx", args: ["-y", "server"] }));
+  assert.throws(() => save("../escape", { command: "npx" }), /Server names/);
+  assert.throws(() => save("both", { command: "npx", url: "https://x" }), /not both/);
+  assert.throws(() => save("neither", {}), /command or a url/);
+  assert.throws(() => parse("mcp", { type: "mcp.setSecret", name: "not a name", value: "x" }));
+  assert.throws(() => parse("mcp", { type: "mcp.trust" }));
+});
+
 test("session messages use the protocol schema", () => {
   assert.throws(() => parse("send", { type: "session.message", text: "" }));
   assert.deepEqual(parse("send", { type: "session.cancel" }), [{ type: "session.cancel" }]);

@@ -1,3 +1,4 @@
+import { parseMcpToolName } from "@rokura/protocol";
 import type { Item } from "./transcript-reducer";
 
 export type ActivityItem = Extract<Item, { kind: "tool" | "approval" }>;
@@ -30,13 +31,20 @@ export const TOOL_VERBS: Record<string, [string, string]> = {
   edit_file: ["edited", "file"],
 };
 
-export function activityLabel(items: ActivityItem[]): string {
+/** One piece of a group's summary; MCP calls carry their server so it can show its logo. */
+export type LabelPart = { text: string; mcp?: { server: string; tool: string; count: number } };
+
+export function activityLabel(items: ActivityItem[]): LabelPart[] {
   const counts = new Map<string, number>();
   for (const i of items) if (i.kind === "tool") counts.set(i.tool, (counts.get(i.tool) ?? 0) + 1);
-  const parts = [...counts].map(([tool, n]) => {
+  const parts = [...counts].map(([tool, n]): LabelPart => {
+    const mcp = parseMcpToolName(tool);
+    if (mcp) return { text: `${mcp.server} ${mcp.tool}`, mcp: { ...mcp, count: n } };
     const [verb, noun] = TOOL_VERBS[tool] ?? [tool.replace(/_/g, " "), "time"];
-    return `${verb} ${n} ${noun}${n === 1 ? "" : "s"}`;
+    return { text: `${verb} ${n} ${noun}${n === 1 ? "" : "s"}` };
   });
-  const text = parts.join(", ") || "Reviewed changes";
-  return text.charAt(0).toUpperCase() + text.slice(1);
+  if (parts.length === 0) return [{ text: "Reviewed changes" }];
+  const first = parts[0]!;
+  if (!first.mcp) parts[0] = { text: first.text.charAt(0).toUpperCase() + first.text.slice(1) };
+  return parts;
 }

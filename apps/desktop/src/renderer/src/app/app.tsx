@@ -5,6 +5,7 @@ import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Composer, ComposerControls, ComposerDock } from "@/features/composer";
 import { ContextPanel, ContextToggle } from "@/features/context-meter";
 import { NewThread, StartError, Welcome } from "@/features/home";
+import { McpIconsContext, useMcpIcons } from "@/features/mcp";
 import { ProjectPage } from "@/features/projects";
 import { SettingsPage, type SettingsTabId } from "@/features/settings";
 import { Sidebar, useSidebarOpen } from "@/features/sidebar";
@@ -30,6 +31,7 @@ export function App() {
       setEditingProject(undefined);
     },
   });
+  const mcpIcons = useMcpIcons(session?.projectId ?? undefined);
 
   if (!settings || !workspace || !session) return null;
 
@@ -166,7 +168,9 @@ export function App() {
               composer={composer(false)}
             />
           ) : (
-            <TranscriptView items={transcript.items} running={transcript.running} onAnswer={answer} />
+            <McpIconsContext.Provider value={mcpIcons}>
+              <TranscriptView items={transcript.items} running={transcript.running} onAnswer={answer} />
+            </McpIconsContext.Provider>
           )}
         </main>
 

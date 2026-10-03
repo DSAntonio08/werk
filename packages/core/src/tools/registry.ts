@@ -1,5 +1,5 @@
 import { type ToolSet, tool } from "ai";
-import { z } from "zod";
+import { type Tool, toolFromDef } from "./define-tool.ts";
 import { editFile } from "./edit-file.ts";
 import { listFiles } from "./list-files.ts";
 import { readFile } from "./read-file.ts";
@@ -7,7 +7,7 @@ import { runCommand } from "./run-command.ts";
 import { search } from "./search.ts";
 import { writeFile } from "./write-file.ts";
 
-/** Every tool the agent can call, by the name the model sees. */
+/** Every built-in tool the agent can call, by the name the model sees. */
 export const tools = {
   read_file: readFile,
   list_files: listFiles,
@@ -19,24 +19,31 @@ export const tools = {
 
 export type ToolName = keyof typeof tools;
 
-let definitionChars: number | undefined;
+/** Tools by the name the model sees. */
+export type Tools = Record<string, Tool>;
+
+export const builtinTools: Tools = Object.fromEntries(
+  Object.entries(tools).map(([name, def]) => [name, toolFromDef(def as Parameters<typeof toolFromDef>[0])]),
+);
+
+const definitionChars = new WeakMap<Tools, number>();
 
 /** Size of the tool definitions as serialized for the model: name, description and JSON schema. */
-export function toolDefinitionChars(): number {
-  definitionChars ??= Object.entries(tools).reduce(
-    (sum, [name, def]) =>
-      sum + JSON.stringify({ name, description: def.description, input_schema: z.toJSONSchema(def.schema) }).length,
-    0,
-  );
-  return definitionChars;
+export function toolDefinitionChars(set: Tools = builtinTools): number {
+  let chars = definitionChars.get(set);
+  if (chars === undefined) {
+    chars = Object.entries(set).reduce(
+      (sum, [name, t]) => sum + JSON.stringify({ name, description: t.description, input_schema: t.jsonSchema }).length,
+      0,
+    );
+    definitionChars.set(set, chars);
+  }
+  return chars;
 }
 
 /** Tool schemas for the model. There's no `execute`: the session runs tools itself so it can gate them on approval. */
-export function modelToolSet(): ToolSet {
+export function modelToolSet(set: Tools = builtinTools): ToolSet {
   return Object.fromEntries(
-    Object.entries(tools).map(([name, def]) => [
-      name,
-      tool({ description: def.description, inputSchema: def.schema as z.ZodType<unknown> }),
-    ]),
+    Object.entries(set).map(([name, t]) => [name, tool({ description: t.description, inputSchema: t.inputSchema })]),
   );
 }

@@ -9,6 +9,8 @@ export interface PromptSizes {
   system: number;
   /** Characters from project rule files such as AGENTS.md. */
   rules: number;
+  /** Characters of tool definitions; the built-in tools when absent. */
+  tools?: number;
 }
 
 /** Split a measured prompt into the slices shown in the context panel. The parts sum to input + output. */
@@ -18,7 +20,8 @@ export function contextBreakdown(
   input: number,
   output: number,
 ): ContextBreakdown {
-  const shares = allocate(input, [sizes.system, sizes.rules, toolDefinitionChars(), textLength(messages)]);
+  const toolChars = sizes.tools ?? toolDefinitionChars();
+  const shares = allocate(input, [sizes.system, sizes.rules, toolChars, textLength(messages)]);
   return {
     system: shares[0] ?? 0,
     rules: shares[1] ?? 0,

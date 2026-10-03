@@ -1,4 +1,5 @@
 import { CheckIcon, ChevronRightIcon, SpinnerIcon, XIcon } from "@/components/icons";
+import { McpLogo } from "@/features/mcp";
 import { cn } from "@/lib/utils";
 import { type ActivityItem, activityLabel } from "./group-items";
 import { ToolRow } from "./tool-row";
@@ -15,7 +16,24 @@ export function ActivityGroup({ items }: { items: ActivityItem[] }) {
           size={12}
           className="shrink-0 transition-transform duration-(--duration-fast) ease-(--ease-out) group-open/activity:rotate-90"
         />
-        <span>{activityLabel(items)}</span>
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          {activityLabel(items).map((part, i) => (
+            <span key={part.text} className="inline-flex items-center gap-1.5">
+              {i > 0 && <span className="-ml-1.5">,</span>}
+              {part.mcp ? (
+                <>
+                  <McpLogo server={part.mcp.server} />
+                  <span>
+                    <span className="text-muted-ink">{part.mcp.server}</span> {part.mcp.tool}
+                    {part.mcp.count > 1 && <span className="ml-1 tabular-nums opacity-70">×{part.mcp.count}</span>}
+                  </span>
+                </>
+              ) : (
+                part.text
+              )}
+            </span>
+          ))}
+        </span>
         {running ? (
           <span className="inline-flex items-center type-caption text-muted-soft">
             <SpinnerIcon size={11} />
@@ -48,9 +66,16 @@ export function ResolvedApproval({ item }: { item: Extract<Item, { kind: "approv
           {item.status === "approved" ? <CheckIcon size={12} /> : <XIcon size={12} />}
         </span>
         <span className="font-sans text-[12.5px] text-ink">{verdict}</span>
-        <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
-          {action.kind === "exec" ? action.command : action.path}
-        </span>
+        {action.kind === "mcp" ? (
+          <span className="inline-flex min-w-0 flex-1 items-center gap-1.5 text-[12.5px]">
+            <McpLogo server={action.server} />
+            <span className="truncate">{action.tool}</span>
+          </span>
+        ) : (
+          <span className="min-w-0 flex-1 truncate font-mono text-[12px]">
+            {action.kind === "exec" ? action.command : action.path}
+          </span>
+        )}
       </div>
     </div>
   );

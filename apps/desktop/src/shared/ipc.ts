@@ -1,4 +1,4 @@
-import { ClientMsg, type CoreEvent } from "@rokura/protocol";
+import { ClientMsg, type CoreEvent, McpRequest, type McpView } from "@rokura/protocol";
 import { z } from "zod";
 import {
   AddModelInput,
@@ -54,12 +54,16 @@ export const invokes = {
   deleteThread: returns()(z.tuple([Id])),
   getSession: returns<SessionInfo>()(none),
   send: returns()(z.tuple([ClientMsg])),
+  /** Any MCP request, as every client sends it; returns the view for the request's project, or the global one. */
+  mcp: returns<McpView>()(z.tuple([McpRequest])),
 } satisfies Record<keyof typeof invokeChannels, InvokeDef<z.ZodTuple, unknown>>;
 
 export interface Pushes {
   event: CoreEvent;
   sessionChanged: SessionInfo;
   workspaceChanged: Workspace;
+  /** A server's state changed; MCP views should be fetched again. */
+  mcpChanged: null;
 }
 
 type PushName = keyof typeof pushChannels;

@@ -1,14 +1,26 @@
-import { toolCallSubject } from "@rokura/protocol";
+import { parseMcpToolName, toolCallSubject } from "@rokura/protocol";
 import { CodeBlock, CodePre, languageFor } from "@/components/code-block";
 import { FileTree } from "@/components/file-tree";
 import { CheckIcon, ChevronRightIcon, SpinnerIcon, XIcon } from "@/components/icons";
+import { McpLogo } from "@/features/mcp";
 import { cn } from "@/lib/utils";
 import type { Item } from "./transcript-reducer";
 
 // Results line up with the status icon's left edge, i.e. the summary's left padding.
 const RESULT_MARGIN = "mt-1.5 mr-0 mb-2 ml-1.5";
 
+/** What an MCP call was asked to do, on one line. */
+function inputPreview(input: unknown): string {
+  const subject = toolCallSubject(input);
+  if (subject) return subject;
+  if (!input || typeof input !== "object") return "";
+  const values = Object.values(input as Record<string, unknown>);
+  const text = values.find((v): v is string => typeof v === "string");
+  return text ?? (values.length > 0 ? JSON.stringify(input) : "");
+}
+
 export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
+  const mcp = parseMcpToolName(item.tool);
   const icon =
     item.status === "running" ? (
       <SpinnerIcon size={12} />
@@ -32,8 +44,17 @@ export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
         >
           {icon}
         </span>
-        <span className="font-mono text-[12.5px] text-ink">{item.tool}</span>
-        <span className="min-w-0 flex-1 truncate">{item.summary ?? toolCallSubject(item.input) ?? ""}</span>
+        {mcp ? (
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] text-ink">
+            <McpLogo server={mcp.server} />
+            {mcp.tool}
+          </span>
+        ) : (
+          <span className="font-mono text-[12.5px] text-ink">{item.tool}</span>
+        )}
+        <span className="min-w-0 flex-1 truncate">
+          {mcp ? inputPreview(item.input) : (item.summary ?? toolCallSubject(item.input) ?? "")}
+        </span>
         <ChevronRightIcon
           size={12}
           className="shrink-0 opacity-0 transition-[rotate,opacity] duration-(--duration-fast) ease-(--ease-out) group-open/tool:rotate-90 group-open/tool:opacity-100 group-hover/summary:opacity-100"

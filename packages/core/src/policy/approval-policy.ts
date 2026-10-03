@@ -37,6 +37,13 @@ export function decideWrite(policy: ApprovalPolicy): Decision {
   return policy === "auto" ? "allow" : "ask";
 }
 
+/** MCP tools can't be inspected, so only the server's own read-only hint lets them skip a question. */
+export function decideMcp(policy: ApprovalPolicy, readOnly: boolean): Decision {
+  if (readOnly) return "allow";
+  if (policy === "read-only") return "deny";
+  return policy === "auto" ? "allow" : "ask";
+}
+
 function isSafe(cmd: string): boolean {
   return !CHAINING.test(cmd) && SAFE_COMMANDS.some((re) => re.test(cmd));
 }

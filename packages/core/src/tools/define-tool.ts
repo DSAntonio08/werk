@@ -1,6 +1,7 @@
 import type { ApprovalPolicy, PendingAction } from "@rokura/protocol";
 import type { Sandbox } from "@rokura/sandbox";
-import type { z } from "zod";
+import type { FlexibleSchema } from "ai";
+import { toJSONSchema, type z } from "zod";
 import type { Decision } from "../policy/approval-policy.ts";
 
 export interface ToolContext {
@@ -18,15 +19,44 @@ export interface ToolResult {
   summary: string;
 }
 
+export type Gate = { decision: Decision; action: PendingAction };
+
 export interface ToolDef<S extends z.ZodType> {
   description: string;
   schema: S;
   /** Returns the action to approve, or null if the call never needs approval. */
-  approval?: (input: z.infer<S>, ctx: ToolContext) => Promise<{ decision: Decision; action: PendingAction } | null>;
+  approval?: (input: z.infer<S>, ctx: ToolContext) => Promise<Gate | null>;
   run: (input: z.infer<S>, ctx: ToolContext) => Promise<ToolResult>;
 }
 
 export const defineTool = <S extends z.ZodType>(def: ToolDef<S>) => def;
+
+/** A tool as a session runs it, whether built in or provided by an MCP server. */
+export interface Tool {
+  description: string;
+  /** The input schema handed to the AI SDK: a zod schema or a `jsonSchema()` wrapper. */
+  inputSchema: FlexibleSchema<unknown>;
+  /** The input schema as JSON Schema, for measuring the tool definitions' share of the context. */
+  jsonSchema: unknown;
+  /** Checks the model's input. MCP tools leave validation to their server. */
+  parse(input: unknown): { ok: true; input: unknown } | { ok: false; error: string };
+  approval?: (input: unknown, ctx: ToolContext) => Promise<Gate | null>;
+  run: (input: unknown, ctx: ToolContext) => Promise<ToolResult>;
+}
+
+export function toolFromDef<S extends z.ZodType>(def: ToolDef<S>): Tool {
+  return {
+    description: def.description,
+    inputSchema: def.schema as FlexibleSchema<unknown>,
+    jsonSchema: toJSONSchema(def.schema),
+    parse(input) {
+      const parsed = def.schema.safeParse(input);
+      return parsed.success ? { ok: true, input: parsed.data } : { ok: false, error: parsed.error.message };
+    },
+    approval: def.approval as Tool["approval"],
+    run: def.run as Tool["run"],
+  };
+}
 
 export const ok = (output: string, summary: string): ToolResult => ({ ok: true, output, summary });
 export const fail = (message: string): ToolResult => ({ ok: false, output: `Error: ${message}`, summary: message });

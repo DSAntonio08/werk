@@ -4,6 +4,7 @@ import type { ProviderSummary } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
+import { SearchSelect, type SearchSelectGroup } from "@/components/search-select";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,15 +16,7 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
-import {
-  Select,
-  SelectContent,
-  SelectGroup,
-  SelectItem,
-  SelectLabel,
-  SelectTrigger,
-  SelectValue,
-} from "@/components/ui/select";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { ipcErrorMessage } from "@/lib/ipc-error";
 
 const CUSTOM = "custom";
@@ -61,13 +54,18 @@ export function AddCredentialDialog({
   const needsURL = effectiveAdapter === "openai-compatible";
 
   // Presets first, then a generic endpoint, then everything else alphabetically.
-  const { pinned, others } = useMemo(
-    () => ({
-      pinned: PINNED.flatMap((id) => providers.filter((p) => p.id === id)),
-      others: providers.filter((p) => !PINNED.includes(p.id)),
-    }),
-    [providers],
-  );
+  const groups = useMemo<SearchSelectGroup[]>(() => {
+    const option = (p: ProviderSummary) => ({ value: p.id, label: p.name });
+    return [
+      {
+        options: [
+          ...PINNED.flatMap((id) => providers.filter((p) => p.id === id)).map(option),
+          { value: CUSTOM, label: "Custom endpoint", alwaysShown: true },
+        ],
+      },
+      { label: "More providers", options: providers.filter((p) => !PINNED.includes(p.id)).map(option) },
+    ];
+  }, [providers]);
 
   const choose = (id: string | null) => {
     if (!id) return;
@@ -105,34 +103,23 @@ export function AddCredentialDialog({
           </DialogHeader>
           <Field>
             <FieldLabel htmlFor="credential-provider">Provider</FieldLabel>
-            <Select value={providerId} onValueChange={choose}>
-              <SelectTrigger id="credential-provider" className="w-full">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {pinned.map((p) => (
-                  <SelectItem key={p.id} value={p.id}>
-                    {p.name}
-                  </SelectItem>
-                ))}
-                <SelectItem value={CUSTOM}>Custom endpoint</SelectItem>
-                {others.length > 0 && (
-                  <SelectGroup>
-                    <SelectLabel>More providers</SelectLabel>
-                    {others.map((p) => (
-                      <SelectItem key={p.id} value={p.id}>
-                        {p.name}
-                      </SelectItem>
-                    ))}
-                  </SelectGroup>
-                )}
-              </SelectContent>
-            </Select>
+            <SearchSelect
+              id="credential-provider"
+              className="w-full"
+              value={providerId}
+              onValueChange={choose}
+              groups={groups}
+              searchPlaceholder="Search providers"
+            />
           </Field>
           {custom && (
             <Field>
               <FieldLabel htmlFor="credential-adapter">API type</FieldLabel>
-              <Select value={adapter} onValueChange={(value) => value && setAdapter(value as AdapterId)}>
+              <Select
+                value={adapter}
+                onValueChange={(value) => value && setAdapter(value as AdapterId)}
+                items={ADAPTERS}
+              >
                 <SelectTrigger id="credential-adapter" className="w-full">
                   <SelectValue />
                 </SelectTrigger>

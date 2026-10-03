@@ -2,13 +2,17 @@ import { join } from "node:path";
 import { loadCatalog } from "@rokura/core";
 import { app, BrowserWindow } from "electron";
 import { AppContext } from "./app-context";
+import { mcpHandlers } from "./ipc/mcp-handlers";
 import { projectHandlers } from "./ipc/project-handlers";
 import { registerHandlers } from "./ipc/register";
 import { settingsHandlers } from "./ipc/settings-handlers";
 import { threadHandlers } from "./ipc/thread-handlers";
+import { adoptLoginShellPath } from "./shell-path";
 import { SettingsStore } from "./stores/settings-store";
 import { WorkspaceStore } from "./stores/workspace-store";
 import { MainWindow } from "./window";
+
+adoptLoginShellPath();
 
 const window = new MainWindow();
 let ctx: AppContext | undefined;
@@ -19,7 +23,7 @@ app.whenReady().then(() => {
   const context = new AppContext(settings, store, window);
   ctx = context;
   registerHandlers(
-    { ...settingsHandlers(context), ...projectHandlers(context), ...threadHandlers(context) },
+    { ...settingsHandlers(context), ...projectHandlers(context), ...threadHandlers(context), ...mcpHandlers(context) },
     window.isTrustedSender,
   );
   window.open();
@@ -34,7 +38,10 @@ app.whenReady().then(() => {
   });
 });
 
-app.on("before-quit", () => ctx?.threads.shutdown());
+app.on("before-quit", () => {
+  ctx?.threads.shutdown();
+  void ctx?.mcp.close();
+});
 
 app.on("window-all-closed", () => {
   if (process.platform !== "darwin") app.quit();

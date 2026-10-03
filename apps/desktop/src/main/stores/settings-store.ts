@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  type AuthStore,
   baseURLProblem,
   type Catalog,
   configFromCatalog,
@@ -12,6 +13,7 @@ import {
   type ModelConfig,
   type ModelKeys,
   modelFromSpec,
+  type SecretStore,
   snapshotCatalog,
   validEffort,
 } from "@rokura/core";
@@ -48,6 +50,10 @@ interface StoredSettings {
   credentials: StoredCredential[];
   models: ModelConfig[];
   defaultModelId: string | null;
+  /** Values for `${NAME}` in MCP server configs, encrypted like API keys. */
+  mcpSecrets?: Record<string, string>;
+  /** OAuth registrations and tokens for MCP servers, by server URL, encrypted like API keys. */
+  mcpAuth?: Record<string, string>;
   /** Older fields, dropped once migrated. */
   model?: string;
   keys?: { anthropic?: string; openai?: string };
@@ -260,6 +266,36 @@ export class SettingsStore {
     if (this.data.defaultModelId === id) this.data.defaultModelId = this.data.models[0]?.id ?? null;
     this.save();
   }
+
+  /** MCP secrets, for `${NAME}` values in server configs. Values are only decrypted to launch a server. */
+  readonly mcpSecrets: SecretStore = {
+    names: () => Object.keys(this.data.mcpSecrets ?? {}).sort(),
+    get: (name) => {
+      const secrets = this.data.mcpSecrets ?? {};
+      return Object.hasOwn(secrets, name) ? this.decrypt(secrets[name]) : undefined;
+    },
+    set: (name, value) => {
+      const secrets = { ...this.data.mcpSecrets };
+      if (value) secrets[name] = this.encrypt(value)!;
+      else delete secrets[name];
+      this.data.mcpSecrets = secrets;
+      this.save();
+    },
+  };
+
+  readonly mcpAuth: AuthStore = {
+    get: (key) => {
+      const saved = this.data.mcpAuth ?? {};
+      return Object.hasOwn(saved, key) ? this.decrypt(saved[key]) : undefined;
+    },
+    set: (key, value) => {
+      const saved = { ...this.data.mcpAuth };
+      if (value) saved[key] = this.encrypt(value)!;
+      else delete saved[key];
+      this.data.mcpAuth = saved;
+      this.save();
+    },
+  };
 
   toPublic(catalog: Catalog): AppSettings {
     const credentials: CredentialSummary[] = this.data.credentials.map((c) => ({

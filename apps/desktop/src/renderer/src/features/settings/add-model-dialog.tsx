@@ -33,6 +33,13 @@ export function AddModelDialog({
     }
   };
 
+  const alert = error && (
+    <Alert variant="destructive">
+      <CircleAlertIcon />
+      <AlertDescription>{error}</AlertDescription>
+    </Alert>
+  );
+
   return (
     <Dialog open onOpenChange={(open) => !open && onClose()}>
       <DialogContent className="max-h-[min(720px,calc(100%-2rem))] overflow-y-auto sm:max-w-xl">
@@ -52,24 +59,19 @@ export function AddModelDialog({
             <TabsTrigger value="predefined">Predefined</TabsTrigger>
             <TabsTrigger value="custom">Custom</TabsTrigger>
           </TabsList>
-          <TabsContent value="predefined">
+          <TabsContent value="predefined" className="pt-3">
             <PredefinedTab
               enabled={new Set(settings.models.map((m) => m.id))}
               credentials={settings.credentials}
+              error={alert}
               onCancel={onClose}
               onSubmit={submit}
             />
           </TabsContent>
-          <TabsContent value="custom">
-            <CustomTab credentials={settings.credentials} onCancel={onClose} onSubmit={submit} />
+          <TabsContent value="custom" className="pt-3">
+            <CustomTab credentials={settings.credentials} error={alert} onCancel={onClose} onSubmit={submit} />
           </TabsContent>
         </Tabs>
-        {error && (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
       </DialogContent>
     </Dialog>
   );

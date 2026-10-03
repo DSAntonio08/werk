@@ -13,7 +13,7 @@ import { contextBreakdown, type PromptSizes, promptSizes } from "../context/cont
 import { buildSystemPrompt } from "../context/system-prompt.ts";
 import type { ProviderOptions } from "../models/model-config.ts";
 import type { ToolContext, ToolResult } from "../tools/define-tool.ts";
-import { modelToolSet, type ToolName, tools } from "../tools/registry.ts";
+import { builtinTools, modelToolSet, type Tools, toolDefinitionChars } from "../tools/registry.ts";
 
 /** Cap on tool output copied into events, so large reads don't flood clients. */
 const MAX_EVENT_OUTPUT = 50_000;
@@ -31,8 +31,18 @@ export interface SessionOptions {
   history?: ModelMessage[];
   /** `seq` of the first event, so a resumed session continues its numbering. */
   firstSeq?: number;
+  /** Tools beyond the built-in ones, such as MCP tools, loaded when the first turn starts. */
+  loadTools?: () => Promise<ExtraTools>;
   onEvent: (event: CoreEvent) => void;
 }
+
+export interface ExtraTools {
+  tools: Tools;
+  /** What the model should know about where these tools come from, added to the system prompt. */
+  instructions?: string;
+}
+
+const NO_EXTRA_TOOLS: ExtraTools = { tools: {} };
 
 type ApprovalDecision = { approved: boolean; note?: string };
 
@@ -45,10 +55,13 @@ interface PendingCall {
 
 export class Session {
   readonly id: string;
-  private readonly opts: Required<Omit<SessionOptions, "id" | "history" | "firstSeq" | "providerOptions">> &
-    Pick<SessionOptions, "providerOptions">;
+  private readonly opts: Required<
+    Omit<SessionOptions, "id" | "history" | "firstSeq" | "providerOptions" | "loadTools">
+  > &
+    Pick<SessionOptions, "providerOptions" | "loadTools">;
   private readonly messages: ModelMessage[] = [];
   private readonly approvals = new Map<string, (d: ApprovalDecision) => void>();
+  private tools: Tools = builtinTools;
   private systemPrompt: string | undefined;
   private promptSizes: PromptSizes | undefined;
   private abort: AbortController | undefined;
@@ -110,9 +123,13 @@ export class Session {
 
     try {
       if (!this.systemPrompt) {
-        const built = await buildSystemPrompt(this.opts.sandbox, this.opts.policy);
-        this.systemPrompt = built.prompt;
-        this.promptSizes = promptSizes(built);
+        const [built, extra] = await Promise.all([
+          buildSystemPrompt(this.opts.sandbox, this.opts.policy),
+          this.opts.loadTools?.() ?? NO_EXTRA_TOOLS,
+        ]);
+        this.tools = { ...extra.tools, ...builtinTools };
+        this.systemPrompt = extra.instructions ? `${built.prompt}\n\n${extra.instructions}` : built.prompt;
+        this.promptSizes = { ...promptSizes(built), tools: toolDefinitionChars(this.tools) };
       }
 
       for (let step = 0; step < this.opts.maxSteps; step++) {
@@ -142,7 +159,7 @@ export class Session {
       providerOptions: this.opts.providerOptions,
       system: this.systemPrompt,
       messages: this.messages,
-      tools: modelToolSet(),
+      tools: modelToolSet(this.tools),
       abortSignal: signal,
     });
 
@@ -213,13 +230,13 @@ export class Session {
 
     this.emit({ type: "tool.started", callId: toolCallId, tool: toolName, input: call.input });
 
-    const def = tools[toolName as ToolName];
+    const def = Object.hasOwn(this.tools, toolName) ? this.tools[toolName] : undefined;
     if (!def) return finish(failure(`Unknown tool "${toolName}"`));
     if (call.error) return finish(failure(`Invalid arguments: ${call.error}`));
 
-    const parsed = def.schema.safeParse(call.input);
-    if (!parsed.success) return finish(failure(`Invalid arguments: ${parsed.error.message}`));
-    const input = parsed.data as never;
+    const parsed = def.parse(call.input);
+    if (!parsed.ok) return finish(failure(`Invalid arguments: ${parsed.error}`));
+    const { input } = parsed;
 
     const ctx: ToolContext = {
       sandbox: this.opts.sandbox,
@@ -229,7 +246,7 @@ export class Session {
     };
 
     try {
-      const gate = "approval" in def && def.approval ? await def.approval(input, ctx) : null;
+      const gate = def.approval ? await def.approval(input, ctx) : null;
       if (gate?.decision === "deny") {
         this.emit({ type: "tool.finished", callId: toolCallId, ok: false, summary: "Blocked by read-only policy" });
         return reply({

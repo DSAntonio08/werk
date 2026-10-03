@@ -1,11 +1,21 @@
+import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
 import readline from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
-import { loadCatalog, modelFromSpec, type ResolvedModel, resolveModel, Session, validEffort } from "@rokura/core";
+import {
+  loadCatalog,
+  McpService,
+  modelFromSpec,
+  type ResolvedModel,
+  resolveModel,
+  Session,
+  validEffort,
+} from "@rokura/core";
 import { ApprovalPolicy, type CoreEvent, toolCallSubject } from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
+import { describeServer, formatView, MCP_HELP, runMcpCommand } from "./mcp.ts";
 
 const HELP = `rokura - a coding agent (phase 0 CLI harness)
 
@@ -24,7 +34,9 @@ Options:
 
 Environment:
   ANTHROPIC_API_KEY, OPENAI_API_KEY   provider keys (a .env file in the workspace or repo root is loaded)
-  ROKURA_MODEL                          default model spec, e.g. anthropic:claude-sonnet-5-5`;
+  ROKURA_MODEL                          default model spec, e.g. anthropic:claude-sonnet-5-5
+
+${MCP_HELP}`;
 
 const { values: flags, positionals } = parseArgs({
   allowPositionals: true,
@@ -36,6 +48,9 @@ const { values: flags, positionals } = parseArgs({
     "no-sandbox": { type: "boolean", default: false },
     "allow-network": { type: "boolean", default: false },
     help: { type: "boolean", short: "h", default: false },
+    global: { type: "boolean", short: "g", default: false },
+    env: { type: "string", multiple: true },
+    header: { type: "string", multiple: true },
   },
 });
 
@@ -49,6 +64,28 @@ const root = path.resolve(flags.cwd ?? process.env.INIT_CWD ?? process.cwd());
 for (const dir of [root, path.resolve(import.meta.dirname, "../../..")]) {
   const envFile = path.join(dir, ".env");
   if (existsSync(envFile)) process.loadEnvFile(envFile);
+}
+
+const mcp = new McpService({
+  openUrl: (url) => {
+    const opener = process.platform === "darwin" ? "open" : process.platform === "win32" ? "explorer" : "xdg-open";
+    spawn(opener, [url], { stdio: "ignore", detached: true })
+      .on("error", () => {})
+      .unref();
+    console.log(styleText("dim", `If your browser didn't open, visit:\n${url}`));
+  },
+});
+const project = { id: root, dirs: [root] };
+
+if (positionals[0] === "mcp") {
+  try {
+    await runMcpCommand(mcp, project, positionals.slice(1), flags);
+  } catch (err) {
+    console.error(styleText("red", (err as Error).message));
+    process.exitCode = 1;
+  }
+  await mcp.close();
+  process.exit();
 }
 
 const policy = ApprovalPolicy.parse(flags.policy);
@@ -82,11 +119,36 @@ const effortNote = resolvedEffort ? ` (${resolvedEffort} effort)` : "";
 const rl = readline.createInterface({ input: process.stdin, output: process.stdout });
 const dim = (s: string) => styleText("dim", s);
 
+async function exit(code = 0): Promise<never> {
+  rl.close();
+  await mcp.close();
+  process.exit(code);
+}
+
+// A repository's .rokura/mcp.json runs commands, so its servers wait until the user trusts it.
+const mcpView = mcp.view(project);
+if (mcpView.untrustedFiles.length > 0 && process.stdin.isTTY) {
+  const servers = mcpView.servers.filter((s) => s.state === "untrusted");
+  console.log(styleText(["bold", "magentaBright"], "This folder configures MCP servers:"));
+  for (const s of servers) console.log(`  ${s.name}: ${dim(describeServer(s))}`);
+  console.log(dim("  They run as your user, outside the sandbox."));
+  const answer = await rl.question(styleText("magentaBright", "Trust and start them? [y/N] "));
+  if (/^y(es)?$/i.test(answer.trim())) await mcp.handle({ type: "mcp.trust", projectId: project.id }, project);
+}
+// Start servers now so they're ready by the first message.
+const mcpTools = mcp.forSession(project).then((extra) => {
+  for (const s of mcp.view(project).servers) {
+    if (s.state === "error") line(styleText("red", `MCP server ${s.name}: ${s.error}`));
+  }
+  return extra;
+});
+
 const session = new Session({
   model: resolved.model,
   providerOptions: resolved.providerOptions,
   sandbox,
   policy,
+  loadTools: () => mcpTools,
   onEvent: render,
 });
 
@@ -139,6 +201,9 @@ async function askApproval(e: Extract<CoreEvent, { type: "approval.request" }>) 
   const { action } = e;
   if (action.kind === "exec") {
     line(`${styleText(["bold", "magentaBright"], "Run command?")} ${action.command}`);
+  } else if (action.kind === "mcp") {
+    line(`${styleText(["bold", "magentaBright"], `Call ${action.tool} on MCP server ${action.server}?`)}`);
+    line(dim(JSON.stringify(action.input, null, 2)));
   } else {
     line(styleText(["bold", "magentaBright"], `Write ${action.path}?`));
     line(action.preview.split("\n").map(colorDiffLine).join("\n"));
@@ -172,8 +237,7 @@ rl.on("SIGINT", () => {
   if (session.running) {
     session.cancel();
   } else {
-    rl.close();
-    process.exit(0);
+    void exit();
   }
 });
 
@@ -184,17 +248,23 @@ console.log(
 const oneShot = positionals.join(" ").trim();
 if (oneShot) {
   await session.handle({ type: "session.message", text: oneShot });
-  rl.close();
+  await exit();
 } else {
-  console.log(dim("Type a task. Ctrl+C cancels a running turn, Ctrl+C again (or Ctrl+D) exits.\n"));
-  rl.on("close", () => process.exit(0));
+  console.log(
+    dim("Type a task. /mcp shows MCP servers. Ctrl+C cancels a running turn, Ctrl+C again (or Ctrl+D) exits.\n"),
+  );
+  rl.on("close", () => void exit());
   while (true) {
     const text = (await rl.question(styleText(["bold", "magenta"], "› "))).trim();
     atLineStart = true;
     if (!text) continue;
     if (text === "/exit" || text === "/quit") break;
+    if (text === "/mcp") {
+      line(formatView(mcp.view(project)));
+      continue;
+    }
     await session.handle({ type: "session.message", text });
     line("");
   }
-  rl.close();
+  await exit();
 }

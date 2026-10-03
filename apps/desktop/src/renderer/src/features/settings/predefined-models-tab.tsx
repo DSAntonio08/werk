@@ -1,6 +1,6 @@
 import type { AddModelInput } from "@shared/inputs";
 import type { CatalogProviderSummary, CredentialSummary } from "@shared/types";
-import { useEffect, useMemo, useState } from "react";
+import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { Field, FieldLabel } from "@/components/field";
 import { CheckIcon } from "@/components/icons";
 import { SettingsGroupHint } from "@/components/settings-group";
@@ -15,11 +15,14 @@ import { cn } from "@/lib/utils";
 export function PredefinedTab({
   enabled,
   credentials,
+  error,
   onCancel,
   onSubmit,
 }: {
   enabled: Set<string>;
   credentials: CredentialSummary[];
+  /** Shown just above the actions. */
+  error?: ReactNode;
   onCancel: () => void;
   onSubmit: (inputs: AddModelInput[]) => void;
 }) {
@@ -56,75 +59,84 @@ export function PredefinedTab({
   if (!catalog) return <p className="text-muted-ink">Loading models…</p>;
 
   return (
-    <>
-      <div className="flex flex-wrap gap-1">
-        {catalog.map((p) => (
-          <Button
-            key={p.id}
-            size="sm"
-            variant={p.id === providerId ? "default" : "outline"}
-            aria-pressed={p.id === providerId}
-            onClick={() => {
-              setProviderId(p.id);
-              setCredentialId("");
-              setPicked(new Set());
-            }}
-          >
-            {p.name}
-          </Button>
-        ))}
+    <div className="flex flex-col gap-5">
+      <div className="flex flex-col gap-3">
+        <div className="flex flex-wrap gap-1.5">
+          {catalog.map((p) => (
+            <Button
+              key={p.id}
+              size="sm"
+              variant={p.id === providerId ? "default" : "outline"}
+              aria-pressed={p.id === providerId}
+              onClick={() => {
+                setProviderId(p.id);
+                setCredentialId("");
+                setPicked(new Set());
+              }}
+            >
+              {p.name}
+            </Button>
+          ))}
+        </div>
+        <Input
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+          placeholder="Search models"
+          spellCheck={false}
+          aria-label="Search models"
+          autoFocus
+        />
       </div>
-      <Input
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-        placeholder="Search models"
-        spellCheck={false}
-        aria-label="Search models"
-        autoFocus
-      />
 
-      <ul className="catalog-list">
-        {models.length === 0 && <li className="catalog-empty text-muted-ink">No models match.</li>}
-        {models.map((m) => {
-          const key = `${providerId}/${m.id}`;
-          const added = enabled.has(key);
-          const checked = added || picked.has(key);
-          const reasoning = reasoningSummary(m.reasoning);
-          return (
-            <li key={m.id}>
-              <button
-                type="button"
-                className={cn("catalog-row", checked && "catalog-row-checked")}
-                disabled={added}
-                onClick={() => toggle(key)}
-              >
-                <span className="catalog-check">{checked && <CheckIcon size={11} />}</span>
-                <span className="catalog-text">
-                  <span className="catalog-name">
-                    {m.name}
-                    {added && <Badge variant="secondary">Added</Badge>}
+      <div className="flex flex-col gap-2">
+        <ul className="catalog-list">
+          {models.length === 0 && <li className="catalog-empty text-muted-ink">No models match.</li>}
+          {models.map((m) => {
+            const key = `${providerId}/${m.id}`;
+            const added = enabled.has(key);
+            const checked = added || picked.has(key);
+            const reasoning = reasoningSummary(m.reasoning);
+            return (
+              <li key={m.id}>
+                <button
+                  type="button"
+                  className={cn("catalog-row", checked && "catalog-row-checked")}
+                  disabled={added}
+                  onClick={() => toggle(key)}
+                >
+                  <span className="catalog-check">{checked && <CheckIcon size={11} />}</span>
+                  <span className="catalog-text">
+                    <span className="catalog-name">
+                      {m.name}
+                      {added && <Badge variant="secondary">Added</Badge>}
+                    </span>
+                    <span className="catalog-meta">
+                      {[
+                        `${formatTokens(m.contextWindow)} context`,
+                        reasoning,
+                        m.cost ? `$${m.cost.input} / $${m.cost.output} per 1M tokens` : null,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
+                    </span>
                   </span>
-                  <span className="catalog-meta">
-                    {[
-                      `${formatTokens(m.contextWindow)} context`,
-                      reasoning,
-                      m.cost ? `$${m.cost.input} / $${m.cost.output} per 1M tokens` : null,
-                    ]
-                      .filter(Boolean)
-                      .join(" · ")}
-                  </span>
-                </span>
-              </button>
-            </li>
-          );
-        })}
-      </ul>
+                </button>
+              </li>
+            );
+          })}
+        </ul>
+        <SettingsGroupHint>
+          Each model starts at the lowest reasoning effort that still reasons. You can change it any time.
+        </SettingsGroupHint>
+      </div>
+
       {providerCredentials.length > 0 ? (
         <Field>
           <FieldLabel htmlFor="catalog-credential">Credential</FieldLabel>
           <Select
             value={credentialId || providerCredentials[0]!.id}
             onValueChange={(value) => value && setCredentialId(value)}
+            items={providerCredentials.map((c) => ({ value: c.id, label: c.name }))}
           >
             <SelectTrigger id="catalog-credential" className="w-full">
               <SelectValue />
@@ -143,11 +155,9 @@ export function PredefinedTab({
           No credential for {provider?.name} yet. Add one afterwards and these models connect to it automatically.
         </SettingsGroupHint>
       )}
-      <SettingsGroupHint>
-        Each model starts at the lowest reasoning effort that still reasons. You can change it any time.
-      </SettingsGroupHint>
 
-      <DialogFooter className="mx-0 mb-0 mt-2 flex-row justify-end rounded-none border-0 bg-transparent p-0">
+      {error}
+      <DialogFooter>
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
@@ -167,6 +177,6 @@ export function PredefinedTab({
           {picked.size > 1 ? `Add ${picked.size} models` : "Add model"}
         </Button>
       </DialogFooter>
-    </>
+    </div>
   );
 }

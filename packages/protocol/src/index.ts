@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+export * from "./mcp.ts";
+
 export const ApprovalPolicy = z.enum(["read-only", "ask", "auto"]);
 export type ApprovalPolicy = z.infer<typeof ApprovalPolicy>;
 
@@ -10,6 +12,7 @@ export type AdapterId = z.infer<typeof AdapterId>;
 export const PendingAction = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("exec"), command: z.string(), reason: z.string().optional() }),
   z.object({ kind: z.literal("write"), path: z.string(), preview: z.string() }),
+  z.object({ kind: z.literal("mcp"), server: z.string(), tool: z.string(), input: z.unknown() }),
 ]);
 export type PendingAction = z.infer<typeof PendingAction>;
 

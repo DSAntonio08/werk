@@ -69,7 +69,7 @@
 .catalog-list {
   display: flex;
   flex-direction: column;
-  max-height: 320px;
+  max-height: 264px;
   margin: 0;
   padding: 0;
   overflow-y: auto;

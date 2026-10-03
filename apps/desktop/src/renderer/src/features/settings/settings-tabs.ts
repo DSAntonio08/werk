@@ -1,3 +1,4 @@
+import { PlugIcon } from "lucide-react";
 import { ShieldIcon, SparkIcon } from "@/components/icons";
 
 export const SETTINGS_TABS = [
@@ -8,6 +9,12 @@ export const SETTINGS_TABS = [
     blurb: "Choose which models you can chat with, and how they connect.",
   },
   { id: "agent", label: "Agent", icon: ShieldIcon, blurb: "Control how Rokura works on your behalf." },
+  {
+    id: "mcp",
+    label: "MCP",
+    icon: PlugIcon,
+    blurb: "Connect MCP servers to give the agent more tools. Projects can add their own or turn these off.",
+  },
 ] as const;
 
 export type SettingsTabId = (typeof SETTINGS_TABS)[number]["id"];

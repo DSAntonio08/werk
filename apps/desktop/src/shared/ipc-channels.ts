@@ -25,6 +25,7 @@ export const invokeChannels = {
   deleteThread: "thread:delete",
   getSession: "session:get",
   send: "session:send",
+  mcp: "mcp:request",
 } as const;
 
 /** Messages main pushes to the renderer; the preload exposes each as `on<Name>`. */
@@ -32,4 +33,5 @@ export const pushChannels = {
   event: "session:event",
   sessionChanged: "session:changed",
   workspaceChanged: "workspace:changed",
+  mcpChanged: "mcp:changed",
 } as const;

@@ -1,6 +1,6 @@
 import type { AddModelInput } from "@shared/inputs";
 import type { CredentialSummary } from "@shared/types";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
 import { PageForm } from "@/components/page";
 import { Button } from "@/components/ui/button";
@@ -18,10 +18,13 @@ export const CUSTOM_REASONING: { id: string; label: string; value: string[] | "t
 
 export function CustomTab({
   credentials,
+  error,
   onCancel,
   onSubmit,
 }: {
   credentials: CredentialSummary[];
+  /** Shown just above the actions. */
+  error?: ReactNode;
   onCancel: () => void;
   onSubmit: (inputs: AddModelInput[]) => void;
 }) {
@@ -36,6 +39,7 @@ export function CustomTab({
 
   return (
     <PageForm
+      className="gap-5"
       onSubmit={(e) => {
         e.preventDefault();
         if (!valid) return;
@@ -78,6 +82,7 @@ export function CustomTab({
           value={credentials.length === 0 ? undefined : credentialId}
           onValueChange={(value) => value && setCredentialId(value)}
           disabled={credentials.length === 0}
+          items={credentials.map((c) => ({ value: c.id, label: c.name }))}
         >
           <SelectTrigger id="custom-model-credential" className="w-full">
             <SelectValue placeholder="No credentials yet" />
@@ -108,7 +113,11 @@ export function CustomTab({
       </Field>
       <Field>
         <FieldLabel htmlFor="custom-model-reasoning">Reasoning effort</FieldLabel>
-        <Select value={reasoning} onValueChange={(value) => value && setReasoning(value)}>
+        <Select
+          value={reasoning}
+          onValueChange={(value) => value && setReasoning(value)}
+          items={CUSTOM_REASONING.map((r) => ({ value: r.id, label: r.label }))}
+        >
           <SelectTrigger id="custom-model-reasoning" className="w-full">
             <SelectValue />
           </SelectTrigger>
@@ -124,7 +133,8 @@ export function CustomTab({
           <FieldDescription>Starts at {capitalize(reasoning === "toggle" ? "off" : "low")}.</FieldDescription>
         )}
       </Field>
-      <DialogFooter className="mx-0 mb-0 mt-2 flex-row justify-end rounded-none border-0 bg-transparent p-0">
+      {error}
+      <DialogFooter>
         <Button variant="outline" onClick={onCancel}>
           Cancel
         </Button>
