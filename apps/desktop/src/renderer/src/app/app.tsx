@@ -171,6 +171,7 @@ export function App() {
             <ProjectPage
               key={editingProject?.id ?? "new"}
               project={editingProject ?? undefined}
+              threads={editingProject ? workspace.threads.filter((t) => t.projectId === editingProject.id) : []}
               tab={projectTab}
               onClose={closeProject}
             />

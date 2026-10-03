@@ -1,4 +1,4 @@
-import { BookOpenIcon, PlugIcon } from "lucide-react";
+import { BookOpenIcon, MessagesSquareIcon, PlugIcon } from "lucide-react";
 import { SettingsIcon } from "@/components/icons";
 
 export const PROJECT_TABS = [
@@ -7,6 +7,12 @@ export const PROJECT_TABS = [
     label: "General",
     icon: SettingsIcon,
     blurb: "The project's name, and the folders Rokura can read and change.",
+  },
+  {
+    id: "threads",
+    label: "Threads",
+    icon: MessagesSquareIcon,
+    blurb: "Every thread in this project, most recently updated first.",
   },
   {
     id: "mcp",

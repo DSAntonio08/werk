@@ -1,5 +1,5 @@
 import type { ArtifactInput } from "@shared/inputs";
-import type { Project } from "@shared/types";
+import type { Project, ThreadSummary } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { type FormEvent, useState } from "react";
 import { Field, FieldLabel } from "@/components/field";
@@ -22,6 +22,7 @@ import { SkillsPanel } from "@/features/skills";
 import { ipcErrorMessage } from "@/lib/ipc-error";
 import { ADDABLE_KINDS, ArtifactIcon, artifactDetail, draftName } from "./artifacts";
 import { PROJECT_TABS, type ProjectTabId } from "./project-tabs";
+import { ThreadList } from "./thread-list";
 
 interface Draft {
   input: ArtifactInput;
@@ -34,10 +35,13 @@ const keyOf = (a: ArtifactInput) => `${a.kind}:${a.path}`;
 /** Creates a project, or edits one when `project` is given. Editing uses the settings layout and `tab`. */
 export function ProjectPage({
   project,
+  threads = [],
   tab = "general",
   onClose,
 }: {
   project?: Project;
+  /** The project's threads, most recently updated first. */
+  threads?: ThreadSummary[];
   tab?: ProjectTabId;
   onClose: () => void;
 }) {
@@ -147,7 +151,15 @@ export function ProjectPage({
           <PageDescription>{current.blurb}</PageDescription>
         </PageHeader>
 
-        {tab === "mcp" ? (
+        {tab === "threads" ? (
+          <ThreadList
+            threads={threads}
+            onOpen={(id) => {
+              void window.rokura.openThread(id);
+              onClose();
+            }}
+          />
+        ) : tab === "mcp" ? (
           <McpPanel projectId={project.id} />
         ) : tab === "skills" ? (
           <SkillsPanel projectId={project.id} />
