@@ -9,7 +9,6 @@ import { ProjectPage } from "@/features/projects";
 import { SettingsPage, type SettingsTabId } from "@/features/settings";
 import { Sidebar, useSidebarOpen } from "@/features/sidebar";
 import { TranscriptView } from "@/features/transcript";
-import { cn } from "@/lib/utils";
 import { Titlebar } from "./titlebar";
 import { useAppState } from "./use-app-state";
 
@@ -86,9 +85,13 @@ export function App() {
   );
 
   return (
-    <div className={cn("app", !sidebarOpen && "app-sidebar-hidden")}>
-      {/* Stays mounted so it can slide; inert keeps the hidden sidebar out of tab order. */}
-      <div className="sidebar-shell" inert={!sidebarOpen}>
+    <div data-sidebar={sidebarOpen ? "open" : "hidden"} className="group/app flex h-full">
+      {/* Stays mounted so it can slide; inert keeps the hidden sidebar out of tab order. The shell animates its
+          width while the sidebar keeps its own, so content slides out instead of reflowing. */}
+      <div
+        className="w-[264px] shrink-0 overflow-hidden transition-[width] duration-(--duration-sidebar) ease-(--ease-sidebar) group-data-[sidebar=hidden]/app:w-0"
+        inert={!sidebarOpen}
+      >
         <Sidebar
           workspace={workspace}
           creatingProject={editingProject === null}
@@ -108,7 +111,8 @@ export function App() {
         />
       </div>
 
-      <div className="main">
+      {/* The background shorthand also overrides the paper layers the mailchimp theme gives [data-chrome]. */}
+      <div data-chrome="main" className="flex min-w-0 flex-1 flex-col [background:var(--color-surface-soft)]">
         <Titlebar
           sidebarOpen={sidebarOpen}
           settingsTab={showSettings ? settingsTab : null}
@@ -120,7 +124,7 @@ export function App() {
           onOpenSettings={openSettings}
         />
 
-        <main className="transcript">
+        <main className="flex-1 overflow-y-auto">
           {showSettings ? (
             <SettingsPage
               settings={settings}

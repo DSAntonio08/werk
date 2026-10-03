@@ -192,8 +192,7 @@
 }
 
 /* One sheet of paper behind the sidebar and the page. Fixed attachment keeps the grain continuous. */
-:root[data-theme="mailchimp"] .sidebar,
-:root[data-theme="mailchimp"] .main {
+:root[data-theme="mailchimp"] [data-chrome] {
   background-color: var(--color-canvas);
   background-image: var(--canvas-image), linear-gradient(180deg, rgba(255, 255, 255, 0.42), rgba(35, 30, 21, 0.03));
   background-repeat: repeat, no-repeat;

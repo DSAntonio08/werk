@@ -19,12 +19,18 @@ export function ApprovalCard({
   const pending = item.status === "pending";
 
   return (
-    <div className={cn("approval", `approval-${item.status}`)}>
-      <div className="approval-header">
-        <span className="approval-icon">
+    <div
+      className={cn(
+        "flex flex-col gap-2 rounded-(--radius-control) border border-hairline bg-surface px-3 py-2.5",
+        item.status === "pending" && "border-[color-mix(in_srgb,var(--color-attention)_45%,var(--color-hairline))]",
+        item.status === "rejected" && "opacity-65",
+      )}
+    >
+      <div className="flex items-center gap-2">
+        <span className="inline-flex size-[22px] shrink-0 items-center justify-center rounded-(--radius-control) bg-surface-soft text-muted-ink">
           {action.kind === "exec" ? <TerminalIcon size={12} /> : <ShieldIcon size={12} />}
         </span>
-        <span className="approval-title">
+        <span className="min-w-0 flex-1 truncate type-body-strong">
           {action.kind === "exec" ? "Run this command?" : `${pending ? "Apply" : "Change to"} ${action.path}`}
         </span>
         {pending ? (
@@ -36,9 +42,9 @@ export function ApprovalCard({
         )}
       </div>
       {action.kind === "exec" ? (
-        <CodePre className="code">{action.command}</CodePre>
+        <CodePre className="px-2.5 py-2">{action.command}</CodePre>
       ) : (
-        <CodePre className="code">
+        <CodePre className="px-2.5 py-2">
           {action.preview.split("\n").map((line, i) => (
             <div
               // biome-ignore lint/suspicious/noArrayIndexKey: diff lines repeat and never reorder
@@ -54,7 +60,7 @@ export function ApprovalCard({
         </CodePre>
       )}
       {pending && (
-        <div className="approval-actions">
+        <div className="flex gap-2">
           <Input
             className="min-w-0 flex-1"
             placeholder="Optional feedback if rejecting…"

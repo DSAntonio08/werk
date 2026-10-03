@@ -20,6 +20,8 @@
   --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
   --duration-fast: 120ms;
   --duration-base: 200ms;
+  --duration-sidebar: 320ms;
+  --ease-sidebar: cubic-bezier(0.32, 0.72, 0, 1);
 
   --content-width: 820px;
 

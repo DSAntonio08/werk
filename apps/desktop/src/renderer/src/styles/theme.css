@@ -65,8 +65,12 @@
   --font-display: var(--font-display);
 }
 
-/* Type scale. Weight, leading and tracking read Tailwind's own variables first, so `type-small font-medium` composes. */
+/*
+ * Type scale. Weight, leading and tracking read Tailwind's own variables first, so `type-small font-medium` composes.
+ * `--tw-sort` places these after the font-size utilities, so `type-small` beats a component's `text-sm`.
+ */
 @utility type-display {
+  --tw-sort: letter-spacing;
   font-family: var(--text-display-family);
   font-size: var(--text-display-size);
   font-weight: var(--tw-font-weight, var(--text-display-weight));
@@ -76,6 +80,7 @@
 }
 
 @utility type-h1 {
+  --tw-sort: letter-spacing;
   font-family: var(--text-h1-family);
   font-size: var(--text-h1-size);
   font-weight: var(--tw-font-weight, var(--text-h1-weight));
@@ -84,6 +89,7 @@
 }
 
 @utility type-h2 {
+  --tw-sort: letter-spacing;
   font-family: var(--text-h2-family);
   font-size: var(--text-h2-size);
   font-weight: var(--tw-font-weight, var(--text-h2-weight));
@@ -92,6 +98,7 @@
 }
 
 @utility type-h3 {
+  --tw-sort: letter-spacing;
   font-family: var(--text-h3-family);
   font-size: var(--text-h3-size);
   font-weight: var(--tw-font-weight, var(--text-h3-weight));
@@ -100,6 +107,7 @@
 }
 
 @utility type-body {
+  --tw-sort: letter-spacing;
   font-family: var(--text-body-family);
   font-size: var(--text-body-size);
   font-weight: var(--tw-font-weight, var(--text-body-weight));
@@ -107,6 +115,7 @@
 }
 
 @utility type-body-strong {
+  --tw-sort: letter-spacing;
   font-family: var(--text-body-strong-family);
   font-size: var(--text-body-strong-size);
   font-weight: var(--tw-font-weight, var(--text-body-strong-weight));
@@ -114,6 +123,7 @@
 }
 
 @utility type-small {
+  --tw-sort: letter-spacing;
   font-family: var(--text-small-family);
   font-size: var(--text-small-size);
   font-weight: var(--tw-font-weight, var(--text-small-weight));
@@ -121,6 +131,7 @@
 }
 
 @utility type-caption {
+  --tw-sort: letter-spacing;
   font-family: var(--text-caption-family);
   font-size: var(--text-caption-size);
   font-weight: var(--tw-font-weight, var(--text-caption-weight));
@@ -128,6 +139,7 @@
 }
 
 @utility type-eyebrow {
+  --tw-sort: letter-spacing;
   font-family: var(--text-eyebrow-family);
   font-size: var(--text-eyebrow-size);
   font-weight: var(--tw-font-weight, var(--text-eyebrow-weight));
@@ -136,6 +148,7 @@
 }
 
 @utility type-code {
+  --tw-sort: letter-spacing;
   font-family: var(--text-code-family);
   font-size: var(--text-code-size);
   font-weight: var(--tw-font-weight, var(--text-code-weight));
@@ -143,6 +156,7 @@
 }
 
 @utility type-feature-title {
+  --tw-sort: letter-spacing;
   font-family: var(--text-feature-title-family);
   font-size: var(--text-feature-title-size);
   font-weight: var(--tw-font-weight, var(--text-feature-title-weight));
@@ -151,6 +165,7 @@
 }
 
 @utility type-button {
+  --tw-sort: letter-spacing;
   font-family: var(--text-button-family);
   font-size: var(--text-button-size);
   font-weight: var(--tw-font-weight, var(--text-button-weight));
@@ -160,6 +175,7 @@
 }
 
 @utility type-button-sm {
+  --tw-sort: letter-spacing;
   font-family: var(--text-button-sm-family);
   font-size: var(--text-button-sm-size);
   font-weight: var(--tw-font-weight, var(--text-button-sm-weight));
@@ -169,6 +185,7 @@
 }
 
 @utility type-badge {
+  --tw-sort: letter-spacing;
   font-family: var(--text-badge-family);
   font-size: var(--text-badge-size);
   font-weight: var(--tw-font-weight, var(--text-badge-weight));

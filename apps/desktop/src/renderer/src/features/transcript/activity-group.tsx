@@ -34,13 +34,20 @@ export function ResolvedApproval({ item }: { item: Extract<Item, { kind: "approv
   const { action } = item;
   const verdict = item.status === "approved" ? "Approved" : "Rejected";
   return (
-    <div className={cn("tool", "approval-line", item.status === "rejected" && "approval-line-rejected")}>
-      <div className="approval-line-row">
-        <span className="tool-status">
+    <div className="tool">
+      <div className="flex items-center gap-2 py-1.5 pr-2.5 pl-1.5 text-muted-ink">
+        <span
+          className={cn(
+            "inline-flex size-5 shrink-0 items-center justify-center rounded-full",
+            item.status === "approved" ? "bg-surface-card text-muted-ink" : "bg-warning-soft text-warning-ink",
+          )}
+        >
           {item.status === "approved" ? <CheckIcon size={12} /> : <XIcon size={12} />}
         </span>
-        <span className="tool-name">{verdict}</span>
-        <span className="tool-detail">{action.kind === "exec" ? action.command : action.path}</span>
+        <span className="font-sans text-[12.5px] text-ink">{verdict}</span>
+        <span className="tool-detail font-mono text-[12px]">
+          {action.kind === "exec" ? action.command : action.path}
+        </span>
       </div>
     </div>
   );

@@ -1,4 +1,5 @@
 import type { Project, ThreadSummary, Workspace } from "@shared/types";
+import type { ComponentProps } from "react";
 import { useState } from "react";
 import {
   ChevronLeftIcon,
@@ -12,11 +13,23 @@ import {
   SpinnerIcon,
   TrashIcon,
 } from "@/components/icons";
-import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { SETTINGS_TABS, type SettingsTabId } from "@/features/settings";
 import { relativeTime } from "@/lib/relative-time";
 import { cn } from "@/lib/utils";
+import {
+  SidebarAction,
+  SidebarFrame,
+  SidebarLabel,
+  SidebarMeta,
+  SidebarNav,
+  SidebarRow,
+  SidebarRowActions,
+  SidebarRowMain,
+  SidebarScroll,
+  SidebarSection,
+  SidebarTop,
+} from "./sidebar-parts";
 
 const COLLAPSED_KEY = "rokura.collapsedProjects";
 
@@ -60,113 +73,90 @@ export function Sidebar({
 
   if (settingsTab) {
     return (
-      <aside className="sidebar">
-        <div className="sidebar-top">
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className="sidebar-action"
-            onClick={onCollapse}
-            title="Hide sidebar"
-            aria-label="Hide sidebar"
-          >
-            <SidebarIcon size={15} />
-          </Button>
-        </div>
-        <div className="sidebar-primary">
-          <Button variant="ghost" className="sidebar-nav justify-start" onClick={onCloseSettings}>
+      <SidebarFrame>
+        <SidebarTop>
+          <HideSidebarButton onClick={onCollapse} />
+        </SidebarTop>
+        <div className="shrink-0 px-2 pb-2">
+          <SidebarNav onClick={onCloseSettings}>
             <ChevronLeftIcon size={14} />
             Back
-          </Button>
+          </SidebarNav>
         </div>
-        <nav className="sidebar-scroll">
-          <h2 className="sidebar-section">Settings</h2>
-          <div className="sidebar-tabs">
+        <SidebarScroll>
+          <SidebarSection>Settings</SidebarSection>
+          <div className="flex flex-col gap-0.5">
             {SETTINGS_TABS.map((t) => (
-              <Button
+              <SidebarNav
                 key={t.id}
-                variant="ghost"
-                className={cn("sidebar-nav justify-start", settingsTab === t.id && "sidebar-nav-active")}
+                active={settingsTab === t.id}
                 onClick={() => onSettingsTab(t.id)}
                 aria-current={settingsTab === t.id ? "page" : undefined}
               >
                 <t.icon size={14} />
                 {t.label}
-              </Button>
+              </SidebarNav>
             ))}
           </div>
-        </nav>
-      </aside>
+        </SidebarScroll>
+      </SidebarFrame>
     );
   }
 
   return (
-    <aside className="sidebar">
-      <div className="sidebar-top">
-        <Button
-          variant="ghost"
-          size="icon-xs"
-          className="sidebar-action"
-          onClick={onCollapse}
-          title="Hide sidebar"
-          aria-label="Hide sidebar"
-        >
-          <SidebarIcon size={15} />
-        </Button>
-      </div>
-      <nav className="sidebar-scroll">
-        <div className="sidebar-section-header">
-          <h2 className="sidebar-section">Projects</h2>
-          <Button
-            variant="ghost"
-            size="icon-xs"
-            className={cn("sidebar-action", creatingProject && "sidebar-action-active")}
+    <SidebarFrame>
+      <SidebarTop>
+        <HideSidebarButton onClick={onCollapse} />
+      </SidebarTop>
+      <SidebarScroll>
+        <div className="mt-3 mb-1 flex items-center justify-between pr-1">
+          <SidebarSection className="m-0">Projects</SidebarSection>
+          <SidebarAction
+            className={cn(creatingProject && "bg-hairline-soft text-ink")}
             onClick={onNewProject}
             title="New project"
             aria-label="New project"
           >
             <PlusIcon size={14} />
-          </Button>
+          </SidebarAction>
         </div>
-        {workspace.projects.length === 0 && <p className="sidebar-empty">Your projects will show up here.</p>}
+        {workspace.projects.length === 0 && (
+          <p className="px-2 py-1 type-small text-muted-ink">Your projects will show up here.</p>
+        )}
         {workspace.projects.map((project) => {
           const open = !collapsed.has(project.id);
           const active = workspace.activeProjectId === project.id;
           const threads = workspace.threads.filter((t) => t.projectId === project.id);
           const drafting = active && workspace.activeThreadId === null;
           return (
-            <section key={project.id} className="sidebar-project">
-              <div className={cn("sidebar-row", "sidebar-project-row", active && "sidebar-row-current")}>
-                <button
-                  type="button"
-                  className="sidebar-row-main"
+            <section key={project.id} className="[&+&]:mt-2">
+              <SidebarRow>
+                <SidebarRowMain
+                  className="font-medium text-ink"
                   onClick={() => toggle(project.id)}
                   aria-expanded={open}
                 >
-                  <ChevronRightIcon size={11} className={cn("sidebar-chevron", open && "sidebar-chevron-open")} />
-                  <FolderIcon size={13} />
-                  <span className="sidebar-label">{project.name}</span>
+                  <ChevronRightIcon
+                    size={11}
+                    className={cn(
+                      "shrink-0 text-muted-ink transition-transform duration-(--duration-fast) ease-(--ease-out)",
+                      open && "rotate-90",
+                    )}
+                  />
+                  <FolderIcon size={13} className={cn("shrink-0", active ? "text-ink" : "text-muted-ink")} />
+                  <SidebarLabel>{project.name}</SidebarLabel>
                   {project.artifacts.length > 1 && (
-                    <span className="sidebar-meta" title={`${project.artifacts.length} artifacts`}>
+                    <SidebarMeta title={`${project.artifacts.length} artifacts`}>
                       {project.artifacts.length}
-                    </span>
+                    </SidebarMeta>
                   )}
-                </button>
-                <span className="sidebar-row-actions">
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="sidebar-action"
-                    onClick={() => onEditProject(project)}
-                    title="Edit project"
-                    aria-label="Edit project"
-                  >
+                </SidebarRowMain>
+                {/* A project row's icons stay muted, even on a hovered action. */}
+                <SidebarRowActions className="[&_svg]:text-muted-ink">
+                  <SidebarAction onClick={() => onEditProject(project)} title="Edit project" aria-label="Edit project">
                     <MoreIcon size={14} />
-                  </Button>
-                  <Button
-                    variant="ghost"
-                    size="icon-xs"
-                    className="sidebar-action"
+                  </SidebarAction>
+                  <SidebarAction
                     onClick={() => {
                       if (!open) toggle(project.id);
                       void window.rokura.newThread(project.id);
@@ -175,16 +165,18 @@ export function Sidebar({
                     aria-label="New thread"
                   >
                     <PlusIcon size={14} />
-                  </Button>
-                </span>
-              </div>
+                  </SidebarAction>
+                </SidebarRowActions>
+              </SidebarRow>
               {open && (
-                <ul className="sidebar-threads">
+                <ul className="mt-0.5">
                   {drafting && (
-                    <li className="sidebar-row sidebar-thread sidebar-row-active">
-                      <span className="sidebar-row-main">
-                        <span className="sidebar-label sidebar-draft">New thread</span>
-                      </span>
+                    <li>
+                      <SidebarRow active>
+                        <span className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1.5 pr-2 pl-[29px] text-left type-small">
+                          <SidebarLabel className="text-muted-ink italic">New thread</SidebarLabel>
+                        </span>
+                      </SidebarRow>
                     </li>
                   )}
                   {threads.map((thread) => (
@@ -194,7 +186,7 @@ export function Sidebar({
                     <li>
                       <button
                         type="button"
-                        className="sidebar-hint"
+                        className="h-7 w-full cursor-pointer rounded-(--radius-sm) pr-2 pl-[29px] text-left type-small text-muted-ink hover:bg-surface-card hover:text-ink"
                         onClick={() => void window.rokura.newThread(project.id)}
                       >
                         Start a thread
@@ -206,14 +198,22 @@ export function Sidebar({
             </section>
           );
         })}
-      </nav>
-      <div className="sidebar-footer">
-        <Button variant="ghost" className="sidebar-nav justify-start" onClick={onOpenSettings}>
+      </SidebarScroll>
+      <div className="shrink-0 border-t border-hairline-soft p-2">
+        <SidebarNav onClick={onOpenSettings}>
           <SettingsIcon size={14} />
           Settings
-        </Button>
+        </SidebarNav>
       </div>
-    </aside>
+    </SidebarFrame>
+  );
+}
+
+function HideSidebarButton(props: ComponentProps<typeof SidebarAction>) {
+  return (
+    <SidebarAction title="Hide sidebar" aria-label="Hide sidebar" {...props}>
+      <SidebarIcon size={15} />
+    </SidebarAction>
   );
 }
 
@@ -232,68 +232,66 @@ function ThreadRow({ thread, active }: { thread: ThreadSummary; active: boolean 
   };
 
   return (
-    <li className={cn("sidebar-row", "sidebar-thread", active && "sidebar-row-active")}>
-      {editing ? (
-        <Input
-          className="sidebar-rename"
-          value={title}
-          autoFocus
-          onFocus={(e) => e.currentTarget.select()}
-          onChange={(e) => setTitle(e.target.value)}
-          onBlur={commit}
-          onKeyDown={(e) => {
-            if (e.key === "Enter") commit();
-            if (e.key === "Escape") {
-              setTitle(thread.title);
-              setEditing(false);
-            }
-          }}
-        />
-      ) : (
-        <>
-          <button
-            type="button"
-            className="sidebar-row-main"
-            onClick={() => void window.rokura.openThread(thread.id)}
-            onDoubleClick={startEditing}
-            title={thread.title}
-          >
-            <span className="sidebar-label">{thread.title}</span>
-            <ThreadStatusMark thread={thread} />
-          </button>
-          <span className="sidebar-row-actions">
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="sidebar-action"
-              onClick={startEditing}
-              title="Rename"
-              aria-label="Rename thread"
+    <li>
+      <SidebarRow active={active}>
+        {editing ? (
+          <Input
+            // Input's md:text-sm is a variant, so it outranks type-small unless the size is restated at md.
+            className="mr-1 ml-[25px] h-6 min-w-0 flex-1 rounded-(--radius-xs) border-hairline-strong bg-surface px-1 py-0 type-small text-ink outline-3 outline-focus-ring outline-solid focus-visible:border-hairline-strong md:text-(length:--text-small-size)"
+            value={title}
+            autoFocus
+            onFocus={(e) => e.currentTarget.select()}
+            onChange={(e) => setTitle(e.target.value)}
+            onBlur={commit}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") commit();
+              if (e.key === "Escape") {
+                setTitle(thread.title);
+                setEditing(false);
+              }
+            }}
+          />
+        ) : (
+          <>
+            <SidebarRowMain
+              className="pl-[29px]"
+              onClick={() => void window.rokura.openThread(thread.id)}
+              onDoubleClick={startEditing}
+              title={thread.title}
             >
-              <PencilIcon size={12} />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-xs"
-              className="sidebar-action"
-              onClick={() => {
-                if (confirm(`Delete "${thread.title}"? This can't be undone.`))
-                  void window.rokura.deleteThread(thread.id);
-              }}
-              title="Delete"
-              aria-label="Delete thread"
-            >
-              <TrashIcon size={12} />
-            </Button>
-          </span>
-        </>
-      )}
+              <SidebarLabel>{thread.title}</SidebarLabel>
+              <ThreadStatusMark thread={thread} />
+            </SidebarRowMain>
+            <SidebarRowActions>
+              <SidebarAction onClick={startEditing} title="Rename" aria-label="Rename thread">
+                <PencilIcon size={12} />
+              </SidebarAction>
+              <SidebarAction
+                onClick={() => {
+                  if (confirm(`Delete "${thread.title}"? This can't be undone.`))
+                    void window.rokura.deleteThread(thread.id);
+                }}
+                title="Delete"
+                aria-label="Delete thread"
+              >
+                <TrashIcon size={12} />
+              </SidebarAction>
+            </SidebarRowActions>
+          </>
+        )}
+      </SidebarRow>
     </li>
   );
 }
 
 function ThreadStatusMark({ thread }: { thread: ThreadSummary }) {
-  if (thread.status === "running") return <SpinnerIcon size={12} className="sidebar-status" />;
-  if (thread.status === "waiting") return <span className="sidebar-attention" title="Needs approval" />;
-  return <span className="sidebar-meta">{relativeTime(thread.updatedAt)}</span>;
+  if (thread.status === "running") return <SpinnerIcon size={12} className="shrink-0 text-muted-ink" />;
+  if (thread.status === "waiting")
+    return (
+      <span
+        className="size-2 shrink-0 rounded-full bg-attention shadow-[0_0_0_3px_var(--color-attention-ring)]"
+        title="Needs approval"
+      />
+    );
+  return <SidebarMeta>{relativeTime(thread.updatedAt)}</SidebarMeta>;
 }

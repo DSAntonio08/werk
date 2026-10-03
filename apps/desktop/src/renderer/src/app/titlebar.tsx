@@ -1,8 +1,10 @@
 import type { Project } from "@shared/types";
+import type { ComponentProps } from "react";
 import { ChevronRightIcon, ComposeIcon, FolderIcon, SettingsIcon, SidebarIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { artifactDetail } from "@/features/projects";
 import { SETTINGS_TABS, type SettingsTabId } from "@/features/settings";
+import { cn } from "@/lib/utils";
 
 /** The draggable strip above the page: where you are, and quick actions. */
 export function Titlebar({
@@ -26,51 +28,87 @@ export function Titlebar({
   onOpenSettings: () => void;
 }) {
   return (
-    <header className="titlebar">
-      <span className="sidebar-reveal" inert={sidebarOpen}>
-        <Button variant="ghost" size="icon-sm" onClick={onShowSidebar} title="Show sidebar">
+    // With the sidebar hidden, the title bar sits under the macOS window controls.
+    <header className="flex h-[52px] shrink-0 items-center gap-0.5 bg-transparent px-3 transition-[padding-left] duration-(--duration-sidebar) ease-(--ease-sidebar) [-webkit-app-region:drag] darwin:group-data-[sidebar=hidden]/app:pl-20 [&_button]:[-webkit-app-region:no-drag]">
+      {/* The show-sidebar button grows in as the sidebar leaves, and folds away as it returns. */}
+      <span
+        className="inline-flex w-0 -translate-x-1.5 overflow-hidden opacity-0 [transition:width_var(--duration-sidebar)_var(--ease-sidebar),opacity_var(--duration-base)_var(--ease-out),translate_var(--duration-sidebar)_var(--ease-sidebar)] group-data-[sidebar=hidden]/app:w-[calc(var(--control-height-sm)+2px)] group-data-[sidebar=hidden]/app:translate-x-0 group-data-[sidebar=hidden]/app:opacity-100 group-data-[sidebar=hidden]/app:[transition-delay:0s,80ms,0s]"
+        inert={sidebarOpen}
+      >
+        <TitlebarButton onClick={onShowSidebar} title="Show sidebar">
           <SidebarIcon size={15} />
-        </Button>
+        </TitlebarButton>
       </span>
       {settingsTab ? (
-        <div className="breadcrumb">
-          <span className="breadcrumb-static">
+        <Breadcrumb>
+          <span className={BREADCRUMB_ITEM}>
             <SettingsIcon size={14} />
-            <span className="breadcrumb-text">Settings</span>
+            <BreadcrumbText>Settings</BreadcrumbText>
           </span>
-          <ChevronRightIcon size={12} className="breadcrumb-sep" />
-          <span className="breadcrumb-text breadcrumb-thread">
-            {SETTINGS_TABS.find((t) => t.id === settingsTab)?.label}
-          </span>
-        </div>
+          <BreadcrumbSeparator />
+          <BreadcrumbCurrent>{SETTINGS_TABS.find((t) => t.id === settingsTab)?.label}</BreadcrumbCurrent>
+        </Breadcrumb>
       ) : (
         project && (
-          <div className="breadcrumb">
+          <Breadcrumb>
             <button
               type="button"
-              className="breadcrumb-project"
+              className={cn(
+                BREADCRUMB_ITEM,
+                "cursor-pointer transition-[background-color,color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-card hover:text-ink",
+              )}
               onClick={onEditProject}
               title={project.artifacts.map(artifactDetail).join("\n")}
             >
               <FolderIcon size={14} />
-              <span className="breadcrumb-text">{project.name}</span>
+              <BreadcrumbText>{project.name}</BreadcrumbText>
             </button>
-            <ChevronRightIcon size={12} className="breadcrumb-sep" />
-            <span className="breadcrumb-text breadcrumb-thread">{threadTitle ?? "New thread"}</span>
-          </div>
+            <BreadcrumbSeparator />
+            <BreadcrumbCurrent>{threadTitle ?? "New thread"}</BreadcrumbCurrent>
+          </Breadcrumb>
         )
       )}
       <div className="flex-1" />
       {project && (
-        <Button variant="ghost" size="icon-sm" onClick={onNewThread} title="New thread">
+        <TitlebarButton onClick={onNewThread} title="New thread">
           <ComposeIcon size={15} />
-        </Button>
+        </TitlebarButton>
       )}
       {!sidebarOpen && (
-        <Button variant="ghost" size="icon-sm" onClick={onOpenSettings} title="Settings">
+        <TitlebarButton onClick={onOpenSettings} title="Settings">
           <SettingsIcon size={15} />
-        </Button>
+        </TitlebarButton>
       )}
     </header>
   );
+}
+
+function TitlebarButton({ className, ...props }: ComponentProps<typeof Button>) {
+  return (
+    <Button variant="ghost" size="icon-sm" className={cn("text-muted-ink hover:text-ink", className)} {...props} />
+  );
+}
+
+function Breadcrumb({ className, ...props }: ComponentProps<"div">) {
+  return (
+    <div
+      className={cn("flex min-w-0 items-center gap-0.5 type-small font-medium [&_svg]:shrink-0", className)}
+      {...props}
+    />
+  );
+}
+
+const BREADCRUMB_ITEM =
+  "inline-flex h-7 max-w-[240px] min-w-0 items-center gap-1.5 rounded-(--radius-sm) px-2 text-muted-ink";
+
+function BreadcrumbText({ className, ...props }: ComponentProps<"span">) {
+  return <span className={cn("truncate text-body-strong", className)} {...props} />;
+}
+
+function BreadcrumbCurrent({ className, ...props }: ComponentProps<"span">) {
+  return <BreadcrumbText className={cn("px-2 text-ink", className)} {...props} />;
+}
+
+function BreadcrumbSeparator() {
+  return <ChevronRightIcon size={12} className="text-muted-soft" />;
 }
