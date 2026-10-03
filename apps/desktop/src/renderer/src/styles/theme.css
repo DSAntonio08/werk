@@ -211,7 +211,7 @@
   }
 }
 
-/* Outside @theme so they're always emitted: the legacy stylesheets use them by name too. */
+/* Outside @theme so they're always emitted: arbitrary values like `animate-[rise-in_300ms_…]` use them by name. */
 @keyframes spin {
   to {
     transform: rotate(360deg);

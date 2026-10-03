@@ -35,11 +35,7 @@
         "useFilenamingConvention": {
           "level": "error",
           "options": { "filenameCases": ["kebab-case"], "requireAscii": true }
-        },
-        "noDescendingSpecificity": "warn"
-      },
-      "complexity": {
-        "noImportantStyles": "warn"
+        }
       }
     }
   },

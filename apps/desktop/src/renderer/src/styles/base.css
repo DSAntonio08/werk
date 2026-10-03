@@ -1,10 +1,4 @@
-@import "@fontsource-variable/inter";
-@import "@fontsource-variable/fraunces/full.css";
-@import "@fontsource-variable/source-serif-4";
-@import "./tokens.css";
-@import "./themes/allbirds.css";
-@import "./themes/mailchimp.css";
-
+/* Element defaults, in Tailwind's base layer so any utility overrides them. */
 *,
 *::before,
 *::after {
@@ -21,7 +15,7 @@ body,
 body {
   background: var(--canvas-image), var(--color-canvas);
   color: var(--color-body);
-  font: var(--text-body);
+  @apply type-body;
   font-feature-settings: "cv11", "ss01";
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
@@ -43,20 +37,17 @@ p {
 }
 
 h1 {
-  font: var(--text-h1);
-  letter-spacing: var(--tracking-h1);
+  @apply type-h1;
   color: var(--color-ink);
 }
 
 h2 {
-  font: var(--text-h2);
-  letter-spacing: var(--tracking-h2);
+  @apply type-h2;
   color: var(--color-ink);
 }
 
 h3 {
-  font: var(--text-h3);
-  letter-spacing: var(--tracking-h3);
+  @apply type-h3;
   color: var(--color-ink);
 }
 
@@ -86,11 +77,14 @@ h3 {
   background-color: var(--color-hairline-strong);
 }
 
+/* Reduced motion has to beat every component's own animation and transition, hence !important. */
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
+    /* biome-ignore lint/complexity/noImportantStyles: see above */
     animation-duration: 0.01ms !important;
+    /* biome-ignore lint/complexity/noImportantStyles: see above */
     transition-duration: 0.01ms !important;
   }
 }

@@ -1,4 +1,10 @@
+@import "@fontsource-variable/inter";
+@import "@fontsource-variable/fraunces/full.css";
+@import "@fontsource-variable/source-serif-4";
 @import "./shadcn.css";
 @import "./theme.css";
-@import "./base.css" layer(components);
+@import "./tokens.css" layer(theme);
+@import "./themes/allbirds.css" layer(theme);
+@import "./themes/mailchimp.css" layer(theme);
+@import "./base.css" layer(base);
 @import "./syntax.css" layer(components);
