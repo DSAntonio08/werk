@@ -1,0 +1,41 @@
+/*
+ * Theme-independent scales. Everything visual (colour, type, radii, elevation, control sizes)
+ * lives in ./themes/*.css, and every theme must define the same set of variables.
+ *
+ * Themes also set --canvas-image (background layers painted over --color-canvas, or `none`).
+ *
+ * Components consume the semantic tokens (--color-*, --text-*, --radius-*), never raw values.
+ */
+:root {
+  /* Spacing scale */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
+  --space-8: 64px;
+
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --duration-fast: 120ms;
+  --duration-base: 200ms;
+
+  --content-width: 820px;
+
+  /* Shorthands for the legacy stylesheets; utilities use the type-* scale instead. */
+  --text-display: var(--text-display-weight) var(--text-display-size) / var(--text-display-leading) var(--text-display-family);
+  --text-h1: var(--text-h1-weight) var(--text-h1-size) / var(--text-h1-leading) var(--text-h1-family);
+  --text-h2: var(--text-h2-weight) var(--text-h2-size) / var(--text-h2-leading) var(--text-h2-family);
+  --text-h3: var(--text-h3-weight) var(--text-h3-size) / var(--text-h3-leading) var(--text-h3-family);
+  --text-body: var(--text-body-weight) var(--text-body-size) / var(--text-body-leading) var(--text-body-family);
+  --text-body-strong: var(--text-body-strong-weight) var(--text-body-strong-size) / var(--text-body-strong-leading) var(--text-body-strong-family);
+  --text-small: var(--text-small-weight) var(--text-small-size) / var(--text-small-leading) var(--text-small-family);
+  --text-caption: var(--text-caption-weight) var(--text-caption-size) / var(--text-caption-leading) var(--text-caption-family);
+  --text-eyebrow: var(--text-eyebrow-weight) var(--text-eyebrow-size) / var(--text-eyebrow-leading) var(--text-eyebrow-family);
+  --text-code: var(--text-code-weight) var(--text-code-size) / var(--text-code-leading) var(--text-code-family);
+  --text-feature-title: var(--text-feature-title-weight) var(--text-feature-title-size) / var(--text-feature-title-leading) var(--text-feature-title-family);
+  --text-button: var(--text-button-weight) var(--text-button-size) / var(--text-button-leading) var(--text-button-family);
+  --text-button-sm: var(--text-button-sm-weight) var(--text-button-sm-size) / var(--text-button-sm-leading) var(--text-button-sm-family);
+  --text-badge: var(--text-badge-weight) var(--text-badge-size) / var(--text-badge-leading) var(--text-badge-family);
+}

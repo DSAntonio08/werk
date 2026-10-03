@@ -114,18 +114,20 @@ export function Sidebar({
           <SidebarIcon size={15} />
         </Button>
       </div>
-      <div className="sidebar-primary">
-        <Button
-          variant="ghost"
-          className={cn("sidebar-nav justify-start", creatingProject && "sidebar-nav-active")}
-          onClick={onNewProject}
-        >
-          <PlusIcon size={14} />
-          New project
-        </Button>
-      </div>
       <nav className="sidebar-scroll">
-        <h2 className="sidebar-section">Projects</h2>
+        <div className="sidebar-section-header">
+          <h2 className="sidebar-section">Projects</h2>
+          <Button
+            variant="ghost"
+            size="icon-xs"
+            className={cn("sidebar-action", creatingProject && "sidebar-action-active")}
+            onClick={onNewProject}
+            title="New project"
+            aria-label="New project"
+          >
+            <PlusIcon size={14} />
+          </Button>
+        </div>
         {workspace.projects.length === 0 && <p className="sidebar-empty">Your projects will show up here.</p>}
         {workspace.projects.map((project) => {
           const open = !collapsed.has(project.id);

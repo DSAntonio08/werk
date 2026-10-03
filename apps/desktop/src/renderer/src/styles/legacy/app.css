@@ -1,5 +1,5 @@
-@import "./shadcn.css";
-@import "./design/base.css" layer(components);
+@import "../shadcn.css";
+@import "../base.css" layer(components);
 
 .app {
   --duration-sidebar: 320ms;
@@ -227,6 +227,18 @@ body[data-platform="darwin"] .sidebar-top {
   color: var(--color-muted-soft);
 }
 
+.sidebar-section-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--space-3) 0 var(--space-1);
+  padding-right: 4px;
+}
+
+.sidebar-section-header .sidebar-section {
+  margin: 0;
+}
+
 .sidebar-scroll {
   flex: 1;
   overflow-y: auto;
@@ -390,7 +402,8 @@ body[data-platform="darwin"] .sidebar-top {
   cursor: pointer;
 }
 
-.sidebar-action:hover {
+.sidebar-action:hover,
+.sidebar-action-active {
   background: var(--color-hairline-soft);
   color: var(--color-ink);
 }
@@ -717,34 +730,6 @@ body[data-platform="darwin"] .sidebar-top {
   color: var(--color-muted-soft);
 }
 
-.start-starters {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: calc(-1 * var(--space-1));
-}
-
-.start-starter {
-  height: 28px;
-  padding: 0 var(--space-3);
-  border: 1px solid var(--color-hairline);
-  border-radius: var(--radius-pill);
-  background: transparent;
-  color: var(--color-body);
-  font: var(--text-small);
-  cursor: pointer;
-  transition:
-    background-color var(--duration-fast) var(--ease-out),
-    border-color var(--duration-fast) var(--ease-out),
-    color var(--duration-fast) var(--ease-out);
-}
-
-.start-starter:hover {
-  background: var(--color-surface);
-  border-color: var(--color-hairline-strong);
-  color: var(--color-ink);
-}
-
 .start-recent {
   margin-top: var(--space-4);
 }
@@ -798,20 +783,6 @@ body[data-platform="darwin"] .sidebar-top {
   font: var(--text-caption);
   font-variant-numeric: tabular-nums;
   color: var(--color-muted-soft);
-}
-
-.start-sandbox {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  margin: var(--space-2) 0 0;
-  padding: 0 var(--space-2);
-  font: var(--text-caption);
-  color: var(--color-muted-soft);
-}
-
-.start-sandbox svg {
-  flex-shrink: 0;
 }
 
 /* Transcript */
@@ -1839,15 +1810,19 @@ details[open] > .file-tree-dir .file-tree-chevron {
 
 .provider-avatar-accent-1 {
   background: var(--color-accent-1);
+  color: var(--color-on-accent-1);
 }
 .provider-avatar-accent-2 {
   background: var(--color-accent-2);
+  color: var(--color-on-accent-2);
 }
 .provider-avatar-accent-3 {
   background: var(--color-accent-3);
+  color: var(--color-on-accent-3);
 }
 .provider-avatar-accent-4 {
   background: var(--color-accent-4);
+  color: var(--color-on-accent-4);
 }
 .provider-avatar-neutral {
   background: var(--color-surface-card);

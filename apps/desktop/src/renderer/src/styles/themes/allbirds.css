@@ -87,31 +87,82 @@
   --font-sans: "Inter Variable", -apple-system, BlinkMacSystemFont, "Segoe UI", system-ui, sans-serif;
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
 
-  --text-display: 400 44px / 1.05 var(--font-display);
+  --text-display-weight: 400;
+
+  --text-display-size: 44px;
+
+  --text-display-leading: 1.05;
+
+  --text-display-family: var(--font-display);
   --tracking-display: -0.02em;
   --variation-display: "SOFT" 100, "opsz" 72;
-  --text-h1: 400 30px / 1.15 var(--font-sans);
+  --text-h1-weight: 400;
+  --text-h1-size: 30px;
+  --text-h1-leading: 1.15;
+  --text-h1-family: var(--font-sans);
   --tracking-h1: -0.02em;
-  --text-h2: 500 20px / 1.3 var(--font-sans);
+  --text-h2-weight: 500;
+  --text-h2-size: 20px;
+  --text-h2-leading: 1.3;
+  --text-h2-family: var(--font-sans);
   --tracking-h2: -0.01em;
-  --text-h3: 500 16px / 1.35 var(--font-sans);
+  --text-h3-weight: 500;
+  --text-h3-size: 16px;
+  --text-h3-leading: 1.35;
+  --text-h3-family: var(--font-sans);
   --tracking-h3: 0;
-  --text-body: 400 14px / 1.6 var(--font-sans);
-  --text-body-strong: 500 14px / 1.6 var(--font-sans);
-  --text-small: 400 13px / 1.5 var(--font-sans);
-  --text-caption: 400 12px / 1.4 var(--font-sans);
-  --text-eyebrow: 400 12px / 1.35 var(--font-mono);
+  --text-body-weight: 400;
+  --text-body-size: 14px;
+  --text-body-leading: 1.6;
+  --text-body-family: var(--font-sans);
+  --text-body-strong-weight: 500;
+  --text-body-strong-size: 14px;
+  --text-body-strong-leading: 1.6;
+  --text-body-strong-family: var(--font-sans);
+  --text-small-weight: 400;
+  --text-small-size: 13px;
+  --text-small-leading: 1.5;
+  --text-small-family: var(--font-sans);
+  --text-caption-weight: 400;
+  --text-caption-size: 12px;
+  --text-caption-leading: 1.4;
+  --text-caption-family: var(--font-sans);
+  --text-eyebrow-weight: 400;
+  --text-eyebrow-size: 12px;
+  --text-eyebrow-leading: 1.35;
+  --text-eyebrow-family: var(--font-mono);
   --tracking-eyebrow: 1.2px;
-  --text-code: 400 12.5px / 1.55 var(--font-mono);
-  --text-feature-title: 500 16px / 1.3 var(--font-sans);
+  --text-code-weight: 400;
+  --text-code-size: 12.5px;
+  --text-code-leading: 1.55;
+  --text-code-family: var(--font-mono);
+  --text-feature-title-weight: 500;
+  --text-feature-title-size: 16px;
+  --text-feature-title-leading: 1.3;
+  --text-feature-title-family: var(--font-sans);
   --tracking-feature-title: 0;
 
-  --text-button: 500 12px / 1 var(--font-sans);
-  --text-button-sm: 500 11px / 1 var(--font-sans);
+  --text-button-weight: 500;
+
+  --text-button-size: 12px;
+
+  --text-button-leading: 1;
+
+  --text-button-family: var(--font-sans);
+  --text-button-sm-weight: 500;
+  --text-button-sm-size: 11px;
+  --text-button-sm-leading: 1;
+  --text-button-sm-family: var(--font-sans);
   --tracking-button: 0.3px;
   --transform-button: uppercase;
 
-  --text-badge: 400 11px / 1 var(--font-mono);
+  --text-badge-weight: 400;
+
+  --text-badge-size: 11px;
+
+  --text-badge-leading: 1;
+
+  --text-badge-family: var(--font-mono);
   --tracking-badge: 0.6px;
   --transform-badge: uppercase;
 

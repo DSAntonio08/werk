@@ -1,0 +1,177 @@
+/*
+ * Exposes the design tokens in ./themes as Tailwind utilities. The themes own the values; nothing here
+ * is emitted as a variable (`reference`), so switching data-theme restyles every utility.
+ *
+ * Names that would collide with shadcn tokens are aliased: the muted text colour is `muted-ink`
+ * (`text-muted` is shadcn's near-white surface), and the violet call-to-action colour is `cta`.
+ * Radii, shadows, control heights and durations are used as arbitrary values, e.g. `rounded-(--radius-sm)`.
+ */
+@theme inline reference {
+  --color-canvas: var(--color-canvas);
+  --color-surface: var(--color-surface);
+  --color-surface-soft: var(--color-surface-soft);
+  --color-surface-card: var(--color-surface-card);
+  --color-surface-strong: var(--color-surface-strong);
+  --color-ink: var(--color-ink);
+  --color-body-strong: var(--color-body-strong);
+  --color-body: var(--color-body);
+  --color-muted-ink: var(--color-muted);
+  --color-muted-soft: var(--color-muted-soft);
+  --color-hairline: var(--color-hairline);
+  --color-hairline-soft: var(--color-hairline-soft);
+  --color-hairline-strong: var(--color-hairline-strong);
+  --color-input-border: var(--color-input-border);
+  --color-cta: var(--color-primary);
+  --color-cta-active: var(--color-primary-active);
+  --color-cta-border: var(--color-primary-border);
+  --color-cta-disabled: var(--color-primary-disabled);
+  --color-on-cta: var(--color-on-primary);
+  --color-on-cta-active: var(--color-on-primary-active);
+  --color-link-underline: var(--color-link-underline);
+  --color-danger: var(--color-danger);
+  --color-danger-active: var(--color-danger-active);
+  --color-on-danger: var(--color-on-danger);
+  --color-secondary-bg: var(--color-secondary-bg);
+  --color-secondary-border: var(--color-secondary-border);
+  --color-secondary-hover: var(--color-secondary-hover);
+  --color-accent-1: var(--color-accent-1);
+  --color-on-accent-1: var(--color-on-accent-1);
+  --color-accent-2: var(--color-accent-2);
+  --color-on-accent-2: var(--color-on-accent-2);
+  --color-accent-3: var(--color-accent-3);
+  --color-on-accent-3: var(--color-on-accent-3);
+  --color-accent-4: var(--color-accent-4);
+  --color-on-accent-4: var(--color-on-accent-4);
+  --color-attention: var(--color-attention);
+  --color-on-attention: var(--color-on-attention);
+  --color-attention-ring: var(--color-attention-ring);
+  --color-success-ink: var(--color-success-ink);
+  --color-success-soft: var(--color-success-soft);
+  --color-warning-ink: var(--color-warning-ink);
+  --color-warning-soft: var(--color-warning-soft);
+  --color-error-ink: var(--color-error-ink);
+  --color-error-soft: var(--color-error-soft);
+  --color-selection: var(--color-selection);
+  --color-focus-ring: var(--color-focus-ring);
+  --color-overlay: var(--color-overlay);
+  --color-syntax-comment: var(--syntax-comment);
+  --color-syntax-keyword: var(--syntax-keyword);
+  --color-syntax-string: var(--syntax-string);
+  --color-syntax-function: var(--syntax-function);
+  --color-syntax-number: var(--syntax-number);
+  --color-syntax-property: var(--syntax-property);
+  --color-syntax-punctuation: var(--syntax-punctuation);
+  --font-display: var(--font-display);
+}
+
+/* Type scale. Weight, leading and tracking read Tailwind's own variables first, so `type-small font-medium` composes. */
+@utility type-display {
+  font-family: var(--text-display-family);
+  font-size: var(--text-display-size);
+  font-weight: var(--tw-font-weight, var(--text-display-weight));
+  line-height: var(--tw-leading, var(--text-display-leading));
+  letter-spacing: var(--tw-tracking, var(--tracking-display));
+  font-variation-settings: var(--variation-display);
+}
+
+@utility type-h1 {
+  font-family: var(--text-h1-family);
+  font-size: var(--text-h1-size);
+  font-weight: var(--tw-font-weight, var(--text-h1-weight));
+  line-height: var(--tw-leading, var(--text-h1-leading));
+  letter-spacing: var(--tw-tracking, var(--tracking-h1));
+}
+
+@utility type-h2 {
+  font-family: var(--text-h2-family);
+  font-size: var(--text-h2-size);
+  font-weight: var(--tw-font-weight, var(--text-h2-weight));
+  line-height: var(--tw-leading, var(--text-h2-leading));
+  letter-spacing: var(--tw-tracking, var(--tracking-h2));
+}
+
+@utility type-h3 {
+  font-family: var(--text-h3-family);
+  font-size: var(--text-h3-size);
+  font-weight: var(--tw-font-weight, var(--text-h3-weight));
+  line-height: var(--tw-leading, var(--text-h3-leading));
+  letter-spacing: var(--tw-tracking, var(--tracking-h3));
+}
+
+@utility type-body {
+  font-family: var(--text-body-family);
+  font-size: var(--text-body-size);
+  font-weight: var(--tw-font-weight, var(--text-body-weight));
+  line-height: var(--tw-leading, var(--text-body-leading));
+}
+
+@utility type-body-strong {
+  font-family: var(--text-body-strong-family);
+  font-size: var(--text-body-strong-size);
+  font-weight: var(--tw-font-weight, var(--text-body-strong-weight));
+  line-height: var(--tw-leading, var(--text-body-strong-leading));
+}
+
+@utility type-small {
+  font-family: var(--text-small-family);
+  font-size: var(--text-small-size);
+  font-weight: var(--tw-font-weight, var(--text-small-weight));
+  line-height: var(--tw-leading, var(--text-small-leading));
+}
+
+@utility type-caption {
+  font-family: var(--text-caption-family);
+  font-size: var(--text-caption-size);
+  font-weight: var(--tw-font-weight, var(--text-caption-weight));
+  line-height: var(--tw-leading, var(--text-caption-leading));
+}
+
+@utility type-eyebrow {
+  font-family: var(--text-eyebrow-family);
+  font-size: var(--text-eyebrow-size);
+  font-weight: var(--tw-font-weight, var(--text-eyebrow-weight));
+  line-height: var(--tw-leading, var(--text-eyebrow-leading));
+  letter-spacing: var(--tw-tracking, var(--tracking-eyebrow));
+}
+
+@utility type-code {
+  font-family: var(--text-code-family);
+  font-size: var(--text-code-size);
+  font-weight: var(--tw-font-weight, var(--text-code-weight));
+  line-height: var(--tw-leading, var(--text-code-leading));
+}
+
+@utility type-feature-title {
+  font-family: var(--text-feature-title-family);
+  font-size: var(--text-feature-title-size);
+  font-weight: var(--tw-font-weight, var(--text-feature-title-weight));
+  line-height: var(--tw-leading, var(--text-feature-title-leading));
+  letter-spacing: var(--tw-tracking, var(--tracking-feature-title));
+}
+
+@utility type-button {
+  font-family: var(--text-button-family);
+  font-size: var(--text-button-size);
+  font-weight: var(--tw-font-weight, var(--text-button-weight));
+  line-height: var(--tw-leading, var(--text-button-leading));
+  letter-spacing: var(--tw-tracking, var(--tracking-button));
+  text-transform: var(--transform-button);
+}
+
+@utility type-button-sm {
+  font-family: var(--text-button-sm-family);
+  font-size: var(--text-button-sm-size);
+  font-weight: var(--tw-font-weight, var(--text-button-sm-weight));
+  line-height: var(--tw-leading, var(--text-button-sm-leading));
+  letter-spacing: var(--tw-tracking, var(--tracking-button));
+  text-transform: var(--transform-button);
+}
+
+@utility type-badge {
+  font-family: var(--text-badge-family);
+  font-size: var(--text-badge-size);
+  font-weight: var(--tw-font-weight, var(--text-badge-weight));
+  line-height: var(--tw-leading, var(--text-badge-leading));
+  letter-spacing: var(--tw-tracking, var(--tracking-badge));
+  text-transform: var(--transform-badge);
+}

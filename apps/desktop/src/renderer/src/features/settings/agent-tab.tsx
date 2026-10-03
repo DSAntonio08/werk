@@ -3,6 +3,7 @@ import type { SettingsUpdate } from "@shared/inputs";
 import type { AppSettings } from "@shared/types";
 import { ChipSelect } from "@/components/chip-select";
 import { ShieldIcon } from "@/components/icons";
+import { InfoHint } from "@/components/info-hint";
 import { Card } from "@/components/ui/card";
 import { POLICIES } from "./policies";
 
@@ -14,6 +15,7 @@ export function AgentTab({ settings, onSave }: { settings: AppSettings; onSave: 
     <section className="settings-group">
       <div className="settings-group-head">
         <h2 className="settings-group-title">Permissions</h2>
+        <InfoHint>Applies to every project and takes effect immediately.</InfoHint>
       </div>
       <Card className="settings-card">
         <div className="item-row">
@@ -39,7 +41,6 @@ export function AgentTab({ settings, onSave }: { settings: AppSettings; onSave: 
           </div>
         </div>
       </Card>
-      <p className="settings-group-hint">Applies to every project and takes effect immediately.</p>
     </section>
   );
 }

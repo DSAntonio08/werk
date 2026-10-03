@@ -4,7 +4,7 @@
 @import "./tokens.css";
 @import "./themes/allbirds.css";
 @import "./themes/mailchimp.css";
-@import "./components.css";
+@import "./legacy/components.css";
 
 *,
 *::before,

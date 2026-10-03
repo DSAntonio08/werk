@@ -3,6 +3,7 @@ import type { AppSettings } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { PlusIcon, SparkIcon } from "@/components/icons";
+import { InfoHint } from "@/components/info-hint";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -52,6 +53,9 @@ export function ModelsTab({
         <div className="settings-group-head">
           <h2 className="settings-group-title">Credentials</h2>
           <span className="settings-count">{settings.credentials.length}</span>
+          <InfoHint>
+            Models point to a credential. Keys are encrypted with your OS keychain and never leave this computer.
+          </InfoHint>
           <span className="spacer" />
           <Button size="sm" variant="ghost" onClick={() => setAddingCredential(true)}>
             <PlusIcon size={13} />
@@ -75,15 +79,13 @@ export function ModelsTab({
             ))
           )}
         </Card>
-        <p className="settings-group-hint">
-          Models point to a credential. Keys are encrypted with your OS keychain and never leave this computer.
-        </p>
       </section>
 
       <section className="settings-group">
         <div className="settings-group-head">
           <h2 className="settings-group-title">Models</h2>
           <span className="settings-count">{settings.models.length}</span>
+          <InfoHint>Enabled models appear in the model picker in the chat window.</InfoHint>
           <span className="spacer" />
           <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
             <PlusIcon size={13} />
@@ -109,7 +111,6 @@ export function ModelsTab({
             ))
           )}
         </Card>
-        <p className="settings-group-hint">Enabled models appear in the model picker in the chat window.</p>
       </section>
 
       {error && (

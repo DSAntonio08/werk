@@ -19,7 +19,6 @@ export function App() {
   const [contextOpen, setContextOpen] = useState(false);
   /** undefined: not shown; null: creating a new project. */
   const [editingProject, setEditingProject] = useState<Project | null | undefined>(undefined);
-  const [draft, setDraft] = useState<{ text: string }>();
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
 
   const { settings, setSettings, workspace, session, transcript, send, answer, stop } = useAppState({
@@ -29,7 +28,6 @@ export function App() {
     onSessionShown: (_info, navigated) => {
       // Changing settings refreshes the session too; only navigating elsewhere should leave the settings page.
       if (navigated) setShowSettings(false);
-      setDraft(undefined);
       setEditingProject(undefined);
     },
   });
@@ -49,13 +47,9 @@ export function App() {
   const composer = (docked: boolean) => (
     <Composer
       docked={docked}
-      draft={draft}
       disabled={!ready}
       running={transcript.running}
-      onSend={(text) => {
-        setDraft(undefined);
-        void send(text);
-      }}
+      onSend={(text) => void send(text)}
       onStop={stop}
       left={
         <ComposerControls
@@ -165,9 +159,7 @@ export function App() {
             <NewThread
               project={project}
               recent={workspace.threads.filter((t) => t.projectId === project.id).slice(0, 4)}
-              sandbox={session.sandbox}
               composer={composer(false)}
-              onPick={(text) => setDraft({ text })}
             />
           ) : (
             <TranscriptView items={transcript.items} running={transcript.running} onAnswer={answer} />

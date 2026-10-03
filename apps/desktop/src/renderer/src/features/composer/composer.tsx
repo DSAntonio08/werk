@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
 import { ArrowUpIcon, StopIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -12,7 +12,6 @@ export function Composer({
   left,
   above,
   right,
-  draft,
   docked = true,
 }: {
   disabled: boolean;
@@ -25,20 +24,10 @@ export function Composer({
   above?: React.ReactNode;
   /** Status shown just before the send button, e.g. the context ring. */
   right?: React.ReactNode;
-  /** Text to place in the composer and focus, e.g. a picked starter prompt. */
-  draft?: { text: string };
   /** False when the composer sits in the page instead of the bottom dock. */
   docked?: boolean;
 }) {
   const [text, setText] = useState("");
-  const input = useRef<HTMLTextAreaElement>(null);
-  useEffect(() => {
-    if (!draft) return;
-    setText(draft.text);
-    const el = input.current;
-    el?.focus();
-    el?.setSelectionRange(draft.text.length, draft.text.length);
-  }, [draft]);
   const submit = () => {
     const t = text.trim();
     if (!t || running || disabled) return;
@@ -51,7 +40,6 @@ export function Composer({
       {above}
       <div className={cn("composer", disabled && "composer-disabled")}>
         <Textarea
-          ref={input}
           value={text}
           autoFocus={!docked}
           disabled={disabled}

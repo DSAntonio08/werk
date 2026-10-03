@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { applyTheme } from "@/lib/theme";
 import { App } from "./app/app";
-import "./styles.css";
+import "./styles/legacy/app.css";
 
 document.body.dataset.platform = window.rokura.platform;
 applyTheme();

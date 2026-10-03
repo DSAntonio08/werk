@@ -1,7 +1,7 @@
 import type { Project, ThreadSummary } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
-import { CheckIcon, ComposeIcon, FolderIcon, PlusIcon, SettingsIcon, ShieldIcon } from "@/components/icons";
+import { CheckIcon, ComposeIcon, FolderIcon, PlusIcon, SettingsIcon } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
@@ -12,27 +12,6 @@ const STEPS: { title: string; detail: string; icon: typeof FolderIcon }[] = [
   { title: "Add folders", detail: "Choose the folders Rokura can read and edit.", icon: FolderIcon },
   { title: "Describe a task", detail: "Say what you want done, in plain language.", icon: ComposeIcon },
   { title: "Review the changes", detail: "Look over what Rokura changed before you keep it.", icon: CheckIcon },
-];
-
-const STARTERS: { label: string; prompt: string }[] = [
-  {
-    label: "Explain the codebase",
-    prompt:
-      "Give me a tour of this codebase: its structure, entry points, and the key modules and how they fit together.",
-  },
-  {
-    label: "Find bugs",
-    prompt:
-      "Look through this project for likely bugs or unhandled edge cases, and explain the most important ones with suggested fixes.",
-  },
-  {
-    label: "Add tests",
-    prompt: "Find the most important code in this project that lacks tests, and write tests for it.",
-  },
-  {
-    label: "Suggest cleanups",
-    prompt: "Review this project for dead code, duplication, and unclear naming, and propose a short list of cleanups.",
-  },
 ];
 
 export function Welcome({ onCreateProject }: { onCreateProject: () => void }) {
@@ -118,16 +97,11 @@ export function StartError({
 export function NewThread({
   project,
   recent,
-  sandbox,
   composer,
-  onPick,
 }: {
   project: Project;
   recent: ThreadSummary[];
-  sandbox: string | null;
   composer: ReactNode;
-  /** Puts a starter prompt in the composer for the user to edit and send. */
-  onPick: (prompt: string) => void;
 }) {
   return (
     <div className="start">
@@ -145,14 +119,6 @@ export function NewThread({
 
       {composer}
 
-      <div className="start-starters">
-        {STARTERS.map((s) => (
-          <Button key={s.label} variant="outline" size="sm" onClick={() => onPick(s.prompt)}>
-            {s.label}
-          </Button>
-        ))}
-      </div>
-
       {recent.length > 0 && (
         <section className="start-recent">
           <h2 className="start-section">Recent</h2>
@@ -167,13 +133,6 @@ export function NewThread({
             ))}
           </ul>
         </section>
-      )}
-
-      {sandbox && (
-        <p className="start-sandbox">
-          <ShieldIcon size={12} />
-          {sandbox}
-        </p>
       )}
     </div>
   );
