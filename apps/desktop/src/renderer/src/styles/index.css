@@ -3,5 +3,4 @@
 @import "./base.css" layer(components);
 @import "./syntax.css" layer(components);
 @import "./legacy/projects.css";
-@import "./legacy/home.css";
 @import "./legacy/settings.css";
