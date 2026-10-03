@@ -17,7 +17,10 @@ function requireFolder(input: ProjectInput): ProjectInput {
 export function projectHandlers(ctx: AppContext): ProjectHandlers {
   const { store } = ctx;
   return {
-    getWorkspace: () => ctx.workspace(),
+    getWorkspace() {
+      ctx.syncFromDisk();
+      return ctx.workspace();
+    },
 
     async pickFolders() {
       const win = ctx.window.browserWindow;

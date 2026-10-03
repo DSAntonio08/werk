@@ -28,7 +28,7 @@ for (const id of PRESETS) {
           tool_call: m.tool_call,
           status: m.status,
           release_date: m.release_date,
-          modalities: { output: m.modalities?.output },
+          modalities: { input: m.modalities?.input, output: m.modalities?.output },
           limit: { context: m.limit?.context, output: m.limit?.output },
           cost: { input: m.cost?.input, output: m.cost?.output },
         },

@@ -1,4 +1,5 @@
 import {
+  Attachment,
   ClientMsg,
   type CoreEvent,
   type McpCatalog,
@@ -16,6 +17,7 @@ import {
   CredentialInput,
   CredentialUpdate,
   Id,
+  MessageInput,
   ModelUpdate,
   ProjectInput,
   SettingsUpdate,
@@ -66,7 +68,11 @@ export const invokes = {
   renameThread: returns()(z.tuple([Id, z.string().max(200)])),
   deleteThread: returns()(z.tuple([Id])),
   getSession: returns<SessionInfo>()(none),
+  /** Approvals and cancels. Messages go through `sendMessage`, which stores their attachments first. */
   send: returns()(z.tuple([ClientMsg])),
+  sendMessage: returns()(z.tuple([MessageInput])),
+  /** A small data URL of an attached image in a thread, or null when it can't be shown. */
+  attachmentPreview: returns<string | null>()(z.tuple([Id, Attachment.shape.id])),
   /** Any MCP request, as every client sends it; returns the view for the request's project, or the global one. */
   mcp: returns<McpView>()(z.tuple([McpRequest])),
   /** Known servers to add; answers at once, and `mcpChanged` follows when registry results or logos arrive. */
@@ -95,7 +101,11 @@ export type InvokeArgs<K extends InvokeName> = z.output<Invokes[K]["args"]>;
 export type InvokeResult<K extends InvokeName> = Invokes[K] extends InvokeDef<z.ZodTuple, infer R> ? R : never;
 
 /** The API the preload script exposes to the renderer as `window.rokura`. */
-export type RokuraApi = { platform: string } & {
+export type RokuraApi = {
+  platform: string;
+  /** The path of a dropped or picked file, or "" for one with no path, such as a pasted image. */
+  pathForFile(file: File): string;
+} & {
   [K in InvokeName]: (...args: z.input<Invokes[K]["args"]>) => Promise<InvokeResult<K>>;
 } & {
   [K in PushName as `on${Capitalize<K>}`]: (listener: (payload: Pushes[K]) => void) => () => void;

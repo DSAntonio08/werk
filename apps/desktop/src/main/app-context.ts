@@ -6,6 +6,7 @@ import {
   McpService,
   mergeExtraTools,
   type SettingsHost,
+  skillsForSession,
   snapshotCatalog,
 } from "@rokura/core";
 import type { McpRequest } from "@rokura/protocol";
@@ -57,8 +58,10 @@ export class AppContext {
       extraTools: async (projectId, threadId) => {
         const project = this.mcpProject(projectId) ?? { id: projectId, dirs: [] };
         const onChanged = (req: McpRequest) => invalidateSessions(this, req, project);
+        const [skills, mcp] = await Promise.all([skillsForSession(project.dirs), this.mcp.forSession(project)]);
         return mergeExtraTools(
-          await this.mcp.forSession(project),
+          skills,
+          mcp,
           appTools({ mcp: { service: this.mcp, project, onChanged }, settings: { host: this.settingsHost, threadId } }),
         );
       },
@@ -71,13 +74,19 @@ export class AppContext {
   }
 
   runtime(projectId: string, threadId: string | null) {
-    return resolveRuntime(this.settings, this.store, projectId, threadId);
+    return resolveRuntime(this.settings, this.store, this.catalog, projectId, threadId);
   }
 
   /** The project's folders, where its `.rokura/mcp.json` files and skills folders live. */
   mcpProject(projectId: string): McpProject | undefined {
     const project = this.store.project(projectId);
     return project && { id: project.id, dirs: sandboxMounts(project.artifacts).map((m) => m.path) };
+  }
+
+  /** Picks up what another running copy of the app saved, e.g. a stable build beside the dev server. */
+  syncFromDisk(): void {
+    this.store.refresh();
+    if (this.settings.refresh()) this.threads.invalidateAll();
   }
 
   workspace(): Workspace {

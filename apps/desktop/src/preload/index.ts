@@ -1,8 +1,11 @@
-import { contextBridge, type IpcRendererEvent, ipcRenderer } from "electron";
+import { contextBridge, type IpcRendererEvent, ipcRenderer, webUtils } from "electron";
 import type { RokuraApi } from "../shared/ipc";
 import { invokeChannels, pushChannels } from "../shared/ipc-channels";
 
-const api: Record<string, unknown> = { platform: process.platform };
+const api: Record<string, unknown> = {
+  platform: process.platform,
+  pathForFile: (file: File) => webUtils.getPathForFile(file),
+};
 
 for (const [name, channel] of Object.entries(invokeChannels)) {
   api[name] = (...args: unknown[]) => ipcRenderer.invoke(channel, ...args);

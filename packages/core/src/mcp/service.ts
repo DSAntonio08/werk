@@ -240,7 +240,7 @@ export class McpService {
   }
 
   /**
-   * The project's MCP tools, plus a note for the system prompt naming every server and its state,
+   * The project's MCP tools, plus a system prompt section naming every server and its state,
    * so the agent can say why one isn't working instead of searching the workspace for config files.
    */
   async forSession(project: McpProject): Promise<ExtraTools> {
@@ -264,12 +264,11 @@ export class McpService {
       }
     });
     if (lines.length === 0) return { tools };
-    const instructions = [
-      "# MCP servers",
-      "The user connected these MCP servers to Rokura. When asked about one, answer from this list; don't look for MCP config files in the workspace.",
+    const body = [
+      "The user connected these MCP servers to Rokura. Use their tools when a task involves their service. When asked about one, answer from this list; don't look for MCP config files in the workspace.",
       ...lines,
     ].join("\n");
-    return { tools, instructions };
+    return { tools, sections: [{ slot: "mcp", title: "MCP servers", body }] };
   }
 
   /**

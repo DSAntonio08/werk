@@ -75,7 +75,10 @@ export function settingsHandlers(ctx: AppContext): SettingsHandlers {
   };
 
   return {
-    getSettings: publicSettings,
+    getSettings() {
+      ctx.syncFromDisk();
+      return publicSettings();
+    },
 
     settings: apply,
 

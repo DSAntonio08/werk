@@ -66,6 +66,7 @@ const catalog: Catalog = {
         maxOutput: 0,
         reasoning,
         releaseDate: "2026-05-01",
+        input: [],
       },
       {
         id: "claude-opus-4-5",
@@ -75,6 +76,7 @@ const catalog: Catalog = {
         maxOutput: 0,
         reasoning,
         releaseDate: "2025-11-01",
+        input: [],
       },
       {
         id: "claude-opus-5",
@@ -84,6 +86,7 @@ const catalog: Catalog = {
         maxOutput: 0,
         reasoning,
         releaseDate: "2026-02-01",
+        input: [],
       },
     ],
   },
@@ -101,6 +104,7 @@ const catalog: Catalog = {
         maxOutput: 0,
         reasoning: null,
         releaseDate: "2026-04-01",
+        input: [],
       },
     ],
   },

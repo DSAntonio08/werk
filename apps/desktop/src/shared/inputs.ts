@@ -1,4 +1,4 @@
-import { ApprovalPolicy } from "@rokura/protocol";
+import { ApprovalPolicy, MAX_ATTACHMENTS } from "@rokura/protocol";
 import { z } from "zod";
 
 export { AddModelInput, CredentialInput, CredentialUpdate, ModelUpdate } from "@rokura/protocol";
@@ -26,6 +26,24 @@ export const ArtifactInput = z.discriminatedUnion("kind", [
   }),
 ]);
 export type ArtifactInput = z.infer<typeof ArtifactInput>;
+
+export const MAX_ATTACHMENT_BYTES = 20 * 1024 * 1024;
+
+/** A file to attach: one on disk, which main reads itself, or pasted bytes that have no path. */
+export const AttachmentInput = z.union([
+  z.strictObject({ path: text(4096).refine(isAbsolutePath, "An attachment needs an absolute path.") }),
+  z.strictObject({
+    name: text(500),
+    mediaType: text(200),
+    data: z.instanceof(Uint8Array).refine((d) => d.byteLength <= MAX_ATTACHMENT_BYTES, "The file is over 20 MB."),
+  }),
+]);
+export type AttachmentInput = z.infer<typeof AttachmentInput>;
+
+export const MessageInput = z
+  .strictObject({ text: text(200_000), attachments: z.array(AttachmentInput).max(MAX_ATTACHMENTS) })
+  .refine((m) => m.text.trim() || m.attachments.length, "A message needs text or an attachment.");
+export type MessageInput = z.infer<typeof MessageInput>;
 
 export const ProjectInput = z.strictObject({
   name: text(200),

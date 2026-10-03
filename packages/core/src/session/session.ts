@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import {
   type ApprovalPolicy,
+  type Attachment,
   ClientMsg,
   type CoreEvent,
   type CoreEventInput,
@@ -9,11 +10,12 @@ import {
 } from "@rokura/protocol";
 import type { Sandbox } from "@rokura/sandbox";
 import { type LanguageModel, type ModelMessage, streamText, type ToolResultPart } from "ai";
-import { contextBreakdown, type PromptSizes, promptSizes } from "../context/context-breakdown.ts";
-import { buildSystemPrompt } from "../context/system-prompt.ts";
+import { contextBreakdown, type PromptSizes, promptSizes, toolSizes } from "../context/context-breakdown.ts";
+import { buildSystemPrompt, type PromptSection } from "../context/system-prompt.ts";
 import type { ProviderOptions } from "../models/model-config.ts";
 import type { Gate, ToolContext, ToolResult } from "../tools/define-tool.ts";
-import { builtinTools, modelToolSet, type Tools, toolDefinitionChars } from "../tools/registry.ts";
+import { builtinTools, modelToolSet, type Tools } from "../tools/registry.ts";
+import { type AttachmentReader, type ModelInputs, resolveAttachments, userContent } from "./attachments.ts";
 
 /** Cap on tool output copied into events, so large reads don't flood clients. */
 const MAX_EVENT_OUTPUT = 50_000;
@@ -33,21 +35,25 @@ export interface SessionOptions {
   firstSeq?: number;
   /** Tools beyond the built-in ones, such as MCP tools, loaded when the first turn starts. */
   loadTools?: () => Promise<ExtraTools>;
+  /** Reads attached files. Without it, messages with attachments are refused. */
+  readAttachment?: AttachmentReader;
+  /** What the model accepts beyond text; other attachments reach it as text or as a note naming the file. */
+  modelInputs?: ModelInputs;
   onEvent: (event: CoreEvent) => void;
 }
 
 export interface ExtraTools {
   tools: Tools;
-  /** What the model should know about where these tools come from, added to the system prompt. */
-  instructions?: string;
+  /** What the model should know about where these tools come from, placed in the system prompt by slot. */
+  sections?: PromptSection[];
 }
 
 const NO_EXTRA_TOOLS: ExtraTools = { tools: {} };
 
-/** Several sources of extra tools as one; instructions are joined in order. */
+/** Several sources of extra tools as one. */
 export function mergeExtraTools(...parts: ExtraTools[]): ExtraTools {
-  const instructions = parts.flatMap((p) => (p.instructions ? [p.instructions] : [])).join("\n\n");
-  return { tools: Object.assign({}, ...parts.map((p) => p.tools)), ...(instructions ? { instructions } : {}) };
+  const sections = parts.flatMap((p) => p.sections ?? []);
+  return { tools: Object.assign({}, ...parts.map((p) => p.tools)), ...(sections.length ? { sections } : {}) };
 }
 
 type ApprovalDecision = { approved: boolean; note?: string; revised?: PendingAction };
@@ -62,9 +68,12 @@ interface PendingCall {
 export class Session {
   readonly id: string;
   private readonly opts: Required<
-    Omit<SessionOptions, "id" | "history" | "firstSeq" | "providerOptions" | "loadTools">
+    Omit<
+      SessionOptions,
+      "id" | "history" | "firstSeq" | "providerOptions" | "loadTools" | "readAttachment" | "modelInputs"
+    >
   > &
-    Pick<SessionOptions, "providerOptions" | "loadTools">;
+    Pick<SessionOptions, "providerOptions" | "loadTools" | "readAttachment" | "modelInputs">;
   private readonly messages: ModelMessage[] = [];
   private readonly approvals = new Map<string, (d: ApprovalDecision) => void>();
   private tools: Tools = builtinTools;
@@ -98,7 +107,7 @@ export class Session {
     const msg = ClientMsg.parse(raw);
     switch (msg.type) {
       case "session.message":
-        return this.runTurn(msg.text);
+        return this.runTurn(msg.text, msg.attachments ?? []);
       case "approval.respond":
         this.approvals.get(msg.requestId)?.({
           approved: msg.decision === "approve",
@@ -113,7 +122,7 @@ export class Session {
     }
   }
 
-  /** Loads the extra tools and their instructions again when the next turn starts, e.g. after MCP servers changed. */
+  /** Loads the extra tools and their prompt sections again when the next turn starts, e.g. after MCP servers changed. */
   reloadTools(): void {
     this.toolsStale = true;
   }
@@ -128,25 +137,34 @@ export class Session {
     this.opts.onEvent({ ...event, sessionId: this.id, seq: this.seq++ } as CoreEvent);
   }
 
-  private async runTurn(text: string): Promise<void> {
+  private async runTurn(text: string, attachments: Attachment[]): Promise<void> {
     if (this.running) throw new Error("A turn is already running in this session");
+    const read = this.opts.readAttachment;
+    if (attachments.length && !read) throw new Error("This session can't receive attachments");
     const abort = new AbortController();
     this.abort = abort;
     const usage: Usage = { inputTokens: 0, outputTokens: 0 };
 
-    this.emit({ type: "turn.started", text });
-    this.messages.push({ role: "user", content: text });
+    this.emit({ type: "turn.started", text, ...(attachments.length ? { attachments } : {}) });
 
     try {
+      const inputs = this.opts.modelInputs ?? { image: true, pdf: false };
+      this.messages.push({ role: "user", content: read ? await userContent(text, attachments, read, inputs) : text });
       if (!this.systemPrompt || this.toolsStale) {
         this.toolsStale = false;
-        const [built, extra] = await Promise.all([
-          buildSystemPrompt(this.opts.sandbox, this.opts.policy),
-          this.opts.loadTools?.() ?? NO_EXTRA_TOOLS,
-        ]);
+        const extra = await (this.opts.loadTools?.() ?? NO_EXTRA_TOOLS);
+        const built = await buildSystemPrompt(this.opts.sandbox, this.opts.policy, extra.sections);
         this.tools = { ...extra.tools, ...builtinTools };
-        this.systemPrompt = extra.instructions ? `${built.prompt}\n\n${extra.instructions}` : built.prompt;
-        this.promptSizes = { ...promptSizes(built), tools: toolDefinitionChars(this.tools) };
+        this.systemPrompt = built.prompt;
+        const prompt = promptSizes(built, extra.sections);
+        const toolParts = toolSizes(this.tools);
+        this.promptSizes = {
+          ...prompt,
+          ...toolParts,
+          // The skills and MCP prompt sections count with the tool definitions they describe.
+          skills: (prompt.skills ?? 0) + (toolParts.skills ?? 0),
+          mcp: (prompt.mcp ?? 0) + (toolParts.mcp ?? 0),
+        };
       }
 
       for (let step = 0; step < this.opts.maxSteps; step++) {
@@ -175,7 +193,9 @@ export class Session {
       model: this.opts.model,
       providerOptions: this.opts.providerOptions,
       system: this.systemPrompt,
-      messages: this.messages,
+      messages: this.opts.readAttachment
+        ? await resolveAttachments(this.messages, this.opts.readAttachment)
+        : this.messages,
       tools: modelToolSet(this.tools),
       abortSignal: signal,
     });

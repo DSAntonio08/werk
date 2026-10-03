@@ -26,6 +26,8 @@ export const invokeChannels = {
   deleteThread: "thread:delete",
   getSession: "session:get",
   send: "session:send",
+  sendMessage: "session:send-message",
+  attachmentPreview: "attachment:preview",
   mcp: "mcp:request",
   mcpCatalog: "mcp:catalog",
   skills: "skills:list",

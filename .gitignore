@@ -1,6 +1,7 @@
 node_modules/
 dist/
 out/
+.stable/
 .turbo/
 .env
 .env.local

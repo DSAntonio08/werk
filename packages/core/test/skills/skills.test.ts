@@ -69,23 +69,17 @@ test("skills are listed per root, by name, once each, with broken ones as proble
   writeSkill(path.join(home, ".agents", "skills"), "alpha", "---\nname: alpha\ndescription: First by name.\n---\n");
   writeSkill(path.join(home, ".agents", "skills"), "broken", "no frontmatter");
   mkdirSync(path.join(home, ".agents", "skills", "not-a-skill"));
-  mkdirSync(path.join(home, ".claude", "skills"), { recursive: true });
-  symlinkSync(path.join(home, ".agents", "skills", "alpha"), path.join(home, ".claude", "skills", "alpha"));
-  writeSkill(path.join(project, ".rokura", "skills"), "deploy", "---\ndescription: Ships it.\n---\n");
+  mkdirSync(path.join(project, ".agents", "skills"), { recursive: true });
+  symlinkSync(path.join(home, ".agents", "skills", "alpha"), path.join(project, ".agents", "skills", "alpha"));
+  writeSkill(path.join(project, ".agents", "skills"), "deploy", "---\ndescription: Ships it.\n---\n");
+  // Only .agents/skills counts.
+  writeSkill(path.join(home, ".rokura", "skills"), "rokura-only", "---\ndescription: Ignored.\n---\n");
+  writeSkill(path.join(project, ".claude", "skills"), "claude-only", "---\ndescription: Ignored.\n---\n");
 
   const roots = skillRoots([project], home);
   assert.deepEqual(
     roots.map((r) => r.label),
-    [
-      "~/.rokura/skills",
-      "~/.agents/skills",
-      "~/.claude/skills",
-      "~/.cursor/skills",
-      ".rokura/skills",
-      ".agents/skills",
-      ".claude/skills",
-      ".cursor/skills",
-    ],
+    ["~/.agents/skills", ".agents/skills"],
   );
 
   const view = await listSkills("p1", roots);
@@ -94,14 +88,14 @@ test("skills are listed per root, by name, once each, with broken ones as proble
     [
       ["alpha", "global", "~/.agents/skills"],
       ["zeta", "global", "~/.agents/skills"],
-      ["deploy", "project", ".rokura/skills"],
+      ["deploy", "project", ".agents/skills"],
     ],
   );
   assert.deepEqual(
     view.problems.map((p) => path.basename(path.dirname(p.file))),
     ["broken"],
   );
-  assert.equal(view.projectFolders.length, 4);
+  assert.equal(view.projectFolders.length, 1);
 
   // The home folder added as a project folder doesn't list its skills twice.
   assert.ok(skillRoots([home], home).every((r) => r.scope === "global"));

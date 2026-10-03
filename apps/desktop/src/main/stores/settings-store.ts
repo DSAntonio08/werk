@@ -27,6 +27,7 @@ import type {
   SettingsUpdate,
 } from "../../shared/inputs";
 import type { AppSettings, CredentialSummary, ModelSummary, ProviderSummary } from "../../shared/types";
+import { fileVersion } from "./file-version";
 
 /** Providers that always show up in Settings so their key can be added before any model is. */
 export const PRESET_PROVIDERS = ["anthropic", "openai"] as const;
@@ -66,17 +67,35 @@ const DEFAULTS: StoredSettings = { version: VERSION, policy: "ask", credentials:
 export class SettingsStore {
   private readonly file = join(app.getPath("userData"), "settings.json");
   private data: StoredSettings;
+  /** The version of the file this copy last read or wrote. */
+  private version = 0;
 
   constructor() {
     this.data = { ...DEFAULTS, credentials: [], models: [] };
-    let loaded = false;
-    if (existsSync(this.file)) {
-      try {
-        this.data = { ...this.data, version: 1, ...JSON.parse(readFileSync(this.file, "utf8")) };
-        loaded = true;
-      } catch {}
+    if (existsSync(this.file)) this.load();
+  }
+
+  /** Picks up what another running copy of the app saved. Returns whether anything changed. */
+  refresh(): boolean {
+    if (fileVersion(this.file) === this.version) return false;
+    return this.load();
+  }
+
+  private load(): boolean {
+    this.version = fileVersion(this.file);
+    try {
+      this.data = {
+        ...DEFAULTS,
+        credentials: [],
+        models: [],
+        version: 1,
+        ...JSON.parse(readFileSync(this.file, "utf8")),
+      };
+    } catch {
+      return false;
     }
-    if (loaded && this.data.version < VERSION) this.migrate();
+    if (this.data.version < VERSION) this.migrate();
+    return true;
   }
 
   get policy(): ApprovalPolicy {
@@ -132,6 +151,7 @@ export class SettingsStore {
   }
 
   update(u: SettingsUpdate): void {
+    this.refresh();
     if (u.policy !== undefined) this.data.policy = u.policy;
     if (u.defaultModelId !== undefined && this.model(u.defaultModelId)) this.data.defaultModelId = u.defaultModelId;
     this.save();
@@ -139,6 +159,7 @@ export class SettingsStore {
 
   /** Saves a credential and connects the models of its provider that have none yet. */
   addCredential(input: CredentialInput, providers: ProviderSummary[]): string {
+    this.refresh();
     const apiKey = input.apiKey?.trim();
     if (!apiKey) throw new Error("Enter an API key.");
     const provider = providers.find((p) => p.id === input.providerId);
@@ -173,6 +194,7 @@ export class SettingsStore {
   }
 
   updateCredential(id: string, u: CredentialUpdate): void {
+    this.refresh();
     const credential = this.data.credentials.find((c) => c.id === id);
     if (!credential) throw new Error("Credential not found.");
     if (u.name?.trim()) credential.name = u.name.trim();
@@ -191,6 +213,7 @@ export class SettingsStore {
 
   /** Deletes a credential; the models that used it stay enabled but have nothing to connect with. */
   removeCredential(id: string): void {
+    this.refresh();
     this.data.credentials = this.data.credentials.filter((c) => c.id !== id);
     for (const m of this.data.models) if (m.credentialId === id) delete m.credentialId;
     this.save();
@@ -198,6 +221,7 @@ export class SettingsStore {
 
   /** Enables models; ones already enabled are skipped. Returns the ids that were added. */
   addModels(inputs: AddModelInput[], catalog: Catalog): string[] {
+    this.refresh();
     const added: string[] = [];
     for (const input of inputs) {
       let config: ModelConfig | undefined;
@@ -236,6 +260,7 @@ export class SettingsStore {
   }
 
   updateModel(id: string, u: ModelUpdate): void {
+    this.refresh();
     const model = this.data.models.find((m) => m.id === id);
     if (!model) throw new Error("Model not found.");
     if (u.effort !== undefined) {
@@ -262,6 +287,7 @@ export class SettingsStore {
   }
 
   removeModel(id: string): void {
+    this.refresh();
     this.data.models = this.data.models.filter((m) => m.id !== id);
     if (this.data.defaultModelId === id) this.data.defaultModelId = this.data.models[0]?.id ?? null;
     this.save();
@@ -275,6 +301,7 @@ export class SettingsStore {
       return Object.hasOwn(secrets, name) ? this.decrypt(secrets[name]) : undefined;
     },
     set: (name, value) => {
+      this.refresh();
       const secrets = { ...this.data.mcpSecrets };
       if (value) secrets[name] = this.encrypt(value)!;
       else delete secrets[name];
@@ -289,6 +316,7 @@ export class SettingsStore {
       return Object.hasOwn(saved, key) ? this.decrypt(saved[key]) : undefined;
     },
     set: (key, value) => {
+      this.refresh();
       const saved = { ...this.data.mcpAuth };
       if (value) saved[key] = this.encrypt(value)!;
       else delete saved[key];
@@ -401,6 +429,7 @@ export class SettingsStore {
 
   private save(): void {
     writeFileSync(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    this.version = fileVersion(this.file);
   }
 
   private encrypt(value: string): string | undefined {

@@ -21,6 +21,11 @@
     "tool_call": true,
     "release_date": "2025-10-15",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -55,6 +60,11 @@
     "tool_call": true,
     "release_date": "2025-11-24",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -81,6 +91,11 @@
     "tool_call": true,
     "release_date": "2025-09-29",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -113,6 +128,11 @@
     "tool_call": true,
     "release_date": "2026-09-22",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -145,6 +165,11 @@
     "tool_call": true,
     "release_date": "2026-09-01",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -179,6 +204,11 @@
     "tool_call": true,
     "release_date": "2025-11-24",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -211,6 +241,11 @@
     "tool_call": true,
     "release_date": "2026-07-24",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -243,6 +278,11 @@
     "tool_call": true,
     "release_date": "2026-06-07",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -275,6 +315,11 @@
     "tool_call": true,
     "release_date": "2026-05-28",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -301,6 +346,11 @@
     "tool_call": true,
     "release_date": "2025-09-29",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -336,6 +386,11 @@
     "tool_call": true,
     "release_date": "2026-06-29",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -371,6 +426,11 @@
     "tool_call": true,
     "release_date": "2026-02-04",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -397,6 +457,11 @@
     "tool_call": true,
     "release_date": "2025-10-15",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -432,6 +497,11 @@
     "tool_call": true,
     "release_date": "2026-02-17",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -464,6 +534,11 @@
     "tool_call": true,
     "release_date": "2026-09-28",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -496,6 +571,11 @@
     "tool_call": true,
     "release_date": "2026-04-14",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -527,6 +607,10 @@
     "tool_call": false,
     "release_date": "2025-12-16",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text",
       "image"
@@ -557,6 +641,11 @@
     "tool_call": true,
     "release_date": "2026-03-05",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -587,6 +676,10 @@
     "tool_call": true,
     "release_date": "2026-03-05",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -608,6 +701,9 @@
     "status": "deprecated",
     "release_date": "2023-03-01",
     "modalities": {
+     "input": [
+      "text"
+     ],
      "output": [
       "text"
      ]
@@ -638,6 +734,11 @@
     "tool_call": true,
     "release_date": "2026-04-23",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -658,6 +759,9 @@
     "tool_call": false,
     "release_date": "2024-01-25",
     "modalities": {
+     "input": [
+      "text"
+     ],
      "output": [
       "text"
      ]
@@ -690,6 +794,10 @@
     "tool_call": true,
     "release_date": "2026-03-17",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -722,6 +830,11 @@
     "tool_call": true,
     "release_date": "2026-07-06",
     "modalities": {
+     "input": [
+      "text",
+      "audio",
+      "image"
+     ],
      "output": [
       "text",
       "audio"
@@ -744,6 +857,10 @@
     "status": "deprecated",
     "release_date": "2024-05-13",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -764,6 +881,11 @@
     "tool_call": true,
     "release_date": "2024-05-13",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -795,6 +917,10 @@
     "tool_call": true,
     "release_date": "2025-08-07",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -815,6 +941,10 @@
     "tool_call": false,
     "release_date": "2026-04-21",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "image"
      ]
@@ -845,6 +975,10 @@
     "tool_call": true,
     "release_date": "2025-12-11",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -876,6 +1010,10 @@
     "status": "deprecated",
     "release_date": "2025-04-16",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -907,6 +1045,9 @@
     "status": "deprecated",
     "release_date": "2024-12-20",
     "modalities": {
+     "input": [
+      "text"
+     ],
      "output": [
       "text"
      ]
@@ -927,6 +1068,9 @@
     "tool_call": false,
     "release_date": "2022-12-15",
     "modalities": {
+     "input": [
+      "text"
+     ],
      "output": [
       "text"
      ]
@@ -948,6 +1092,9 @@
     "status": "deprecated",
     "release_date": "2023-11-06",
     "modalities": {
+     "input": [
+      "text"
+     ],
      "output": [
       "text"
      ]
@@ -980,6 +1127,11 @@
     "tool_call": true,
     "release_date": "2026-02-05",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1001,6 +1153,10 @@
     "status": "deprecated",
     "release_date": "2025-04-14",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1032,6 +1188,10 @@
     "tool_call": true,
     "release_date": "2025-08-07",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1065,6 +1225,11 @@
     "tool_call": true,
     "release_date": "2026-07-09",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1094,6 +1259,10 @@
     "status": "deprecated",
     "release_date": "2025-12-11",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1125,6 +1294,11 @@
     "status": "deprecated",
     "release_date": "2024-12-05",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1153,6 +1327,10 @@
     "tool_call": true,
     "release_date": "2025-10-06",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1185,6 +1363,11 @@
     "tool_call": true,
     "release_date": "2026-02-05",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1217,6 +1400,11 @@
     "tool_call": true,
     "release_date": "2026-09-29",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1237,6 +1425,9 @@
     "tool_call": false,
     "release_date": "2024-01-25",
     "modalities": {
+     "input": [
+      "text"
+     ],
      "output": [
       "text"
      ]
@@ -1257,6 +1448,10 @@
     "tool_call": true,
     "release_date": "2024-08-06",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1289,6 +1484,11 @@
     "tool_call": true,
     "release_date": "2026-09-04",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1320,6 +1520,10 @@
     "tool_call": true,
     "release_date": "2025-11-13",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1340,6 +1544,11 @@
     "tool_call": true,
     "release_date": "2024-07-18",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1370,6 +1579,10 @@
     "tool_call": true,
     "release_date": "2025-06-10",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1391,6 +1604,10 @@
     "status": "deprecated",
     "release_date": "2025-04-24",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "image"
      ]
@@ -1421,6 +1638,11 @@
     "tool_call": true,
     "release_date": "2026-08-07",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1453,6 +1675,10 @@
     "tool_call": true,
     "release_date": "2026-03-17",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1486,6 +1712,11 @@
     "tool_call": true,
     "release_date": "2026-07-09",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1518,6 +1749,10 @@
     "tool_call": true,
     "release_date": "2025-12-11",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1550,6 +1785,11 @@
     "tool_call": true,
     "release_date": "2026-04-23",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1570,6 +1810,11 @@
     "tool_call": true,
     "release_date": "2025-04-14",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1590,6 +1835,10 @@
     "tool_call": true,
     "release_date": "2024-11-20",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1610,6 +1859,11 @@
     "tool_call": true,
     "release_date": "2025-04-14",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1643,6 +1897,11 @@
     "tool_call": true,
     "release_date": "2026-09-22",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1664,6 +1923,10 @@
     "status": "deprecated",
     "release_date": "2026-03-03",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1684,6 +1947,10 @@
     "tool_call": false,
     "release_date": "2025-09-26",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text",
       "image"
@@ -1702,6 +1969,10 @@
     "tool_call": false,
     "release_date": "2025-11-25",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text",
       "image"
@@ -1733,6 +2004,11 @@
     "tool_call": true,
     "release_date": "2026-07-09",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1754,6 +2030,10 @@
     "status": "deprecated",
     "release_date": "2023-11-06",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1787,6 +2067,10 @@
     "tool_call": true,
     "release_date": "2026-08-07",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1817,6 +2101,11 @@
     "tool_call": true,
     "release_date": "2025-04-16",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1848,6 +2137,10 @@
     "tool_call": true,
     "release_date": "2025-08-07",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]
@@ -1881,6 +2174,11 @@
     "tool_call": true,
     "release_date": "2026-07-09",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1914,6 +2212,11 @@
     "tool_call": true,
     "release_date": "2026-09-22",
     "modalities": {
+     "input": [
+      "text",
+      "image",
+      "pdf"
+     ],
      "output": [
       "text"
      ]
@@ -1945,6 +2248,10 @@
     "status": "deprecated",
     "release_date": "2025-03-19",
     "modalities": {
+     "input": [
+      "text",
+      "image"
+     ],
      "output": [
       "text"
      ]

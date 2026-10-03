@@ -26,16 +26,18 @@ export const builtinTools: Tools = Object.fromEntries(
   Object.entries(tools).map(([name, def]) => [name, toolFromDef(def as Parameters<typeof toolFromDef>[0])]),
 );
 
+/** Size of one tool definition as serialized for the model. */
+export function toolDefinitionSize(name: string, t: Tool): number {
+  return JSON.stringify({ name, description: t.description, input_schema: t.jsonSchema }).length;
+}
+
 const definitionChars = new WeakMap<Tools, number>();
 
 /** Size of the tool definitions as serialized for the model: name, description and JSON schema. */
 export function toolDefinitionChars(set: Tools = builtinTools): number {
   let chars = definitionChars.get(set);
   if (chars === undefined) {
-    chars = Object.entries(set).reduce(
-      (sum, [name, t]) => sum + JSON.stringify({ name, description: t.description, input_schema: t.jsonSchema }).length,
-      0,
-    );
+    chars = Object.entries(set).reduce((sum, [name, t]) => sum + toolDefinitionSize(name, t), 0);
     definitionChars.set(set, chars);
   }
   return chars;

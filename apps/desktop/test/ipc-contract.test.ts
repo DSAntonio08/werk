@@ -83,6 +83,23 @@ test("session messages use the protocol schema", () => {
   assert.deepEqual(parse("send", { type: "session.cancel" }), [{ type: "session.cancel" }]);
 });
 
+test("attachments are absolute paths or bounded pasted bytes", () => {
+  const send = (attachments: unknown[], text = "") => parse("sendMessage", { text, attachments });
+  assert.ok(send([{ path: "/Users/me/a.png" }]));
+  assert.ok(send([{ name: "pasted.png", mediaType: "image/png", data: new Uint8Array(3) }]));
+  assert.throws(() => send([]));
+  assert.throws(() => send([{ path: "a.png" }]));
+  assert.throws(() => send([{ path: "/a.png", data: new Uint8Array(1) }]));
+  assert.throws(() => send([{ name: "x", mediaType: "image/png", data: new Uint8Array(20 * 1024 * 1024 + 1) }]));
+  assert.throws(() =>
+    send(
+      Array.from({ length: 11 }, () => ({ path: "/a.png" })),
+      "hi",
+    ),
+  );
+  assert.throws(() => parse("attachmentPreview", "thread", "../../etc/passwd"));
+});
+
 test("an approval may carry the proposal as the user changed it, validated like any MCP request", () => {
   const answer = (request: unknown) =>
     parse("send", {

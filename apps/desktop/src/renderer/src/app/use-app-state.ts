@@ -1,5 +1,6 @@
 import type { AppSettings, SessionInfo, Workspace } from "@shared/types";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
+import { type PendingAttachment, toAttachmentInputs } from "@/features/composer";
 import { type Answer, emptyTranscript, reduce } from "@/features/transcript";
 import { ipcErrorMessage } from "@/lib/ipc-error";
 
@@ -56,9 +57,9 @@ export function useAppState(callbacks: Callbacks) {
     };
   }, []);
 
-  const send = useCallback(async (text: string) => {
+  const send = useCallback(async (text: string, attachments: PendingAttachment[]) => {
     try {
-      await window.rokura.send({ type: "session.message", text });
+      await window.rokura.sendMessage({ text, attachments: await toAttachmentInputs(attachments) });
     } catch (err) {
       dispatch({ type: "error", text: ipcErrorMessage(err) });
     }

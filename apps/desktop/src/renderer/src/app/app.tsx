@@ -1,8 +1,9 @@
 import type { Project } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useState } from "react";
+import { PaperclipIcon } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Composer, ComposerControls, ComposerDock } from "@/features/composer";
+import { Composer, ComposerControls, ComposerDock, useAttachments, useFileDrop } from "@/features/composer";
 import { ContextPanel, ContextToggle } from "@/features/context-meter";
 import { NewThread, StartError, Welcome } from "@/features/home";
 import { McpIconsContext, useMcpIcons } from "@/features/mcp";
@@ -20,6 +21,8 @@ export function App() {
   const [editor, setEditor] = useProjectEditor();
   const [contextOpen, setContextOpen] = useState(false);
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
+  const attachments = useAttachments();
+  const drop = useFileDrop(attachments.add);
 
   const { settings, setSettings, workspace, session, transcript, send, answer, stop } = useAppState({
     onSettingsLoaded: (s) => {
@@ -30,6 +33,7 @@ export function App() {
       if (!navigated) return;
       setShowSettings(false);
       setEditor(undefined);
+      attachments.clear();
     },
   });
   const mcpIcons = useMcpIcons(session?.projectId ?? undefined);
@@ -52,6 +56,7 @@ export function App() {
   const thread = workspace.threads.find((t) => t.id === session.threadId);
   const ready = Boolean(project && !session.error);
   const showingProjectPage = editingProject !== undefined || showSettings;
+  const canAttach = ready && !showingProjectPage;
   // Settings overlays the current view, so closing it returns to where the user was.
   const openSettings = () => setShowSettings(true);
   const newThread = () => project && void window.rokura.newThread(project.id);
@@ -71,7 +76,8 @@ export function App() {
       docked={docked}
       disabled={!ready}
       running={transcript.running}
-      onSend={(text) => void send(text)}
+      attachments={attachments}
+      onSend={(text, files) => void send(text, files)}
       onStop={stop}
       left={
         <ComposerControls
@@ -133,7 +139,19 @@ export function App() {
       </div>
 
       {/* The background shorthand also overrides the paper layers the mailchimp theme gives [data-chrome]. */}
-      <div data-chrome="main" className="flex min-w-0 flex-1 flex-col [background:var(--color-surface-soft)]">
+      <div
+        data-chrome="main"
+        className="relative flex min-w-0 flex-1 flex-col [background:var(--color-surface-soft)]"
+        {...(canAttach ? drop.handlers : {})}
+      >
+        {canAttach && drop.dragging && (
+          <div className="pointer-events-none absolute inset-0 z-50 flex animate-in items-center justify-center bg-surface-soft/50 duration-150 fade-in-0 supports-backdrop-filter:backdrop-blur-[1.5px]">
+            <div className="flex animate-in items-center gap-2 rounded-full bg-surface py-2 pr-4 pl-3 type-small text-ink shadow-(--shadow-md) ring-1 ring-hairline duration-200 ease-out zoom-in-95 slide-in-from-bottom-1">
+              <PaperclipIcon size={14} className="text-muted-ink" />
+              Drop to attach
+            </div>
+          </div>
+        )}
         <Titlebar
           sidebarOpen={sidebarOpen}
           settingsTab={showSettings ? settingsTab : null}

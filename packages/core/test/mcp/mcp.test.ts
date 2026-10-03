@@ -204,7 +204,7 @@ test("a server that answers 401 asks for a sign-in, unless a token header was se
     assert.equal(token?.state, "error");
     assert.match(token?.error ?? "", /check the Authorization header/);
     assert.match(
-      (await service.forSession(project)).instructions ?? "",
+      (await service.forSession(project)).sections?.[0]?.body ?? "",
       /oauth: not connected until the user signs in/,
     );
   } finally {
@@ -300,8 +300,9 @@ test("the agent is told about servers that couldn't start, so it can explain ins
   writeJson(globalFile, { mcpServers: { broken: { command: "rokura-no-such-command" } } });
   writeJson(projectFile(), { mcpServers: { waiting: server() } });
 
-  const { tools, instructions } = await service.forSession(project);
+  const { tools, sections } = await service.forSession(project);
   assert.deepEqual(tools, {});
-  assert.match(instructions ?? "", /- broken: couldn't start \(Command not found.*Rokura's settings/);
-  assert.match(instructions ?? "", /- waiting: not started; the user must trust/);
+  const body = sections?.[0]?.body ?? "";
+  assert.match(body, /- broken: couldn't start \(Command not found.*Rokura's settings/);
+  assert.match(body, /- waiting: not started; the user must trust/);
 });

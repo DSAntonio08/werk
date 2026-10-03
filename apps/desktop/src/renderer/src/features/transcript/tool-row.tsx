@@ -1,7 +1,7 @@
 import { parseMcpToolName, toolCallSubject } from "@rokura/protocol";
 import { CodeBlock, CodePre, languageFor } from "@/components/code-block";
 import { FileTree } from "@/components/file-tree";
-import { CheckIcon, ChevronRightIcon, SpinnerIcon, XIcon } from "@/components/icons";
+import { ChevronRightIcon, SpinnerIcon, XIcon } from "@/components/icons";
 import { McpLogo } from "@/features/mcp";
 import { cn } from "@/lib/utils";
 import { APP_TOOL_LABELS } from "./group-items";
@@ -25,40 +25,32 @@ const capitalize = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   const mcp = parseMcpToolName(item.tool);
   const appLabel = APP_TOOL_LABELS[item.tool];
-  const icon =
-    item.status === "running" ? (
-      <SpinnerIcon size={12} />
-    ) : item.status === "ok" ? (
-      <CheckIcon size={12} />
-    ) : (
-      <XIcon size={12} />
-    );
   return (
     <details className="group/tool type-small">
       <summary className="group/summary flex cursor-pointer list-none items-center gap-2 rounded-(--radius-sm) py-1.5 pr-2.5 pl-1.5 text-muted-ink transition-[background-color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-soft [&::-webkit-details-marker]:hidden">
-        <span
-          className={cn(
-            "inline-flex size-5 shrink-0 items-center justify-center rounded-full",
-            item.status === "ok"
-              ? "bg-success-soft text-success-ink"
-              : item.status === "error"
-                ? "bg-warning-soft text-warning-ink"
-                : "bg-surface-card text-muted-ink",
-          )}
-        >
-          {icon}
-        </span>
+        {item.status !== "ok" && (
+          <span
+            className={cn(
+              "inline-flex size-5 shrink-0 items-center justify-center rounded-full",
+              item.status === "error" ? "bg-warning-soft text-warning-ink" : "bg-surface-card text-muted-ink",
+            )}
+          >
+            {item.status === "running" ? <SpinnerIcon size={12} /> : <XIcon size={12} />}
+          </span>
+        )}
         {mcp ? (
-          <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] text-ink">
+          <span className="inline-flex shrink-0 items-center gap-1.5 text-[12.5px] font-semibold text-ink">
             <McpLogo server={mcp.server} />
             {mcp.tool}
           </span>
         ) : appLabel ? (
-          <span className="min-w-0 truncate text-[12.5px] text-ink">{item.summary ?? capitalize(appLabel)}</span>
+          <span className="min-w-0 truncate text-[12.5px] font-semibold text-ink">
+            {item.summary ?? capitalize(appLabel)}
+          </span>
         ) : (
-          <span className="font-mono text-[12.5px] text-ink">{item.tool}</span>
+          <span className="font-mono text-[12.5px] font-semibold text-ink">{item.tool}</span>
         )}
-        <span className="min-w-0 flex-1 truncate">
+        <span className="min-w-0 flex-1 truncate text-[11.5px] text-muted-soft">
           {mcp ? inputPreview(item.input) : appLabel ? "" : (item.summary ?? toolCallSubject(item.input) ?? "")}
         </span>
         <ChevronRightIcon
@@ -77,7 +69,7 @@ export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
   );
 }
 
-export const NUMBERED_LINE = /^\s*(\d+)\|(.*)$/;
+const NUMBERED_LINE = /^\s*(\d+)\|(.*)$/;
 
 /** read_file output is "    12|code" lines, optionally followed by a "[N more lines…]" note. */
 export function FileExcerpt({ output, path }: { output: string; path: string }) {

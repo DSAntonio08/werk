@@ -37,6 +37,8 @@ export interface CatalogModel {
   /** USD per million tokens. */
   cost?: { input: number; output: number };
   releaseDate: string;
+  /** What the model reads besides text, e.g. "image" or "pdf". Empty when unknown. */
+  input: string[];
 }
 
 export interface CatalogProvider {
@@ -111,7 +113,7 @@ interface RawModel {
   tool_call?: boolean;
   status?: string;
   release_date?: string;
-  modalities?: { output?: string[] };
+  modalities?: { input?: string[]; output?: string[] };
   limit?: { context?: number; output?: number };
   cost?: { input?: number; output?: number };
 }
@@ -192,6 +194,7 @@ export function parseCatalog(raw: unknown): Catalog {
         reasoning: reasoningControl(m.reasoning === true, m.reasoning_options, maxOutput),
         cost,
         releaseDate: str(m.release_date) ?? "",
+        input: strings(m.modalities?.input).filter((i) => i !== "text"),
       });
     }
     models.sort((a, b) => b.releaseDate.localeCompare(a.releaseDate) || a.name.localeCompare(b.name));

@@ -2,10 +2,9 @@ import { readdir, readFile, realpath } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { SkillInfo, SkillScope, SkillsView } from "@rokura/protocol";
-import { rokuraHome } from "../mcp/config.ts";
 
-/** Folders, inside a project folder or the home folder, holding one folder per skill. Rokura's own comes first. */
-export const SKILL_FOLDERS = [".rokura", ".agents", ".claude", ".cursor"].map((d) => path.join(d, "skills"));
+/** The folder, inside a project folder or the home folder, holding one folder per skill. */
+export const SKILL_FOLDER = path.join(".agents", "skills");
 
 export interface SkillRoot {
   dir: string;
@@ -17,23 +16,21 @@ export interface SkillRoot {
 /** Where to look for skills: the home folder's, then each project folder's. */
 export function skillRoots(projectDirs: readonly string[], home = os.homedir()): SkillRoot[] {
   const tilde = (p: string) => (p === home || p.startsWith(home + path.sep) ? `~${p.slice(home.length)}` : p);
-  const global = [path.join(rokuraHome(), "skills"), ...SKILL_FOLDERS.slice(1).map((f) => path.join(home, f))];
-  const roots: SkillRoot[] = global.map((dir) => ({ dir, scope: "global", label: tilde(dir) }));
+  const global = path.join(home, SKILL_FOLDER);
+  const roots: SkillRoot[] = [{ dir: global, scope: "global", label: tilde(global) }];
   for (const project of projectDirs) {
-    for (const folder of SKILL_FOLDERS) {
-      const dir = path.join(project, folder);
-      // A project folder that is the home folder would list the global skills again.
-      if (global.includes(dir)) continue;
-      const label = projectDirs.length > 1 ? path.join(path.basename(project), folder) : folder;
-      roots.push({ dir, scope: "project", label });
-    }
+    const dir = path.join(project, SKILL_FOLDER);
+    // A project folder that is the home folder would list the global skills again.
+    if (dir === global) continue;
+    const label = projectDirs.length > 1 ? path.join(path.basename(project), SKILL_FOLDER) : SKILL_FOLDER;
+    roots.push({ dir, scope: "project", label });
   }
   return roots;
 }
 
 /**
  * Every skill in `roots`, in their order and by name within each. A skill reached through several roots,
- * e.g. by a symlink from `.claude/skills` to `.agents/skills`, is listed once.
+ * e.g. by a symlink from one project's `.agents/skills` to another's, is listed once.
  */
 export async function listSkills(projectId: string | null, roots: readonly SkillRoot[]): Promise<SkillsView> {
   const skills: SkillInfo[] = [];

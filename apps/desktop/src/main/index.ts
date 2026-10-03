@@ -13,6 +13,11 @@ import { SettingsStore } from "./stores/settings-store";
 import { WorkspaceStore } from "./stores/workspace-store";
 import { MainWindow } from "./window";
 
+// Dev and stable builds share data by default; ROKURA_SEPARATE_DATA=1 gives the dev server instance its own.
+if (process.env.ELECTRON_RENDERER_URL && process.env.ROKURA_SEPARATE_DATA === "1") {
+  app.setPath("userData", `${app.getPath("userData")} Dev`);
+}
+
 adoptLoginShellPath();
 
 const window = new MainWindow();

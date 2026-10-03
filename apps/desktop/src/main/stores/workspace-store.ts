@@ -7,6 +7,7 @@ import { app } from "electron";
 import type { ProjectInput } from "../../shared/inputs";
 import type { Project } from "../../shared/types";
 import { migrateLegacyFolders, normalizeArtifacts, type StoredArtifact, toPublicArtifact } from "../artifacts";
+import { fileVersion } from "./file-version";
 
 export type History = NonNullable<SessionOptions["history"]>;
 
@@ -52,12 +53,12 @@ export class WorkspaceStore {
     activeThreadId: null,
   };
 
+  /** The version of the file this copy last read or wrote. */
+  private version = 0;
+
   constructor(legacyWorkspace: string | null) {
     if (existsSync(this.file)) {
-      let parsed: Partial<StoredWorkspace> | undefined;
-      try {
-        parsed = JSON.parse(readFileSync(this.file, "utf8"));
-      } catch {}
+      const parsed = this.read();
       if (parsed) {
         this.data = { ...this.data, version: 1, ...parsed };
         if (this.data.version < VERSION) this.migrate();
@@ -65,9 +66,22 @@ export class WorkspaceStore {
     } else if (legacyWorkspace) {
       this.createProject({ name: basename(legacyWorkspace), artifacts: [{ kind: "folder", path: legacyWorkspace }] });
     }
-    if (!this.project(this.data.activeProjectId)) this.data.activeProjectId = this.data.projects[0]?.id ?? null;
-    if (this.thread(this.data.activeThreadId)?.projectId !== this.data.activeProjectId) this.data.activeThreadId = null;
+    this.checkActive();
     mkdirSync(this.threadsDir, { recursive: true });
+  }
+
+  /**
+   * Picks up what another running copy of the app saved, such as a stable build beside the dev server.
+   * This copy keeps its own open project and thread while they still exist.
+   */
+  refresh(): void {
+    if (fileVersion(this.file) === this.version) return;
+    const parsed = this.read();
+    if (!parsed) return;
+    const { activeProjectId, activeThreadId } = this.data;
+    this.data = { ...this.data, version: 1, ...parsed, activeProjectId, activeThreadId };
+    if (this.data.version < VERSION) this.migrate();
+    this.checkActive();
   }
 
   get projects(): readonly StoredProject[] {
@@ -99,12 +113,14 @@ export class WorkspaceStore {
   }
 
   setActive(projectId: string | null, threadId: string | null): void {
+    this.refresh();
     this.data.activeProjectId = projectId;
     this.data.activeThreadId = threadId;
     this.save();
   }
 
   createProject(input: ProjectInput): StoredProject {
+    this.refresh();
     const artifacts = normalizeArtifacts(input.artifacts, []);
     const project: StoredProject = {
       id: randomUUID(),
@@ -119,6 +135,7 @@ export class WorkspaceStore {
 
   /** Returns whether the artifacts changed. */
   updateProject(id: string, input: ProjectInput): boolean {
+    this.refresh();
     const project = this.project(id);
     if (!project) throw new Error("Project not found");
     const artifacts = normalizeArtifacts(input.artifacts, project.artifacts);
@@ -131,6 +148,7 @@ export class WorkspaceStore {
 
   /** Deletes the project and its threads, returning the deleted thread IDs. */
   deleteProject(id: string): string[] {
+    this.refresh();
     const threadIds = this.data.threads.filter((t) => t.projectId === id).map((t) => t.id);
     for (const threadId of threadIds) this.deleteThread(threadId);
     this.data.projects = this.data.projects.filter((p) => p.id !== id);
@@ -140,6 +158,7 @@ export class WorkspaceStore {
   }
 
   createThread(projectId: string, firstMessage: string, modelId?: string): ThreadMeta {
+    this.refresh();
     const now = Date.now();
     const line = firstMessage.trim().split("\n")[0]!.trim();
     const title = line.length > MAX_TITLE ? `${line.slice(0, MAX_TITLE - 1).trimEnd()}…` : line;
@@ -157,6 +176,7 @@ export class WorkspaceStore {
   }
 
   updateThread(id: string, patch: Partial<Pick<ThreadMeta, "title" | "updatedAt" | "modelId">>): void {
+    this.refresh();
     const thread = this.thread(id);
     if (!thread) return;
     Object.assign(thread, patch);
@@ -164,10 +184,17 @@ export class WorkspaceStore {
   }
 
   deleteThread(id: string): void {
+    this.refresh();
     this.data.threads = this.data.threads.filter((t) => t.id !== id);
     if (this.data.activeThreadId === id) this.data.activeThreadId = null;
     rmSync(this.threadFile(id), { force: true });
+    rmSync(this.attachmentsDir(id), { recursive: true, force: true });
     this.save();
+  }
+
+  /** Where a thread's attached files are copied. */
+  attachmentsDir(id: string): string {
+    return join(this.threadsDir, id);
   }
 
   loadThread(id: string): ThreadData {
@@ -178,7 +205,13 @@ export class WorkspaceStore {
     return { history: data.history, events: closeInterruptedTurn(data.events) };
   }
 
+  /** The version of the thread's file, to tell whether another copy of the app saved it. */
+  threadVersion(id: string): number {
+    return fileVersion(this.threadFile(id));
+  }
+
   saveThread(id: string, data: ThreadData): void {
+    this.refresh();
     if (!this.thread(id)) return;
     writeFileSync(this.threadFile(id), JSON.stringify({ history: data.history, events: compactEvents(data.events) }), {
       mode: 0o600,
@@ -201,8 +234,23 @@ export class WorkspaceStore {
     this.save();
   }
 
+  private read(): Partial<StoredWorkspace> | undefined {
+    this.version = fileVersion(this.file);
+    try {
+      return JSON.parse(readFileSync(this.file, "utf8"));
+    } catch {
+      return undefined;
+    }
+  }
+
+  private checkActive(): void {
+    if (!this.project(this.data.activeProjectId)) this.data.activeProjectId = this.data.projects[0]?.id ?? null;
+    if (this.thread(this.data.activeThreadId)?.projectId !== this.data.activeProjectId) this.data.activeThreadId = null;
+  }
+
   private save(): void {
     writeFileSync(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    this.version = fileVersion(this.file);
   }
 }
 

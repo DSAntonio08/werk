@@ -1,8 +1,10 @@
-import { useState } from "react";
-import { ArrowUpIcon, StopIcon } from "@/components/icons";
+import { useRef, useState } from "react";
+import { AttachmentChip } from "@/components/attachment-chip";
+import { ArrowUpIcon, PaperclipIcon, StopIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
+import type { Attachments, PendingAttachment } from "./use-attachments";
 
 /** The strip under the transcript that holds the composer, or an error in its place. */
 export function ComposerDock({ className, ...props }: React.ComponentProps<"div">) {
@@ -17,6 +19,7 @@ export function ComposerDock({ className, ...props }: React.ComponentProps<"div"
 export function Composer({
   disabled,
   running,
+  attachments,
   onSend,
   onStop,
   left,
@@ -26,7 +29,9 @@ export function Composer({
 }: {
   disabled: boolean;
   running: boolean;
-  onSend: (text: string) => void;
+  /** Files to send with the message; the composer adds pasted and picked files to them. */
+  attachments: Attachments;
+  onSend: (text: string, attachments: PendingAttachment[]) => void;
   onStop: () => void;
   /** Controls in the bottom-left of the composer, e.g. model and policy. */
   left?: React.ReactNode;
@@ -38,11 +43,13 @@ export function Composer({
   docked?: boolean;
 }) {
   const [text, setText] = useState("");
+  const picker = useRef<HTMLInputElement>(null);
+  const canSend = Boolean(text.trim() || attachments.items.length);
   const submit = () => {
-    const t = text.trim();
-    if (!t || running || disabled) return;
-    onSend(t);
+    if (!canSend || running || disabled) return;
+    onSend(text.trim(), attachments.items);
     setText("");
+    attachments.clear();
   };
   const Stack = docked ? ComposerDock : "div";
 
@@ -51,10 +58,22 @@ export function Composer({
       {above}
       <div
         className={cn(
-          "flex flex-col gap-1 rounded-(--radius-composer) border border-hairline bg-surface pt-3 pr-3 pb-2 pl-4 shadow-(--shadow-md) ring-focus-ring transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-out) has-[textarea:focus]:border-hairline-strong has-[textarea:focus]:ring-3",
+          "flex flex-col gap-1 rounded-[16px] border border-hairline bg-surface pt-3 pr-3 pb-2 pl-4 shadow-(--shadow-md) transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-out) has-[textarea:focus]:border-hairline-strong/30",
           disabled && "bg-surface-soft shadow-none",
         )}
       >
+        {attachments.items.length > 0 && (
+          <div className="flex gap-2 overflow-x-auto pb-1">
+            {attachments.items.map((a) => (
+              <AttachmentChip
+                key={a.key}
+                name={a.file.name || "Pasted image"}
+                preview={a.preview}
+                onRemove={() => attachments.remove(a.key)}
+              />
+            ))}
+          </div>
+        )}
         <Textarea
           className="field-sizing-fixed min-h-0 resize-none border-0 px-0 py-1 text-[14.5px]/[1.5] text-ink placeholder:text-muted-soft focus-visible:ring-0 disabled:bg-transparent md:text-[14.5px]/[calc(1.25/0.875)]"
           value={text}
@@ -63,6 +82,11 @@ export function Composer({
           placeholder={disabled ? "Starting the agent…" : "Describe a task…"}
           rows={2}
           onChange={(e) => setText(e.target.value)}
+          onPaste={(e) => {
+            if (e.clipboardData.files.length === 0) return;
+            e.preventDefault();
+            attachments.add(e.clipboardData.files);
+          }}
           onKeyDown={(e) => {
             if (e.key === "Enter" && !e.shiftKey) {
               e.preventDefault();
@@ -72,7 +96,29 @@ export function Composer({
         />
         <div className="flex items-center justify-between gap-2">
           {/* Pulled left so the chips' text lines up with the textarea. */}
-          <div className="-ml-2 flex min-w-0 items-center gap-0.5">{left}</div>
+          <div className="-ml-2 flex min-w-0 items-center gap-0.5">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className="rounded-full text-muted-ink"
+              onClick={() => picker.current?.click()}
+              disabled={disabled}
+              title="Attach files"
+            >
+              <PaperclipIcon />
+            </Button>
+            <input
+              ref={picker}
+              type="file"
+              multiple
+              hidden
+              onChange={(e) => {
+                if (e.target.files) attachments.add(e.target.files);
+                e.target.value = "";
+              }}
+            />
+            {left}
+          </div>
           <div className="flex min-w-0 items-center gap-2">
             {right}
             {running ? (
@@ -84,7 +130,7 @@ export function Composer({
                 size="icon-sm"
                 className="rounded-full"
                 onClick={submit}
-                disabled={disabled || !text.trim()}
+                disabled={disabled || !canSend}
                 title="Send (Enter)"
               >
                 <ArrowUpIcon />

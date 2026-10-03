@@ -1,5 +1,8 @@
 import { z } from "zod";
 
+/** The tool the agent loads a skill with, by the name the model sees. */
+export const LOAD_SKILL = "load_skill";
+
 /** Where a skill was found: in the user's home, for every project, or in one of a project's folders. */
 export const SkillScope = z.enum(["global", "project"]);
 export type SkillScope = z.infer<typeof SkillScope>;
@@ -13,7 +16,7 @@ export const SkillInfo = z.object({
   scope: SkillScope,
   /** The skill's `SKILL.md`. */
   file: z.string(),
-  /** The skills folder it was found in, for display, e.g. `~/.claude/skills`. */
+  /** The skills folder it was found in, for display, e.g. `~/.agents/skills`. */
   location: z.string(),
 });
 export type SkillInfo = z.infer<typeof SkillInfo>;
@@ -24,7 +27,7 @@ export const SkillsView = z.object({
   skills: z.array(SkillInfo),
   /** `SKILL.md` files that couldn't be read as a skill, with the reason. */
   problems: z.array(z.object({ file: z.string(), error: z.string() })),
-  /** The folders searched, for display, Rokura's own first. */
+  /** The folders searched, for display. */
   globalFolders: z.array(z.string()),
   projectFolders: z.array(z.string()),
 });

@@ -1,5 +1,7 @@
+import type { Attachment } from "@rokura/protocol";
 import { CircleAlertIcon } from "lucide-react";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
+import { AttachmentChip } from "@/components/attachment-chip";
 import { SpinnerIcon } from "@/components/icons";
 import { Markdown } from "@/components/markdown";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -24,11 +26,19 @@ export function TranscriptView({ items, running, onAnswer }: { items: Item[]; ru
             return <ActivityGroup key={item.id} items={item.items} />;
           case "user":
             return (
-              <div
-                key={item.id}
-                className="my-2 max-w-[80%] self-end rounded-(--radius-card) rounded-br-(--radius-xs) bg-surface-card px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-ink"
-              >
-                {item.text}
+              <div key={item.id} className="my-2 flex max-w-[80%] flex-col items-end gap-2 self-end">
+                {item.attachments.length > 0 && (
+                  <div className="flex flex-wrap justify-end gap-2">
+                    {item.attachments.map((a) => (
+                      <SentAttachment key={a.id} threadId={item.threadId} attachment={a} />
+                    ))}
+                  </div>
+                )}
+                {item.text && (
+                  <div className="rounded-[20px] rounded-br-[6px] bg-surface-card px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-ink">
+                    {item.text}
+                  </div>
+                )}
               </div>
             );
           case "assistant":
@@ -61,4 +71,20 @@ export function TranscriptView({ items, running, onAnswer }: { items: Item[]; ru
       <div ref={end} />
     </div>
   );
+}
+
+function SentAttachment({ threadId, attachment }: { threadId: string; attachment: Attachment }) {
+  const [preview, setPreview] = useState<string | null>(null);
+  useEffect(() => {
+    if (!attachment.mediaType.startsWith("image/")) return;
+    let live = true;
+    window.rokura
+      .attachmentPreview(threadId, attachment.id)
+      .then((url) => live && setPreview(url))
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
+  }, [threadId, attachment]);
+  return <AttachmentChip name={attachment.name} preview={preview} />;
 }

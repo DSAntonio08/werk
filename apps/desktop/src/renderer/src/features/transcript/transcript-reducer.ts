@@ -1,7 +1,7 @@
-import type { ContextBreakdown, CoreEvent, PendingAction, Usage } from "@rokura/protocol";
+import type { Attachment, ContextBreakdown, CoreEvent, PendingAction, Usage } from "@rokura/protocol";
 
 export type Item =
-  | { kind: "user"; id: string; text: string }
+  | { kind: "user"; id: string; text: string; threadId: string; attachments: Attachment[] }
   | { kind: "assistant"; id: string; text: string }
   | {
       kind: "tool";
@@ -75,7 +75,14 @@ export function reduce(state: Transcript, action: Action): Transcript {
 function applyEvent(state: Transcript, e: CoreEvent): Transcript {
   switch (e.type) {
     case "turn.started":
-      return { ...state, running: true, items: [...state.items, { kind: "user", id: localId(), text: e.text }] };
+      return {
+        ...state,
+        running: true,
+        items: [
+          ...state.items,
+          { kind: "user", id: localId(), text: e.text, threadId: e.sessionId, attachments: e.attachments ?? [] },
+        ],
+      };
 
     case "assistant.delta": {
       const last = state.items.at(-1);

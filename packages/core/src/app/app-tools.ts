@@ -18,8 +18,7 @@ export function appTools(opts: AppToolsOptions): ExtraTools {
   if (opts.settings) tools[APP_TOOLS.settings] = settingsAppTool(opts.settings);
   const names = Object.keys(tools);
   if (names.length === 0) return { tools };
-  const instructions = [
-    "# Rokura's own setup",
+  const body = [
     `You run inside Rokura. To check or change its setup, use ${names.join(", ")}: changes are shown to the user as a card they approve. Don't edit Rokura's config files (such as .rokura/mcp.json or ~/.rokura/mcp.json) by hand, and never ask the user to paste API keys or tokens into the chat; the card asks for them and keeps them on this computer.`,
     ...(opts.mcp
       ? [
@@ -27,5 +26,5 @@ export function appTools(opts: AppToolsOptions): ExtraTools {
         ]
       : []),
   ].join("\n");
-  return { tools, instructions };
+  return { tools, sections: [{ slot: "app", title: "Rokura's own setup", body }] };
 }

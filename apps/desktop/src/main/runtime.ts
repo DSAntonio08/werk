@@ -1,4 +1,4 @@
-import { resolveModel } from "@rokura/core";
+import { type Catalog, modelInputs, resolveModel } from "@rokura/core";
 import { LocalSandbox } from "@rokura/sandbox";
 import { artifactProblem, sandboxMounts } from "./artifacts";
 import type { SettingsStore } from "./stores/settings-store";
@@ -13,6 +13,7 @@ export type Runtime = ReturnType<typeof resolveRuntime>;
 export function resolveRuntime(
   settings: SettingsStore,
   store: WorkspaceStore,
+  catalog: Catalog,
   projectId: string,
   threadId: string | null,
 ) {
@@ -26,5 +27,10 @@ export function resolveRuntime(
   if (!config) throw new Error("No models are enabled. Add one in Settings.");
   const { config: connected, keys, env } = settings.connection(config.id)!;
   const resolved = resolveModel(connected, keys, env);
-  return { ...resolved, modelId: config.id, sandbox: new LocalSandbox({ mounts }) };
+  return {
+    ...resolved,
+    modelId: config.id,
+    inputs: modelInputs(catalog, config),
+    sandbox: new LocalSandbox({ mounts }),
+  };
 }

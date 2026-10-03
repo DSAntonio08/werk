@@ -18,7 +18,7 @@ export function ApprovalCard({ item, onAnswer }: { item: Extract<Item, { kind: "
   return (
     <div
       className={cn(
-        "flex flex-col gap-2 rounded-(--radius-control) border border-hairline bg-surface px-3 py-2.5",
+        "flex flex-col gap-2 rounded-[14px] border border-hairline bg-surface px-3 py-2.5",
         item.status === "pending" && "border-[color-mix(in_srgb,var(--color-attention)_45%,var(--color-hairline))]",
         item.status === "rejected" && "opacity-65",
       )}

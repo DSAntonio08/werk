@@ -7,13 +7,42 @@ import type { Sandbox } from "@rokura/sandbox";
 const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", ".cursorrules"];
 const MAX_INSTRUCTIONS_CHARS = 20_000;
 
+/** Where sections from outside the base prompt go, in prompt order: after the workspace, before project instructions. */
+const SLOTS = ["skills", "mcp", "app"] as const;
+export type PromptSlot = (typeof SLOTS)[number];
+
+/** A system prompt section from a source of extra tools, such as MCP servers. */
+export interface PromptSection {
+  slot: PromptSlot;
+  /** Heading, without the leading `#`. */
+  title: string;
+  body: string;
+}
+
 export interface SystemPrompt {
   prompt: string;
   /** Characters contributed by project instruction files (AGENTS.md and the like). */
   instructionChars: number;
 }
 
-export async function buildSystemPrompt(sandbox: Sandbox, policy: ApprovalPolicy): Promise<SystemPrompt> {
+const INTRO =
+  "You are Rokura, a coding agent working inside the user's repository. You read code, make changes and run commands using the tools provided.";
+
+const HOW_TO_WORK = `- Explore before editing: use list_files, search and read_file to understand the relevant code. Never guess at file contents.
+- Make focused changes that match the existing style. Prefer edit_file over write_file for existing files.
+- After changing code, verify it: run the project's build, typecheck, linter or tests when they exist.
+- If a tool call fails, read the error and adjust instead of repeating the same call.
+- If the request is ambiguous or risky, ask the user instead of guessing.
+- When done, reply with a short summary of what you changed and how you verified it.`;
+
+const INSTRUCTIONS_PREAMBLE =
+  "These come from the project's own files. Follow them; where they conflict with the guidance above, they win.";
+
+export async function buildSystemPrompt(
+  sandbox: Sandbox,
+  policy: ApprovalPolicy,
+  extra: readonly PromptSection[] = [],
+): Promise<SystemPrompt> {
   const mounts = sandbox.mounts;
   const multi = mounts.length > 1;
   const folders = await Promise.all(
@@ -38,25 +67,20 @@ export async function buildSystemPrompt(sandbox: Sandbox, policy: ApprovalPolicy
         `- Shell commands run in ${first.name}/ unless you pass cwd.`,
       ].join("\n")
     : `- Workspace root: ${first.path}\n- All paths are relative to the workspace root.`;
-
-  const prompt = `You are Rokura, a coding agent working inside the user's repository. You read code, make changes and run commands using the tools provided.
-
-# How to work
-- Explore before editing: use list_files, search and read_file to understand the relevant code. Never guess at file contents.
-- Make focused changes that match the existing style. Prefer edit_file over write_file for existing files.
-- After changing code, verify it: run the project's build, typecheck, linter or tests when they exist.
-- If a tool call fails, read the error and adjust instead of repeating the same call.
-- If the request is ambiguous or risky, ask the user instead of guessing.
-- When done, reply with a short summary of what you changed and how you verified it.
-
-# Environment
-${workspace}
+  const environment = `${workspace}
 - Platform: ${process.platform} (${os.release()}), shell commands run via ${process.platform === "win32" ? "cmd.exe" : (process.env.SHELL ?? "/bin/sh")}
 - Sandbox: ${sandbox.description}
-- Approval policy: ${policy}${policy === "read-only" ? " (file writes and non-read-only commands will be rejected)" : ""}
+- Approval policy: ${policy}${policy === "read-only" ? " (file writes and non-read-only commands will be rejected)" : ""}`;
 
-# Top-level entries
-${topLevel}${instructions ? `\n\n# Project instructions\n${instructions}` : ""}`;
+  const sections: { title: string; body: string }[] = [
+    { title: "How to work", body: HOW_TO_WORK },
+    { title: "Environment", body: environment },
+    { title: "Top-level entries", body: topLevel },
+    ...[...extra].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)),
+  ];
+  if (instructions) sections.push({ title: "Project instructions", body: `${INSTRUCTIONS_PREAMBLE}\n${instructions}` });
+
+  const prompt = [INTRO, ...sections.map((s) => `# ${s.title}\n${s.body}`)].join("\n\n");
   return { prompt, instructionChars: instructions.length };
 }
 

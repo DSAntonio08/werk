@@ -28,13 +28,39 @@ export const ContextBreakdown = z.object({
   /** Project instruction files such as AGENTS.md. */
   rules: z.number().int().nonnegative(),
   conversation: z.number().int().nonnegative(),
+  /** The skills list and `load_skill`. Absent on threads saved before skills were counted. */
+  skills: z.number().int().nonnegative().optional(),
+  /** MCP tool definitions and their prompt section. Absent on older threads. */
+  mcp: z.number().int().nonnegative().optional(),
+  /** `mcp` split by server, largest first. */
+  mcpServers: z.array(z.object({ server: z.string(), tokens: z.number().int().nonnegative() })).optional(),
 });
 export type ContextBreakdown = z.infer<typeof ContextBreakdown>;
+
+/** A file the user attached to a message. The host stores its bytes; messages and history only carry this. */
+export const Attachment = z.object({
+  /** Names the stored file, so it can't contain path separators. */
+  id: z.string().regex(/^[\w-]{1,100}(\.[\w]{1,10})?$/),
+  name: z.string().max(500),
+  mediaType: z.string().max(200),
+  size: z.number().int().nonnegative(),
+  /** Where the original file was, when it came from disk. */
+  path: z.string().max(4096).optional(),
+});
+export type Attachment = z.infer<typeof Attachment>;
+
+export const MAX_ATTACHMENTS = 10;
 
 // Client -> Core
 
 export const ClientMsg = z.discriminatedUnion("type", [
-  z.object({ type: z.literal("session.message"), text: z.string().min(1) }),
+  z
+    .object({
+      type: z.literal("session.message"),
+      text: z.string(),
+      attachments: z.array(Attachment).max(MAX_ATTACHMENTS).optional(),
+    })
+    .refine((m) => m.text.trim() || m.attachments?.length, "A message needs text or an attachment."),
   z.object({
     type: z.literal("approval.respond"),
     requestId: z.string(),
@@ -54,7 +80,12 @@ const base = { sessionId: z.string(), seq: z.number().int().nonnegative() };
 
 export const CoreEvent = z.discriminatedUnion("type", [
   /** Carries the user's message so a transcript can be rebuilt from events alone. */
-  z.object({ ...base, type: z.literal("turn.started"), text: z.string() }),
+  z.object({
+    ...base,
+    type: z.literal("turn.started"),
+    text: z.string(),
+    attachments: z.array(Attachment).optional(),
+  }),
   z.object({ ...base, type: z.literal("assistant.delta"), text: z.string() }),
   z.object({
     ...base,

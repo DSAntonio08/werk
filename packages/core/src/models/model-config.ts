@@ -1,4 +1,5 @@
 import type { LanguageModel, streamText } from "ai";
+import type { ModelInputs } from "../session/attachments.ts";
 import { type AdapterId, type Catalog, defaultEffort, type ReasoningControl } from "./catalog.ts";
 
 export type ProviderOptions = NonNullable<Parameters<typeof streamText>[0]["providerOptions"]>;
@@ -117,6 +118,16 @@ export function configFromCustom(id: string, input: CustomModelInput): ModelConf
     reasoning,
     effort: defaultEffort(reasoning),
   };
+}
+
+/**
+ * What a model reads besides text, from the catalog. Models it doesn't list, such as custom ones, are assumed
+ * to read images, as nearly all tool-calling models do, but not PDFs.
+ */
+export function modelInputs(catalog: Catalog, config: Pick<ModelConfig, "providerId" | "modelId">): ModelInputs {
+  const input = catalog[config.providerId]?.models.find((m) => m.id === config.modelId)?.input;
+  if (!input) return { image: true, pdf: false };
+  return { image: input.includes("image"), pdf: input.includes("pdf") };
 }
 
 /** What `--model` picks when it names only a provider. */

@@ -1,24 +1,31 @@
 import type { ContextBreakdown } from "@rokura/protocol";
 import { ComposeIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
+import { McpLogo } from "@/features/mcp";
 import { cn } from "@/lib/utils";
 
 const WARN_AT = 0.7;
 const CRITICAL_AT = 0.9;
 
 const SLICES = [
-  { key: "system", label: "System prompt" },
-  { key: "tools", label: "Tool definitions" },
-  { key: "rules", label: "Rules" },
-  { key: "conversation", label: "Conversation" },
+  { key: "system", label: "System prompt", hint: "Instructions and workspace info" },
+  { key: "tools", label: "Built-in tools", hint: "Read, edit, search and run commands" },
+  { key: "skills", label: "Skills", hint: "Skill list and loader" },
+  { key: "mcp", label: "MCP servers", hint: "Connected server tools" },
+  { key: "rules", label: "Project rules", hint: "AGENTS.md and similar files" },
+  { key: "conversation", label: "Conversation", hint: "Messages, tool calls and results" },
 ] as const;
 
-const SLICE_COLOR = {
+type SliceKey = (typeof SLICES)[number]["key"];
+
+const SLICE_COLOR: Record<SliceKey, string> = {
   system: "bg-[#8d8d8d]",
   tools: "bg-[#7a4ea3]",
+  skills: "bg-[#d98a3d]",
+  mcp: "bg-[#3d86d9]",
   rules: "bg-[#3c8f55]",
   conversation: "bg-[#cbb6ff]",
-} as const;
+};
 
 const LEVEL_COLOR = {
   ok: "text-body",
@@ -72,43 +79,71 @@ export function ContextPanel({
 }) {
   const { percent, level } = usage(contextTokens, contextWindow);
   const rows = slices(contextTokens, breakdown);
+  const free = Math.max(contextWindow - contextTokens, 0);
 
   return (
     <section
-      className="flex animate-context-open flex-col gap-2.5 rounded-[12px] border border-hairline bg-surface px-3.5 py-3 shadow-(--shadow-md)"
+      className="flex animate-context-open flex-col gap-3 rounded-[16px] border border-hairline bg-surface px-4 py-3.5 shadow-(--shadow-md)"
       aria-label="Context usage"
     >
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="type-body-strong text-ink">Context Usage</span>
+      <div className="flex items-start justify-between gap-3">
+        <div className="flex flex-col gap-0.5">
+          <span className="type-body-strong text-ink">Context usage</span>
+          <span className="type-caption text-muted-ink tabular-nums">
+            ~{compact(contextTokens)} of {compact(contextWindow)} tokens · {compact(free)} free
+          </span>
+        </div>
+        <span className={cn("type-body-strong tabular-nums", LEVEL_COLOR[level])}>{percent}%</span>
       </div>
-      <div className="flex items-baseline justify-between gap-3">
-        <span className="type-body-strong text-ink">{percent}% Full</span>
-        <span className="type-small text-muted-ink tabular-nums">
-          ~{compact(contextTokens)} / {compact(contextWindow)} Tokens
-        </span>
-      </div>
-      <div className="flex h-2 overflow-hidden rounded-(--radius-pill) bg-surface-card" aria-hidden>
+
+      <div className="flex h-2 gap-px overflow-hidden rounded-(--radius-pill) bg-surface-card" aria-hidden>
         {rows.map((row) => (
           <div
             key={row.key}
-            className={cn("h-full", SLICE_COLOR[row.key])}
+            className={cn("h-full min-w-0.5", SLICE_COLOR[row.key])}
             style={{ width: `${(row.tokens / contextWindow) * 100}%` }}
           />
         ))}
       </div>
+
       {rows.length > 0 && (
-        <ul className="mt-0.5 flex list-none flex-col gap-2 p-0 type-small text-body">
+        <ul className="flex list-none flex-col gap-0.5 p-0 type-small text-body">
           {rows.map((row) => (
-            <li key={row.key} className="grid grid-cols-[10px_1fr_auto] items-center gap-2.5">
-              <span className={cn("size-2.5 rounded-[2px]", SLICE_COLOR[row.key])} />
-              <span>{row.label}</span>
-              <span className="text-ink tabular-nums">{compact(row.tokens)}</span>
+            <li key={row.key} className="flex flex-col">
+              <div className="grid grid-cols-[10px_1fr_auto_34px] items-center gap-2.5 rounded-(--radius-xs) px-1 py-1">
+                <span className={cn("size-2.5 rounded-[3px]", SLICE_COLOR[row.key])} />
+                <span className="flex min-w-0 items-baseline gap-2">
+                  <span className="shrink-0 text-ink">{row.label}</span>
+                  <span className="truncate type-caption text-muted-soft">{row.hint}</span>
+                </span>
+                <span className="text-ink tabular-nums">{compact(row.tokens)}</span>
+                <span className="text-right type-caption text-muted-ink tabular-nums">
+                  {share(row.tokens, contextTokens)}
+                </span>
+              </div>
+              {row.key === "mcp" && (breakdown?.mcpServers?.length ?? 0) > 1 && (
+                <ul className="mb-1 ml-[5px] flex list-none flex-col gap-0.5 border-hairline border-l p-0 pl-3.5">
+                  {breakdown?.mcpServers?.map((server) => (
+                    <li
+                      key={server.server}
+                      className="grid grid-cols-[1fr_auto] items-center gap-2.5 px-1 type-caption text-muted-ink"
+                    >
+                      <span className="inline-flex min-w-0 items-center gap-1.5">
+                        <McpLogo server={server.server} />
+                        <span className="truncate">{server.server}</span>
+                      </span>
+                      <span className="tabular-nums">{compact(server.tokens)}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
             </li>
           ))}
         </ul>
       )}
+
       {level !== "ok" && (
-        <div className="mt-1 flex flex-col items-start gap-2 border-hairline-soft border-t pt-3 type-caption text-body">
+        <div className="flex flex-col items-start gap-2 border-hairline-soft border-t pt-3 type-caption text-body">
           <p>The agent may lose track of earlier details as the context fills up.</p>
           <Button size="sm" onClick={onNewChat}>
             <ComposeIcon size={13} />
@@ -120,21 +155,31 @@ export function ContextPanel({
   );
 }
 
+function share(tokens: number, total: number): string {
+  if (total <= 0) return "";
+  const pct = (tokens / total) * 100;
+  return pct > 0 && pct < 1 ? "<1%" : `${Math.round(pct)}%`;
+}
+
 function slices(
   contextTokens: number,
   breakdown: ContextBreakdown | null,
-): { key: (typeof SLICES)[number]["key"]; label: string; tokens: number }[] {
+): { key: SliceKey; label: string; hint: string; tokens: number }[] {
   if (contextTokens <= 0) return [];
-  const source = breakdown ?? { system: 0, tools: 0, rules: 0, conversation: contextTokens };
+  const source = {
+    skills: 0,
+    mcp: 0,
+    ...(breakdown ?? { system: 0, tools: 0, rules: 0, conversation: contextTokens }),
+  };
   return SLICES.flatMap((slice) => {
-    const tokens = source[slice.key];
+    const tokens = source[slice.key] ?? 0;
     return tokens > 0 ? [{ ...slice, tokens }] : [];
   });
 }
 
 function Ring({ ratio, level }: { ratio: number; level: keyof typeof LEVEL_COLOR }) {
   const size = 16;
-  const stroke = 3.5;
+  const stroke = 2;
   const r = (size - stroke) / 2;
   const circumference = 2 * Math.PI * r;
   return (

@@ -1,9 +1,19 @@
+import { basename } from "node:path";
+import type { Attachment } from "@rokura/protocol";
 import type { AppContext } from "../app-context";
+import { attachmentPreview, saveAttachment } from "../attachments";
 import type { Handlers } from "./register";
 
 type ThreadHandlers = Pick<
   Handlers,
-  "newThread" | "openThread" | "renameThread" | "deleteThread" | "getSession" | "send"
+  | "newThread"
+  | "openThread"
+  | "renameThread"
+  | "deleteThread"
+  | "getSession"
+  | "send"
+  | "sendMessage"
+  | "attachmentPreview"
 >;
 
 export function threadHandlers(ctx: AppContext): ThreadHandlers {
@@ -36,23 +46,54 @@ export function threadHandlers(ctx: AppContext): ThreadHandlers {
       else ctx.broadcastWorkspace();
     },
 
-    getSession: () => ctx.sessionInfo(),
+    getSession() {
+      ctx.syncFromDisk();
+      return ctx.sessionInfo();
+    },
 
     send(msg) {
+      if (msg.type === "session.message") throw new Error("Messages are sent with sendMessage.");
+      const threadId = store.activeThreadId;
+      if (!threadId) return;
+      run(ctx.threads.session(threadId).handle(msg));
+    },
+
+    sendMessage({ text, attachments }) {
       let threadId = store.activeThreadId;
+      const created = !threadId;
       if (!threadId) {
         // A blank thread becomes real with its first message.
         const projectId = store.activeProjectId;
-        if (msg.type !== "session.message") return;
         if (!projectId) throw new Error("Create a project to start.");
         ctx.runtime(projectId, null);
-        threadId = store.createThread(projectId, msg.text, settings.modelFor(null)?.id).id;
-        ctx.activate(projectId, threadId);
+        const title = text.trim() || attachments.map((a) => ("path" in a ? basename(a.path) : a.name)).join(", ");
+        threadId = store.createThread(projectId, title, settings.modelFor(null)?.id).id;
       }
       const session = ctx.threads.session(threadId);
-      if (msg.type === "session.message" && session.running) throw new Error("The agent is still working.");
-      // Turns can run for minutes, so don't hold the IPC call open; progress arrives as events.
-      session.handle(msg).catch((err: Error) => console.error("Session error:", err));
+      if (session.running) throw new Error("The agent is still working.");
+      let saved: Attachment[];
+      try {
+        const dir = store.attachmentsDir(threadId);
+        saved = attachments.map((a) => saveAttachment(dir, a));
+      } catch (err) {
+        if (created) {
+          ctx.threads.discard(threadId);
+          store.deleteThread(threadId);
+        }
+        throw err;
+      }
+      if (created) ctx.activate(store.activeProjectId, threadId);
+      run(session.handle({ type: "session.message", text, attachments: saved }));
+    },
+
+    attachmentPreview(threadId, id) {
+      if (!store.thread(threadId)) return null;
+      return attachmentPreview(store.attachmentsDir(threadId), id);
     },
   };
+}
+
+/** Turns can run for minutes, so the IPC call doesn't wait for them; progress arrives as events. */
+function run(turn: Promise<void>): void {
+  turn.catch((err: Error) => console.error("Session error:", err));
 }

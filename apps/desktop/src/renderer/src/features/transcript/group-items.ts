@@ -1,4 +1,4 @@
-import { APP_TOOLS, parseMcpToolName } from "@rokura/protocol";
+import { APP_TOOLS, LOAD_SKILL, parseMcpToolName } from "@rokura/protocol";
 import type { Item } from "./transcript-reducer";
 
 export type ToolItem = Extract<Item, { kind: "tool" }>;
@@ -72,6 +72,10 @@ export function activityLabel(items: ActivityItem[]): LabelPart[] {
     const mcp = parseMcpToolName(tool);
     if (mcp) return { text: `${mcp.server} ${mcp.tool}`, mcp: { ...mcp, count: n } };
     if (tool in APP_TOOL_LABELS) return { text: APP_TOOL_LABELS[tool]! };
+    if (tool === LOAD_SKILL) {
+      const names = new Set(items.flatMap((i) => (i.kind === "tool" && i.tool === tool ? [skillName(i.input)] : [])));
+      return { text: `loaded ${names.size === 1 ? "skill" : "skills"} ${[...names].join(", ")}` };
+    }
     const [verb, noun] = TOOL_VERBS[tool] ?? [tool.replace(/_/g, " "), "time"];
     return { text: `${verb} ${n} ${noun}${n === 1 ? "" : "s"}` };
   });
@@ -79,4 +83,9 @@ export function activityLabel(items: ActivityItem[]): LabelPart[] {
   const first = parts[0]!;
   if (!first.mcp) parts[0] = { text: first.text.charAt(0).toUpperCase() + first.text.slice(1) };
   return parts;
+}
+
+function skillName(input: unknown): string {
+  const name = input && typeof input === "object" ? (input as { name?: unknown }).name : undefined;
+  return typeof name === "string" ? name : "skill";
 }

@@ -1,6 +1,7 @@
 import { type ExtraTools, estimateContextBreakdown, Session } from "@rokura/core";
 import type { CoreEvent } from "@rokura/protocol";
 import type { ThreadStatus } from "../shared/types";
+import { attachmentReader } from "./attachments";
 import type { Runtime } from "./runtime";
 import type { SettingsStore } from "./stores/settings-store";
 import type { History, WorkspaceStore } from "./stores/workspace-store";
@@ -13,13 +14,15 @@ interface LiveThread {
   status: ThreadStatus;
   /** Rebuild the session after the current turn, because its artifacts or settings changed. */
   stale: boolean;
+  /** The version of the thread's file this copy last read or wrote. */
+  version: number;
 }
 
 export interface ThreadRegistryDeps {
   settings: SettingsStore;
   store: WorkspaceStore;
   runtime(projectId: string, threadId: string | null): Runtime;
-  /** Tools beyond the built-in ones: the project's MCP tools once its servers have started, and those that manage Rokura. */
+  /** Tools beyond the built-in ones: the project's skills, its MCP tools once its servers have started, and those that manage Rokura. */
   extraTools(projectId: string, threadId: string): Promise<ExtraTools>;
   onEvent(event: CoreEvent): void;
   /** A thread's status changed, or it started a turn. */
@@ -49,12 +52,14 @@ export class ThreadRegistry {
     if (t.session) return t.session;
     const meta = this.deps.store.thread(threadId);
     if (!meta) throw new Error("Thread not found.");
-    const { model, providerOptions, sandbox } = this.deps.runtime(meta.projectId, threadId);
+    const { model, providerOptions, sandbox, inputs } = this.deps.runtime(meta.projectId, threadId);
     t.session = new Session({
       id: threadId,
       model,
       providerOptions,
       sandbox,
+      readAttachment: attachmentReader(this.deps.store.attachmentsDir(threadId)),
+      modelInputs: inputs,
       policy: this.deps.settings.policy,
       history: [...t.history],
       firstSeq: (t.events.at(-1)?.seq ?? -1) + 1,
@@ -93,11 +98,14 @@ export class ThreadRegistry {
     this.quitting = true;
   }
 
+  /** The thread, reloaded if it is idle and another running copy of the app has saved it since. */
   private get(id: string): LiveThread {
     let t = this.live.get(id);
+    if (t && !t.session?.running && t.version !== this.deps.store.threadVersion(id)) t = undefined;
     if (!t) {
+      const version = this.deps.store.threadVersion(id);
       const data = this.deps.store.loadThread(id);
-      t = { session: null, history: data.history, events: data.events, status: "idle", stale: false };
+      t = { session: null, history: data.history, events: data.events, status: "idle", stale: false, version };
       this.live.set(id, t);
       void this.backfillContextBreakdown(id, t);
     }
@@ -106,7 +114,7 @@ export class ThreadRegistry {
 
   private onSessionEvent(threadId: string, event: CoreEvent): void {
     if (this.quitting) return;
-    const t = this.get(threadId);
+    const t = this.live.get(threadId) ?? this.get(threadId);
     t.events.push(event);
     this.deps.onEvent(event);
 
@@ -128,6 +136,7 @@ export class ThreadRegistry {
     if (!t) return;
     if (t.session) t.history = [...t.session.history];
     this.deps.store.saveThread(threadId, { history: t.history, events: t.events });
+    t.version = this.deps.store.threadVersion(threadId);
   }
 
   private invalidateLive(t: LiveThread): void {

@@ -15,6 +15,7 @@ import {
   type ResolvedModel,
   resolveModel,
   Session,
+  skillsForSession,
   validEffort,
 } from "@rokura/core";
 import { ApprovalPolicy, type CoreEvent, describeProposal, toolCallSubject } from "@rokura/protocol";
@@ -156,9 +157,9 @@ const session: Session = new Session({
   sandbox,
   policy,
   loadTools: async () => {
-    const extra = await (mcpTools ?? mcp.forSession(project));
+    const [extra, skills] = await Promise.all([mcpTools ?? mcp.forSession(project), skillsForSession(project.dirs)]);
     mcpTools = undefined;
-    return mergeExtraTools(extra, rokuraTools);
+    return mergeExtraTools(skills, extra, rokuraTools);
   },
   onEvent: render,
 });

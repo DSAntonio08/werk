@@ -35,12 +35,15 @@ export {
   type ModelConfig,
   type ModelKeys,
   modelFromSpec,
+  modelInputs,
   type ProviderOptions,
   type ResolvedModel,
 } from "./models/model-config.ts";
 export { resolveModel } from "./models/resolve-model.ts";
 export { type Decision, decideApp, decideExec, decideMcp, decideWrite } from "./policy/approval-policy.ts";
+export type { AttachmentReader, ModelInputs } from "./session/attachments.ts";
 export { type ExtraTools, mergeExtraTools, Session, type SessionOptions } from "./session/session.ts";
+export { skillsForSession } from "./skills/skill-tools.ts";
 export { listSkills, type SkillRoot, skillRoots } from "./skills/skills.ts";
 export type { Tool, ToolContext, ToolResult } from "./tools/define-tool.ts";
 export { builtinTools, type ToolName, type Tools, tools } from "./tools/registry.ts";

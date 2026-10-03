@@ -31,6 +31,16 @@ test("client messages round-trip and reject empty text", () => {
   assert.equal(ClientMsg.safeParse({ type: "unknown" }).success, false);
 });
 
+test("a message may be only attachments, whose ids can't name another path", () => {
+  const file = { id: "3f2a.png", name: "a.png", mediaType: "image/png", size: 3 };
+  assert.ok(ClientMsg.safeParse({ type: "session.message", text: "", attachments: [file] }).success);
+  assert.equal(ClientMsg.safeParse({ type: "session.message", text: " ", attachments: [] }).success, false);
+  for (const id of ["../x", "a/b", "", "x.toolongextension"]) {
+    const msg = { type: "session.message", text: "hi", attachments: [{ ...file, id }] };
+    assert.equal(ClientMsg.safeParse(msg).success, false, id);
+  }
+});
+
 test("core events round-trip with their session stamp", () => {
   const event = CoreEvent.parse({
     sessionId: "s1",
