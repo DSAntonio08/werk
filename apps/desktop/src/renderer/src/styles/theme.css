@@ -201,6 +201,14 @@
   --animate-spinner: spin 0.9s linear infinite;
   /* `pulse` is Tailwind's built-in keyframes (opacity 0.5 at 50%). */
   --animate-thinking: pulse 1.6s ease-in-out infinite;
+  --animate-context-open: context-open var(--duration-fast) var(--ease-out);
+
+  @keyframes context-open {
+    from {
+      opacity: 0;
+      transform: translateY(4px);
+    }
+  }
 }
 
 /* Outside @theme so they're always emitted: the legacy stylesheets use them by name too. */

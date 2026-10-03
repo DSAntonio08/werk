@@ -2,7 +2,7 @@ import type { Project } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { Composer, ComposerControls } from "@/features/composer";
+import { Composer, ComposerControls, ComposerDock } from "@/features/composer";
 import { ContextPanel, ContextToggle } from "@/features/context-meter";
 import { NewThread, StartError, Welcome } from "@/features/home";
 import { ProjectPage } from "@/features/projects";
@@ -171,12 +171,12 @@ export function App() {
         </main>
 
         {!showingProjectPage && project && session.error && hasItems && (
-          <div className="composer-dock">
+          <ComposerDock>
             <Alert variant="destructive">
               <CircleAlertIcon />
               <AlertDescription>{session.error}</AlertDescription>
             </Alert>
-          </div>
+          </ComposerDock>
         )}
 
         {!showingProjectPage && project && !session.error && hasItems && composer(true)}

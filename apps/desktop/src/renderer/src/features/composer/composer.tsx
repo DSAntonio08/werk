@@ -4,6 +4,16 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { cn } from "@/lib/utils";
 
+/** The strip under the transcript that holds the composer, or an error in its place. */
+export function ComposerDock({ className, ...props }: React.ComponentProps<"div">) {
+  return (
+    <div
+      className={cn("mx-auto flex w-full max-w-(--content-width) shrink-0 flex-col gap-2 px-6 pt-2 pb-4", className)}
+      {...props}
+    />
+  );
+}
+
 export function Composer({
   disabled,
   running,
@@ -34,12 +44,19 @@ export function Composer({
     onSend(t);
     setText("");
   };
+  const Stack = docked ? ComposerDock : "div";
 
   return (
-    <div className={docked ? "composer-dock" : "composer-stack"}>
+    <Stack className={docked ? undefined : "flex flex-col gap-2"}>
       {above}
-      <div className={cn("composer", disabled && "composer-disabled")}>
+      <div
+        className={cn(
+          "flex flex-col gap-1 rounded-(--radius-composer) border border-hairline bg-surface pt-3 pr-3 pb-2 pl-4 shadow-(--shadow-md) ring-focus-ring transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-out) has-[textarea:focus]:border-hairline-strong has-[textarea:focus]:ring-3",
+          disabled && "bg-surface-soft shadow-none",
+        )}
+      >
         <Textarea
+          className="field-sizing-fixed min-h-0 resize-none border-0 px-0 py-1 text-[14.5px]/[1.5] text-ink placeholder:text-muted-soft focus-visible:ring-0 disabled:bg-transparent md:text-[14.5px]/[calc(1.25/0.875)]"
           value={text}
           autoFocus={!docked}
           disabled={disabled}
@@ -53,12 +70,13 @@ export function Composer({
             }
           }}
         />
-        <div className="composer-footer">
-          <div className="composer-left">{left}</div>
-          <div className="composer-right">
+        <div className="flex items-center justify-between gap-2">
+          {/* Pulled left so the chips' text lines up with the textarea. */}
+          <div className="-ml-2 flex min-w-0 items-center gap-0.5">{left}</div>
+          <div className="flex min-w-0 items-center gap-2">
             {right}
             {running ? (
-              <Button size="icon-sm" className="composer-send rounded-full" onClick={onStop} title="Stop">
+              <Button size="icon-sm" className="rounded-full" onClick={onStop} title="Stop">
                 <StopIcon size={18} />
               </Button>
             ) : (
@@ -75,6 +93,6 @@ export function Composer({
           </div>
         </div>
       </div>
-    </div>
+    </Stack>
   );
 }
