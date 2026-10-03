@@ -2,6 +2,7 @@ import type { AddModelInput } from "@shared/inputs";
 import type { CredentialSummary } from "@shared/types";
 import { useState } from "react";
 import { Field, FieldDescription, FieldLabel } from "@/components/field";
+import { PageForm } from "@/components/page";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
@@ -34,8 +35,7 @@ export function CustomTab({
   const valid = credential && name.trim() && modelId.trim() && Number(contextWindow) >= 1000;
 
   return (
-    <form
-      className="settings-form"
+    <PageForm
       onSubmit={(e) => {
         e.preventDefault();
         if (!valid) return;
@@ -132,6 +132,6 @@ export function CustomTab({
           Add model
         </Button>
       </DialogFooter>
-    </form>
+    </PageForm>
   );
 }

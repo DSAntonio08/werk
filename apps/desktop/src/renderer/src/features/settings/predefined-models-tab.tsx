@@ -3,6 +3,7 @@ import type { CatalogProviderSummary, CredentialSummary } from "@shared/types";
 import { useEffect, useMemo, useState } from "react";
 import { Field, FieldLabel } from "@/components/field";
 import { CheckIcon } from "@/components/icons";
+import { SettingsGroupHint } from "@/components/settings-group";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -52,7 +53,7 @@ export function PredefinedTab({
       return next;
     });
 
-  if (!catalog) return <p className="muted">Loading models…</p>;
+  if (!catalog) return <p className="text-muted-ink">Loading models…</p>;
 
   return (
     <>
@@ -83,7 +84,7 @@ export function PredefinedTab({
       />
 
       <ul className="catalog-list">
-        {models.length === 0 && <li className="catalog-empty muted">No models match.</li>}
+        {models.length === 0 && <li className="catalog-empty text-muted-ink">No models match.</li>}
         {models.map((m) => {
           const key = `${providerId}/${m.id}`;
           const added = enabled.has(key);
@@ -138,13 +139,13 @@ export function PredefinedTab({
           </Select>
         </Field>
       ) : (
-        <p className="settings-group-hint">
+        <SettingsGroupHint>
           No credential for {provider?.name} yet. Add one afterwards and these models connect to it automatically.
-        </p>
+        </SettingsGroupHint>
       )}
-      <p className="settings-group-hint">
+      <SettingsGroupHint>
         Each model starts at the lowest reasoning effort that still reasons. You can change it any time.
-      </p>
+      </SettingsGroupHint>
 
       <DialogFooter className="mx-0 mb-0 mt-2 flex-row justify-end rounded-none border-0 bg-transparent p-0">
         <Button variant="outline" onClick={onCancel}>

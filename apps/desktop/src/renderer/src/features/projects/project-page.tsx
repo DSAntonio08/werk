@@ -4,6 +4,7 @@ import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { Field, FieldLabel } from "@/components/field";
 import { ChevronDownIcon, FolderIcon, PlusIcon, XIcon } from "@/components/icons";
+import { Page, PageActions, PageDescription, PageForm, PageHeader, PageTitle } from "@/components/page";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import {
@@ -64,19 +65,18 @@ export function ProjectPage({ project, onClose }: { project?: Project; onClose: 
   };
 
   return (
-    <div className="project-page">
-      <form
-        className="settings-form"
+    <Page>
+      <PageForm
         onKeyDown={(e) => e.key === "Escape" && onClose()}
         onSubmit={(e) => {
           e.preventDefault();
           void save();
         }}
       >
-        <div className="project-page-header">
-          <h1 className="project-page-title">{project ? project.name : "New project"}</h1>
-          <p className="muted">Rokura reads and changes files only inside the folders you add.</p>
-        </div>
+        <PageHeader>
+          <PageTitle>{project ? project.name : "New project"}</PageTitle>
+          <PageDescription>Rokura reads and changes files only inside the folders you add.</PageDescription>
+        </PageHeader>
 
         <Field>
           <FieldLabel htmlFor="project-name">Name</FieldLabel>
@@ -142,7 +142,7 @@ export function ProjectPage({ project, onClose }: { project?: Project; onClose: 
           </Alert>
         )}
 
-        <div className="project-page-actions">
+        <PageActions>
           {project && (
             <Button variant="destructive" className="mr-auto" onClick={() => void remove()}>
               Delete project
@@ -152,9 +152,9 @@ export function ProjectPage({ project, onClose }: { project?: Project; onClose: 
             Cancel
           </Button>
           <Button type="submit">{project ? "Save" : "Create project"}</Button>
-        </div>
-      </form>
-    </div>
+        </PageActions>
+      </PageForm>
+    </Page>
   );
 }
 

@@ -4,9 +4,9 @@ import { CircleAlertIcon } from "lucide-react";
 import { useState } from "react";
 import { PlusIcon, SparkIcon } from "@/components/icons";
 import { InfoHint } from "@/components/info-hint";
+import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } from "@/components/settings-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { ipcErrorMessage } from "@/lib/ipc-error";
 import { AddCredentialDialog } from "./add-credential-dialog";
 import { AddModelDialog } from "./add-model-dialog";
@@ -49,20 +49,20 @@ export function ModelsTab({
 
   return (
     <>
-      <section className="settings-group">
-        <div className="settings-group-head">
-          <h2 className="settings-group-title">Credentials</h2>
+      <SettingsGroup>
+        <SettingsGroupHead>
+          <SettingsGroupTitle>Credentials</SettingsGroupTitle>
           <span className="settings-count">{settings.credentials.length}</span>
           <InfoHint>
             Models point to a credential. Keys are encrypted with your OS keychain and never leave this computer.
           </InfoHint>
-          <span className="spacer" />
+          <span className="flex-1" />
           <Button size="sm" variant="ghost" onClick={() => setAddingCredential(true)}>
             <PlusIcon size={13} />
             Add credential
           </Button>
-        </div>
-        <Card className="settings-card">
+        </SettingsGroupHead>
+        <SettingsCard>
           {settings.credentials.length === 0 ? (
             <button type="button" className="settings-empty" onClick={() => setAddingCredential(true)}>
               <span className="settings-empty-icon">
@@ -78,21 +78,21 @@ export function ModelsTab({
               <CredentialRow key={c.id} credential={c} actions={onCredentials} run={run} />
             ))
           )}
-        </Card>
-      </section>
+        </SettingsCard>
+      </SettingsGroup>
 
-      <section className="settings-group">
-        <div className="settings-group-head">
-          <h2 className="settings-group-title">Models</h2>
+      <SettingsGroup>
+        <SettingsGroupHead>
+          <SettingsGroupTitle>Models</SettingsGroupTitle>
           <span className="settings-count">{settings.models.length}</span>
           <InfoHint>Enabled models appear in the model picker in the chat window.</InfoHint>
-          <span className="spacer" />
+          <span className="flex-1" />
           <Button size="sm" variant="ghost" onClick={() => setAdding(true)}>
             <PlusIcon size={13} />
             Add model
           </Button>
-        </div>
-        <Card className="settings-card">
+        </SettingsGroupHead>
+        <SettingsCard>
           {settings.models.length === 0 ? (
             <button type="button" className="settings-empty" onClick={() => setAdding(true)}>
               <span className="settings-empty-icon">
@@ -110,8 +110,8 @@ export function ModelsTab({
               <ModelRow key={m.id} model={m} credentials={settings.credentials} actions={onModels} run={run} />
             ))
           )}
-        </Card>
-      </section>
+        </SettingsCard>
+      </SettingsGroup>
 
       {error && (
         <Alert variant="destructive">

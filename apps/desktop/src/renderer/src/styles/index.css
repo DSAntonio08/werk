@@ -1,9 +1,9 @@
 @import "./shadcn.css";
 @import "./theme.css";
 @import "./base.css" layer(components);
+@import "./syntax.css" layer(components);
 @import "./legacy/shell.css";
 @import "./legacy/projects.css";
-@import "./legacy/shared.css";
 @import "./legacy/home.css";
 @import "./legacy/transcript.css";
 @import "./legacy/composer.css";

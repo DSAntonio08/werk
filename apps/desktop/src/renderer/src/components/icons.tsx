@@ -1,4 +1,5 @@
 import type { SVGProps } from "react";
+import { cn } from "@/lib/utils";
 
 type IconProps = SVGProps<SVGSVGElement> & { size?: number };
 
@@ -163,7 +164,7 @@ export const TrashIcon = (p: IconProps) => (
 );
 
 export const SpinnerIcon = (p: IconProps) => (
-  <Svg {...p} className={["spinner", p.className].filter(Boolean).join(" ")}>
+  <Svg {...p} className={cn("animate-spinner", p.className)}>
     <path d="M12 3a9 9 0 1 0 9 9" />
   </Svg>
 );

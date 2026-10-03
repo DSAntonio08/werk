@@ -176,3 +176,24 @@
   letter-spacing: var(--tw-tracking, var(--tracking-badge));
   text-transform: var(--transform-badge);
 }
+
+/* macOS draws its window controls over the top-left corner of the window. */
+@custom-variant darwin (&:where(body[data-platform="darwin"] *));
+
+@theme {
+  --animate-spinner: spin 0.9s linear infinite;
+}
+
+/* Outside @theme so they're always emitted: the legacy stylesheets use them by name too. */
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@keyframes rise-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}

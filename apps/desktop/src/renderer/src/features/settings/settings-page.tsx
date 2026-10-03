@@ -1,4 +1,5 @@
 import type { AppSettings } from "@shared/types";
+import { Page, PageBody, PageDescription, PageHeader, PageTitle } from "@/components/page";
 import { AgentTab, type Save } from "./agent-tab";
 import { type CredentialActions, type ModelActions, ModelsTab } from "./models-tab";
 import { SETTINGS_TABS, type SettingsTabId } from "./settings-tabs";
@@ -21,17 +22,17 @@ export function SettingsPage({
   const current = SETTINGS_TABS.find((t) => t.id === tab)!;
 
   return (
-    // biome-ignore lint/a11y/noStaticElementInteractions: catches Escape bubbling from any control on the page
-    <div className="project-page project-page-wide" onKeyDown={(e) => e.key === "Escape" && onClose()}>
-      <div className="settings-form" key={tab}>
-        <div className="project-page-header">
-          <h1 className="project-page-title">{current.label}</h1>
-          <p className="muted">{current.blurb}</p>
-        </div>
+    // Catches Escape bubbling from any control on the page.
+    <Page className="project-page-wide" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <PageBody key={tab}>
+        <PageHeader>
+          <PageTitle>{current.label}</PageTitle>
+          <PageDescription>{current.blurb}</PageDescription>
+        </PageHeader>
 
         {tab === "models" && <ModelsTab settings={settings} onModels={onModels} onCredentials={onCredentials} />}
         {tab === "agent" && <AgentTab settings={settings} onSave={onSave} />}
-      </div>
-    </div>
+      </PageBody>
+    </Page>
   );
 }

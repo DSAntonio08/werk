@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CodePre } from "@/components/code-block";
 import { ShieldIcon, TerminalIcon } from "@/components/icons";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -35,16 +36,22 @@ export function ApprovalCard({
         )}
       </div>
       {action.kind === "exec" ? (
-        <pre className="code">{action.command}</pre>
+        <CodePre className="code">{action.command}</CodePre>
       ) : (
-        <pre className="code diff">
+        <CodePre className="code">
           {action.preview.split("\n").map((line, i) => (
-            // biome-ignore lint/suspicious/noArrayIndexKey: diff lines repeat and never reorder
-            <div key={i} className={line.startsWith("+ ") ? "add" : line.startsWith("- ") ? "del" : ""}>
+            <div
+              // biome-ignore lint/suspicious/noArrayIndexKey: diff lines repeat and never reorder
+              key={i}
+              className={cn(
+                line.startsWith("+ ") && "bg-success-soft text-success-ink",
+                line.startsWith("- ") && "bg-error-soft text-error-ink",
+              )}
+            >
               {line}
             </div>
           ))}
-        </pre>
+        </CodePre>
       )}
       {pending && (
         <div className="approval-actions">

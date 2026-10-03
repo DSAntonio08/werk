@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from "react";
+import { type ComponentProps, type CSSProperties, memo, type ReactNode } from "react";
 import { PrismLight as SyntaxHighlighter } from "react-syntax-highlighter";
 import bash from "react-syntax-highlighter/dist/esm/languages/prism/bash";
 import css from "react-syntax-highlighter/dist/esm/languages/prism/css";
@@ -18,6 +18,7 @@ import toml from "react-syntax-highlighter/dist/esm/languages/prism/toml";
 import tsx from "react-syntax-highlighter/dist/esm/languages/prism/tsx";
 import typescript from "react-syntax-highlighter/dist/esm/languages/prism/typescript";
 import yaml from "react-syntax-highlighter/dist/esm/languages/prism/yaml";
+import { cn } from "@/lib/utils";
 
 const LANGUAGES = {
   bash,
@@ -76,19 +77,45 @@ export function languageFor(tagOrPath: string | undefined): string | undefined {
   return ALIASES[key];
 }
 
-const Pre = ({ children }: { children?: ReactNode }) => <pre className="code code-highlight">{children}</pre>;
+/** A bordered, scrollable block of monospace text that wraps long lines. */
+export function CodePre({ className, ...props }: ComponentProps<"pre">) {
+  return (
+    <pre
+      className={cn(
+        "max-h-[360px] overflow-x-auto rounded-(--radius-control) border border-hairline-soft bg-surface-soft px-3.5 py-3 type-code whitespace-pre-wrap text-body-strong [word-break:break-word]",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+// Highlighted lines don't wrap, so the line-number gutter stays aligned. The library adds "prismjs" to
+// `className`; syntax.css is scoped under it.
+const Pre = ({ className, children }: { className?: string; children?: ReactNode }) => (
+  <CodePre className={cn("whitespace-pre [word-break:normal]", className)}>{children}</CodePre>
+);
+
+// The library sets these inline, so they're overridden here rather than in CSS.
+const LINE_NUMBER_STYLE: CSSProperties = {
+  minWidth: "4ch",
+  paddingRight: "var(--space-4)",
+  color: "var(--color-muted-soft)",
+};
 
 /**
- * Syntax-highlighted code. Colours come from the `.token.*` rules driven by the theme's
+ * Syntax-highlighted code. Colours come from the `.token.*` rules in syntax.css, driven by the theme's
  * --syntax-* tokens, not from a bundled Prism theme.
  */
 export const CodeBlock = memo(function CodeBlock({
   code,
   language,
   startingLineNumber,
+  className,
 }: {
   code: string;
   language?: string;
+  className?: string;
   /** Shows a line-number gutter starting at this number. */
   startingLineNumber?: number;
 }) {
@@ -97,8 +124,11 @@ export const CodeBlock = memo(function CodeBlock({
       language={language ?? "text"}
       useInlineStyles={false}
       PreTag={Pre}
+      className={className}
+      codeTagProps={{ className: `language-${language ?? "text"} [font:inherit]` }}
       showLineNumbers={startingLineNumber !== undefined}
       startingLineNumber={startingLineNumber}
+      lineNumberStyle={LINE_NUMBER_STYLE}
     >
       {code}
     </SyntaxHighlighter>

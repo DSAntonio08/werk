@@ -1,5 +1,5 @@
 import { toolCallSubject } from "@rokura/protocol";
-import { CodeBlock, languageFor } from "@/components/code-block";
+import { CodeBlock, CodePre, languageFor } from "@/components/code-block";
 import { FileTree } from "@/components/file-tree";
 import { CheckIcon, ChevronRightIcon, SpinnerIcon, XIcon } from "@/components/icons";
 import { cn } from "@/lib/utils";
@@ -27,7 +27,7 @@ export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
       ) : item.tool === "list_files" && item.status === "ok" ? (
         <FileTree output={item.output} />
       ) : (
-        <pre className="code">{item.output || JSON.stringify(item.input, null, 2)}</pre>
+        <CodePre className="code">{item.output || JSON.stringify(item.input, null, 2)}</CodePre>
       )}
     </details>
   );
@@ -40,7 +40,7 @@ export function FileExcerpt({ output, path }: { output: string; path: string }) 
   const lines = output.split("\n");
   const matches = lines.map((l) => NUMBERED_LINE.exec(l));
   const first = matches.findIndex(Boolean);
-  if (first === -1) return <pre className="code">{output}</pre>;
+  if (first === -1) return <CodePre className="code">{output}</CodePre>;
 
   let end = first;
   while (end < matches.length && matches[end]) end++;
@@ -52,7 +52,12 @@ export function FileExcerpt({ output, path }: { output: string; path: string }) 
 
   return (
     <div className="file-excerpt">
-      <CodeBlock code={code} language={languageFor(path)} startingLineNumber={Number(matches[first]![1])} />
+      <CodeBlock
+        className="code"
+        code={code}
+        language={languageFor(path)}
+        startingLineNumber={Number(matches[first]![1])}
+      />
       {note && <p className="code-note">{note}</p>}
     </div>
   );

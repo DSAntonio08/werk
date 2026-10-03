@@ -4,7 +4,6 @@
 @import "./tokens.css";
 @import "./themes/allbirds.css";
 @import "./themes/mailchimp.css";
-@import "./legacy/components.css";
 
 *,
 *::before,
@@ -85,24 +84,6 @@ h3 {
 
 ::-webkit-scrollbar-thumb:hover {
   background-color: var(--color-hairline-strong);
-}
-
-.display {
-  font: var(--text-display);
-  letter-spacing: var(--tracking-display);
-  font-variation-settings: var(--variation-display);
-  color: var(--color-ink);
-}
-
-.eyebrow {
-  font: var(--text-eyebrow);
-  letter-spacing: var(--tracking-eyebrow);
-  text-transform: uppercase;
-  color: var(--color-muted);
-}
-
-.muted {
-  color: var(--color-muted);
 }
 
 @media (prefers-reduced-motion: reduce) {

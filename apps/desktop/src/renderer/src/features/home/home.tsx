@@ -2,9 +2,11 @@ import type { Project, ThreadSummary } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { CheckIcon, ComposeIcon, FolderIcon, PlusIcon, SettingsIcon } from "@/components/icons";
+import { ItemDetail, ItemIcon, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
+import { Page, PageActions, PageBody, PageDescription, PageHeader, PageTitle } from "@/components/page";
+import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } from "@/components/settings-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { ArtifactIcon, artifactDetail } from "@/features/projects";
 import { relativeTime } from "@/lib/relative-time";
 
@@ -16,42 +18,42 @@ const STEPS: { title: string; detail: string; icon: typeof FolderIcon }[] = [
 
 export function Welcome({ onCreateProject }: { onCreateProject: () => void }) {
   return (
-    <div className="project-page">
-      <div className="settings-form">
-        <div className="project-page-header">
-          <h1 className="project-page-title">Start with a folder.</h1>
-          <p className="muted">Rokura reads and edits code only inside the folders you give it.</p>
-        </div>
+    <Page>
+      <PageBody>
+        <PageHeader>
+          <PageTitle>Start with a folder.</PageTitle>
+          <PageDescription>Rokura reads and edits code only inside the folders you give it.</PageDescription>
+        </PageHeader>
 
-        <section className="settings-group">
-          <div className="settings-group-head">
-            <h2 className="settings-group-title">How it works</h2>
-          </div>
-          <Card className="settings-card">
+        <SettingsGroup>
+          <SettingsGroupHead>
+            <SettingsGroupTitle>How it works</SettingsGroupTitle>
+          </SettingsGroupHead>
+          <SettingsCard>
             {STEPS.map(({ title, detail, icon: Icon }) => (
-              <div key={title} className="item-row">
-                <div className="item-main">
-                  <span className="provider-avatar provider-avatar-neutral item-icon" aria-hidden>
+              <ItemRow key={title}>
+                <ItemMain>
+                  <ItemIcon>
                     <Icon size={16} />
-                  </span>
-                  <span className="item-text">
-                    <span className="item-name">{title}</span>
-                    <span className="item-detail">{detail}</span>
-                  </span>
-                </div>
-              </div>
+                  </ItemIcon>
+                  <ItemText>
+                    <ItemName>{title}</ItemName>
+                    <ItemDetail>{detail}</ItemDetail>
+                  </ItemText>
+                </ItemMain>
+              </ItemRow>
             ))}
-          </Card>
-        </section>
+          </SettingsCard>
+        </SettingsGroup>
 
-        <div className="project-page-actions">
+        <PageActions>
           <Button onClick={onCreateProject}>
             <PlusIcon size={13} />
             New project
           </Button>
-        </div>
-      </div>
-    </div>
+        </PageActions>
+      </PageBody>
+    </Page>
   );
 }
 
@@ -69,8 +71,8 @@ export function StartError({
   return (
     <div className="home">
       <div className="hero">
-        <span className="eyebrow">Almost there</span>
-        <h1 className="display">Rokura can't start yet.</h1>
+        <span className="type-eyebrow uppercase text-muted-ink">Almost there</span>
+        <h1 className="display type-display text-ink">Rokura can't start yet.</h1>
         <div className="hero-alert">
           <Alert variant="destructive">
             <CircleAlertIcon />

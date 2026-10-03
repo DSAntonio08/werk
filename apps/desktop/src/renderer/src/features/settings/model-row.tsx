@@ -1,6 +1,7 @@
 import type { CredentialSummary, ModelSummary } from "@shared/types";
 import { ChipSelect } from "@/components/chip-select";
 import { EffortIcon, KeyIcon, XIcon } from "@/components/icons";
+import { ItemDetail, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
 import { Button } from "@/components/ui/button";
 import { capitalize, effortBars, formatTokens } from "@/lib/model-format";
 import type { ModelActions } from "./models-tab";
@@ -24,16 +25,16 @@ export function ModelRow({
   const credentialName = credentials.find((c) => c.id === model.credentialId)?.name;
 
   return (
-    <div className="item-row">
-      <div className="item-main">
+    <ItemRow>
+      <ItemMain>
         <ProviderAvatar providerId={model.providerId} name={model.providerName} />
-        <span className="item-text">
-          <span className="item-name">{model.name}</span>
-          <span className="item-detail" title={model.baseURL ?? detail}>
+        <ItemText>
+          <ItemName>{model.name}</ItemName>
+          <ItemDetail title={model.baseURL ?? detail}>
             {detail}
             {model.keySource === "missing" && <span className="item-warning"> · No credential</span>}
-          </span>
-        </span>
+          </ItemDetail>
+        </ItemText>
         <ChipSelect
           small
           icon={<KeyIcon size={12} />}
@@ -69,7 +70,7 @@ export function ModelRow({
         >
           <XIcon size={13} />
         </Button>
-      </div>
-    </div>
+      </ItemMain>
+    </ItemRow>
   );
 }

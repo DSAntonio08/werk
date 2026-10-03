@@ -3,6 +3,7 @@ import type { CredentialSummary } from "@shared/types";
 import { useState } from "react";
 import { Field, FieldLabel } from "@/components/field";
 import { PencilIcon, XIcon } from "@/components/icons";
+import { ItemDetail, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { CredentialActions } from "./models-tab";
@@ -32,16 +33,16 @@ export function CredentialRow({
   const problem = credential.hasKey ? null : "No key saved";
 
   return (
-    <div className="item-row">
-      <div className="item-main">
+    <ItemRow>
+      <ItemMain>
         <ProviderAvatar providerId={credential.providerId} name={credential.name} />
-        <span className="item-text">
-          <span className="item-name">{credential.name}</span>
-          <span className="item-detail" title={detail}>
+        <ItemText>
+          <ItemName>{credential.name}</ItemName>
+          <ItemDetail title={detail}>
             {detail}
             {problem && <span className="item-warning"> · {problem}</span>}
-          </span>
-        </span>
+          </ItemDetail>
+        </ItemText>
         <Button
           size="icon-sm"
           variant="ghost"
@@ -68,7 +69,7 @@ export function CredentialRow({
         >
           <XIcon size={13} />
         </Button>
-      </div>
+      </ItemMain>
       {editing && (
         <form
           className="item-edit"
@@ -130,6 +131,6 @@ export function CredentialRow({
           </div>
         </form>
       )}
-    </div>
+    </ItemRow>
   );
 }

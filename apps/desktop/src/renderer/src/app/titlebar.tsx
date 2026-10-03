@@ -60,7 +60,7 @@ export function Titlebar({
           </div>
         )
       )}
-      <div className="spacer" />
+      <div className="flex-1" />
       {project && (
         <Button variant="ghost" size="icon-sm" onClick={onNewThread} title="New thread">
           <ComposeIcon size={15} />

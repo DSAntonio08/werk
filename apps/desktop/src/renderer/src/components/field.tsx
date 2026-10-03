@@ -1,6 +1,6 @@
-import { cn } from "cn";
 import type { ComponentProps } from "react";
 import { Label } from "@/components/ui/label";
+import { cn } from "@/lib/utils";
 
 function Field({ className, ...props }: ComponentProps<"div">) {
   return <div data-slot="field" className={cn("grid w-full gap-1.5", className)} {...props} />;

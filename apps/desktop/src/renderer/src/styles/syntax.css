@@ -1,0 +1,56 @@
+/* Prism token colours for CodeBlock. `.prismjs` is the class react-syntax-highlighter puts on its <pre>. */
+
+.prismjs .token.comment,
+.prismjs .token.prolog,
+.prismjs .token.doctype,
+.prismjs .token.cdata {
+  color: var(--syntax-comment);
+  font-style: italic;
+}
+
+.prismjs .token.keyword,
+.prismjs .token.atrule,
+.prismjs .token.important,
+.prismjs .token.selector,
+.prismjs .token.builtin {
+  color: var(--syntax-keyword);
+}
+
+.prismjs .token.string,
+.prismjs .token.char,
+.prismjs .token.template-string,
+.prismjs .token.attr-value,
+.prismjs .token.regex,
+.prismjs .token.inserted {
+  color: var(--syntax-string);
+}
+
+.prismjs .token.function,
+.prismjs .token.class-name,
+.prismjs .token.maybe-class-name {
+  color: var(--syntax-function);
+}
+
+.prismjs .token.number,
+.prismjs .token.boolean,
+.prismjs .token.constant,
+.prismjs .token.symbol {
+  color: var(--syntax-number);
+}
+
+.prismjs .token.property,
+.prismjs .token.tag,
+.prismjs .token.attr-name,
+.prismjs .token.variable,
+.prismjs .token.deleted {
+  color: var(--syntax-property);
+}
+
+.prismjs .token.punctuation,
+.prismjs .token.operator {
+  color: var(--syntax-punctuation);
+}
+
+.prismjs .token.bold {
+  font-weight: 600;
+}
