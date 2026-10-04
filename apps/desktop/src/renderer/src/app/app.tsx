@@ -1,8 +1,9 @@
 import type { Project } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { PaperclipIcon } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { ChangesBar, ChangesPage, fileChanges } from "@/features/changes";
 import { Composer, ComposerControls, ComposerDock, useAttachments, useFileDrop } from "@/features/composer";
 import { ContextPage, ContextPanel, ContextToggle, textOf, useThreadContext } from "@/features/context-meter";
 import { NewThread, StartError, Welcome } from "@/features/home";
@@ -23,6 +24,7 @@ export function App() {
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("models");
   const [editor, setEditor] = useProjectEditor();
   const [contextOpen, setContextOpen] = useState(false);
+  const [showChanges, setShowChanges] = useState(false);
   const [showContext, setShowContextState] = useState(() => localStorage.getItem(CONTEXT_KEY) === "1");
   // Remembered so a refresh stays on the context page, like the project pages.
   const setShowContext = (open: boolean) => {
@@ -43,6 +45,7 @@ export function App() {
       if (!navigated) return;
       setShowSettings(false);
       setShowContext(false);
+      setShowChanges(false);
       setEditor(undefined);
       attachments.clear();
     },
@@ -50,6 +53,8 @@ export function App() {
   const mcpIcons = useMcpIcons(session?.projectId ?? undefined);
   const contextThread = showContext && !showSettings && editor === undefined ? (session?.threadId ?? null) : null;
   const threadContext = useThreadContext(contextThread);
+
+  const changes = useMemo(() => fileChanges(transcript.items), [transcript.items]);
 
   useEffect(() => {
     if (!workspace || !editor?.projectId) return;
@@ -63,13 +68,14 @@ export function App() {
     : editor.projectId === null
       ? null
       : workspace.projects.find((p) => p.id === editor.projectId);
-  const projectTab = editor?.tab ?? "general";
+  const projectTab = editor?.tab ?? "threads";
 
   const project = workspace.projects.find((p) => p.id === session.projectId);
   const thread = workspace.threads.find((t) => t.id === session.threadId);
   const ready = Boolean(project && !session.error);
   const showingContextPage = showContext && Boolean(session.threadId) && !showSettings && editingProject === undefined;
-  const showingProjectPage = editingProject !== undefined || showSettings || showingContextPage;
+  const showingChanges = showChanges && changes.length > 0 && !showSettings && editingProject === undefined;
+  const showingProjectPage = editingProject !== undefined || showSettings || showingContextPage || showingChanges;
   const canAttach = ready && !showingProjectPage;
   // Settings overlays the current view, so closing it returns to where the user was.
   const openSettings = () => setShowSettings(true);
@@ -105,18 +111,21 @@ export function App() {
         />
       }
       above={
-        contextOpen && session.contextWindow ? (
-          <ContextPanel
-            contextTokens={transcript.contextTokens}
-            contextWindow={session.contextWindow}
-            breakdown={transcript.contextBreakdown}
-            onNewChat={newThread}
-            onShowDetails={() => {
-              setContextOpen(false);
-              setShowContext(true);
-            }}
-          />
-        ) : null
+        <>
+          <ChangesBar changes={changes} onOpen={() => setShowChanges(true)} />
+          {contextOpen && session.contextWindow ? (
+            <ContextPanel
+              contextTokens={transcript.contextTokens}
+              contextWindow={session.contextWindow}
+              breakdown={transcript.contextBreakdown}
+              onNewChat={newThread}
+              onShowDetails={() => {
+                setContextOpen(false);
+                setShowContext(true);
+              }}
+            />
+          ) : null}
+        </>
       }
       right={
         session.contextWindow ? (
@@ -229,6 +238,8 @@ export function App() {
                 remove: async (id) => void setSettings(await window.rokura.removeModel(id)),
               }}
             />
+          ) : showingChanges ? (
+            <ChangesPage changes={changes} onBack={() => setShowChanges(false)} />
           ) : showingContextPage ? (
             <ContextPage
               context={threadContext.context}

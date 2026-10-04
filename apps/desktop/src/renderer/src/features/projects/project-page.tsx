@@ -43,7 +43,7 @@ const keyOf = (a: ArtifactInput) => `${a.kind}:${a.path}`;
 export function ProjectPage({
   project,
   threads = [],
-  tab = "general",
+  tab = "threads",
   onClose,
 }: {
   project?: Project;
@@ -163,6 +163,10 @@ export function ProjectPage({
             threads={threads}
             onOpen={(id) => {
               void window.rokura.openThread(id);
+              onClose();
+            }}
+            onNew={() => {
+              void window.rokura.newThread(project.id);
               onClose();
             }}
           />

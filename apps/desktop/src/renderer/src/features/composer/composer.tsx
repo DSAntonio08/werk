@@ -128,7 +128,7 @@ export function Composer({
             ) : (
               <Button
                 size="icon-sm"
-                className="rounded-full"
+                className="rounded-full bg-violet-300 text-white hover:bg-violet-400"
                 onClick={submit}
                 disabled={disabled || !canSend}
                 title="Send (Enter)"

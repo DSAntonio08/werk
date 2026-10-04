@@ -39,6 +39,7 @@ import {
   SidebarTop,
 } from "./sidebar-parts";
 
+const THREAD_LIMIT = 5;
 const COLLAPSED_KEY = "rokura.collapsedProjects";
 
 function loadCollapsed(): Set<string> {
@@ -277,9 +278,20 @@ export function Sidebar({
                       </SidebarRow>
                     </li>
                   )}
-                  {threads.map((thread) => (
+                  {threads.slice(0, THREAD_LIMIT).map((thread) => (
                     <ThreadRow key={thread.id} thread={thread} active={workspace.activeThreadId === thread.id} />
                   ))}
+                  {threads.length > THREAD_LIMIT && (
+                    <li>
+                      <button
+                        type="button"
+                        className="h-7 w-full cursor-pointer rounded-(--radius-sm) pr-2 pl-[29px] text-left type-small text-muted-ink hover:bg-surface-card hover:text-ink"
+                        onClick={() => onEditProject(project)}
+                      >
+                        {threads.length - THREAD_LIMIT} more…
+                      </button>
+                    </li>
+                  )}
                   {threads.length === 0 && !drafting && (
                     <li>
                       <button

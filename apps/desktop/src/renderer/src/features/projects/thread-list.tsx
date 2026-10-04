@@ -2,7 +2,7 @@ import type { ThreadSummary } from "@shared/types";
 import { MessageSquareIcon } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
-import { ChevronLeftIcon, ChevronRightIcon, SpinnerIcon, TrashIcon } from "@/components/icons";
+import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/icons";
 import { ItemDetail, ItemIcon, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
 import {
   SettingsCard,
@@ -17,7 +17,15 @@ import { relativeTime } from "@/lib/relative-time";
 const PAGE_SIZE = 10;
 
 /** The project's threads, most recently updated first, a page at a time. */
-export function ThreadList({ threads, onOpen }: { threads: ThreadSummary[]; onOpen: (id: string) => void }) {
+export function ThreadList({
+  threads,
+  onOpen,
+  onNew,
+}: {
+  threads: ThreadSummary[];
+  onOpen: (id: string) => void;
+  onNew: () => void;
+}) {
   const [page, setPage] = useState(0);
   const pageCount = Math.max(1, Math.ceil(threads.length / PAGE_SIZE));
   // Deleting the last thread on the last page would otherwise leave an empty page.
@@ -30,6 +38,18 @@ export function ThreadList({ threads, onOpen }: { threads: ThreadSummary[]; onOp
       <SettingsGroupHead>
         <SettingsGroupTitle>Threads</SettingsGroupTitle>
         <SettingsCount>{threads.length}</SettingsCount>
+        <span className="flex-1" />
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          title="New thread"
+          aria-label="New thread"
+          onClick={onNew}
+          className="cursor-pointer transition-[background-color,color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-card hover:text-ink"
+        >
+          <PlusIcon size={13} />
+        </Button>
       </SettingsGroupHead>
 
       {threads.length === 0 ? (
@@ -57,6 +77,7 @@ export function ThreadList({ threads, onOpen }: { threads: ThreadSummary[]; onOp
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="cursor-pointer transition-[background-color,color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-card hover:text-ink disabled:cursor-default"
             title="Previous page"
             aria-label="Previous page"
             disabled={current === 0}
@@ -68,6 +89,7 @@ export function ThreadList({ threads, onOpen }: { threads: ThreadSummary[]; onOp
             type="button"
             variant="ghost"
             size="icon-sm"
+            className="cursor-pointer transition-[background-color,color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-card hover:text-ink disabled:cursor-default"
             title="Next page"
             aria-label="Next page"
             disabled={current === pageCount - 1}
