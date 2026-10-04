@@ -65,7 +65,12 @@ export const MAX_ATTACHMENTS = 10;
  * never typed text, so a user's own message never turns into a card by looking like one. The model sees just the text.
  */
 export const MessageIntent = z.discriminatedUnion("kind", [
-  z.object({ kind: z.literal("commit"), paths: z.array(z.string().max(4096)).max(10_000) }),
+  z.object({
+    kind: z.literal("commit"),
+    paths: z.array(z.string().max(4096)).max(10_000),
+    /** The agent was also asked to push once it committed. */
+    push: z.boolean().optional(),
+  }),
 ]);
 export type MessageIntent = z.infer<typeof MessageIntent>;
 
@@ -102,6 +107,8 @@ export const CoreEvent = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("turn.started"),
+    /** When the turn started, in ms since the epoch. Absent in threads saved before it was recorded. */
+    at: z.number().int().nonnegative().optional(),
     text: z.string(),
     attachments: z.array(Attachment).optional(),
     intent: MessageIntent.optional(),

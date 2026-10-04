@@ -9,6 +9,7 @@ import { registerHandlers } from "./ipc/register";
 import { settingsHandlers } from "./ipc/settings-handlers";
 import { skillHandlers } from "./ipc/skill-handlers";
 import { threadHandlers } from "./ipc/thread-handlers";
+import { usageHandlers } from "./ipc/usage-handlers";
 import { adoptLoginShellPath } from "./shell-path";
 import { SettingsStore } from "./stores/settings-store";
 import { WorkspaceStore } from "./stores/workspace-store";
@@ -38,6 +39,7 @@ app.whenReady().then(() => {
       ...threadHandlers(context),
       ...mcpHandlers(context),
       ...skillHandlers(context),
+      ...usageHandlers(context),
     },
     window.isTrustedSender,
   );

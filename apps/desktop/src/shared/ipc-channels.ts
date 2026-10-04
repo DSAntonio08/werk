@@ -24,6 +24,7 @@ export const invokeChannels = {
   openThread: "thread:open",
   renameThread: "thread:rename",
   deleteThread: "thread:delete",
+  forkThread: "thread:fork",
   archiveThreads: "thread:archive",
   getSession: "session:get",
   send: "session:send",
@@ -38,6 +39,7 @@ export const invokeChannels = {
   mcpCatalog: "mcp:catalog",
   skills: "skills:list",
   openSkill: "skills:open",
+  getUsage: "usage:get",
 } as const;
 
 /** Messages main pushes to the renderer; the preload exposes each as `on<Name>`. */

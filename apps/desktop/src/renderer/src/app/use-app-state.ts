@@ -97,5 +97,16 @@ export function useAppState(callbacks: Callbacks) {
 
   const stop = useCallback(() => void window.rokura.send({ type: "session.cancel" }), []);
 
-  return { settings, setSettings, workspace, session, transcript, send, answer, stop };
+  /** Branches the open thread after its first `turns` turns; main opens the new thread. */
+  const fork = useCallback(async (turns: number) => {
+    const threadId = openThread.current;
+    if (!threadId) return;
+    try {
+      await window.rokura.forkThread(threadId, turns);
+    } catch (err) {
+      dispatch({ type: "error", text: ipcErrorMessage(err) });
+    }
+  }, []);
+
+  return { settings, setSettings, workspace, session, transcript, send, answer, stop, fork };
 }

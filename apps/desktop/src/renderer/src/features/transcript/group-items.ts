@@ -20,7 +20,9 @@ export type Grouped =
     }
   | { kind: "activity"; id: string; items: ActivityItem[] }
   /** A change to Rokura the agent proposed, with the tool call applying it. */
-  | { kind: "proposal"; id: string; approval: ApprovalItem; call?: ToolItem };
+  | { kind: "proposal"; id: string; approval: ApprovalItem; call?: ToolItem }
+  /** The end of a finished turn, where a new thread can branch off with the first `turns` turns. */
+  | { kind: "fork-point"; id: string; turns: number };
 
 /**
  * Splits finished turns so everything before the last assistant message folds into one "Worked for…" block,
@@ -30,13 +32,15 @@ export function groupItems(items: Item[]): Grouped[] {
   const out: Grouped[] = [];
   let turn: Item[] = [];
   let turnsLeft = items.filter((i) => i.kind === "user").length;
+  let finished = 0;
   for (const item of items) {
     if (item.kind === "user") {
       turnsLeft--;
       out.push(...groupActivity(turn), item);
       turn = [];
     } else if (item.kind === "turn-end") {
-      out.push(...foldTurn(turn, item, turnsLeft));
+      finished++;
+      out.push(...foldTurn(turn, item, turnsLeft), { kind: "fork-point", id: `fork-${item.id}`, turns: finished });
       turn = [];
     } else turn.push(item);
   }

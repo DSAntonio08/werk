@@ -150,6 +150,7 @@ export class Session {
 
     this.emit({
       type: "turn.started",
+      at: startedAt,
       text,
       ...(attachments.length ? { attachments } : {}),
       ...(intent ? { intent } : {}),

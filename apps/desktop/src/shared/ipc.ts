@@ -31,6 +31,7 @@ import type {
   ProviderSummary,
   SessionInfo,
   ThreadContext,
+  UsageReport,
   Workspace,
 } from "./types";
 
@@ -76,6 +77,8 @@ export const invokes = {
   openThread: returns()(z.tuple([Id])),
   renameThread: returns()(z.tuple([Id, z.string().max(200)])),
   deleteThread: returns()(z.tuple([Id])),
+  /** Copies a thread's first `turns` finished turns into a new thread and opens it. */
+  forkThread: returns()(z.tuple([Id, z.number().int().min(1).max(100_000)])),
   /** Archives the threads, stopping any that are running, or brings them back with `false`. */
   archiveThreads: returns()(z.tuple([z.array(Id).max(10_000), z.boolean()])),
   getSession: returns<SessionInfo>()(none),
@@ -103,6 +106,8 @@ export const invokes = {
   /** The skills found on disk for a project, or the global ones without `projectId`. Read-only. */
   skills: returns<SkillsView>()(z.tuple([SkillsQuery])),
   openSkill: returns()(z.tuple([SkillOpen])),
+  /** Token use across every thread, by day, with each thread's prices. */
+  getUsage: returns<UsageReport>()(none),
 } satisfies Record<keyof typeof invokeChannels, InvokeDef<z.ZodTuple, unknown>>;
 
 export interface Pushes {

@@ -4,7 +4,7 @@ import type { ThreadContext, ThreadStatus } from "../shared/types";
 import { attachmentReader } from "./attachments";
 import type { Runtime } from "./runtime";
 import type { SettingsStore } from "./stores/settings-store";
-import type { History, WorkspaceStore } from "./stores/workspace-store";
+import type { History, ThreadData, WorkspaceStore } from "./stores/workspace-store";
 
 /** A thread that has been opened since launch. Its session is created lazily and dropped when settings change. */
 interface LiveThread {
@@ -46,6 +46,18 @@ export class ThreadRegistry {
 
   events(id: string): CoreEvent[] {
     return this.get(id).events;
+  }
+
+  /** The events of a thread whose turn is running, which are ahead of its saved file; null otherwise. */
+  runningEvents(id: string): readonly CoreEvent[] | null {
+    const t = this.live.get(id);
+    return t?.session?.running ? t.events : null;
+  }
+
+  /** The thread's conversation as it stands, including a running turn that hasn't been saved yet. */
+  data(id: string): ThreadData {
+    const t = this.get(id);
+    return { history: t.session ? [...t.session.history] : t.history, events: t.events };
   }
 
   /** The thread's session, created with current settings if it has none. */

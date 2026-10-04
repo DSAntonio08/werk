@@ -226,6 +226,19 @@
   }
 }
 
+/* Chart columns grow up from their baseline. */
+@keyframes bar-grow {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes bar-grow-x {
+  from {
+    transform: scaleX(0);
+  }
+}
+
 /* The mascot: a slow bob and an occasional blink. */
 @keyframes mascot-float {
   50% {
@@ -260,6 +273,10 @@
   /* Doubled class to outrank the single-class animate-[…] utilities without !important. */
   .mascot.mascot,
   .mascot.mascot * {
+    animation: none;
+  }
+
+  [class*="animate-[bar-grow"] {
     animation: none;
   }
 }

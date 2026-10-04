@@ -110,6 +110,8 @@ export interface GitState {
   unpushed: number;
   /** Whether a folder with unpushed commits has a remote to push to. */
   canPush: boolean;
+  /** Whether a repository among the project's folders has a remote, so a commit could be pushed right after. */
+  hasRemote: boolean;
 }
 
 export interface ThreadContext {
@@ -129,6 +131,25 @@ export interface ModelPricing {
   output: number;
   cacheRead?: number;
   cacheWrite?: number;
+}
+
+/** One thread's model calls on one day, summed. */
+export interface UsageEntry {
+  /** The local calendar day the calls' turns started on, as YYYY-MM-DD. */
+  day: string;
+  threadId: string;
+  projectId: string;
+  usage: StepUsage;
+  calls: number;
+  /** Some turns predate start times being recorded, so they were dated from the thread instead. */
+  approximate: boolean;
+}
+
+/** Token use across every thread, by day, for the usage page. */
+export interface UsageReport {
+  entries: UsageEntry[];
+  /** Prices of the model each thread runs on, by thread id; null when the catalog doesn't list them. */
+  pricing: Record<string, ModelPricing | null>;
 }
 
 /** The agent context for the active project and thread. */

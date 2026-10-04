@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { basename, join } from "node:path";
 import type { SessionOptions } from "@rokura/core";
 import type { CoreEvent } from "@rokura/protocol";
@@ -24,6 +24,10 @@ export interface ThreadMeta {
   archivedAt?: number;
   /** A turn finished while the user wasn't looking at the thread, and they haven't opened it since. */
   unread?: boolean;
+  /** The thread this one was forked from, if it was. */
+  forkedFrom?: string;
+  /** How many of its first turns were copied from the thread it was forked from; their usage counts there. */
+  inheritedTurns?: number;
 }
 
 export interface ThreadData {
@@ -187,6 +191,35 @@ export class WorkspaceStore {
     if (!thread) return;
     Object.assign(thread, patch);
     this.save();
+  }
+
+  /**
+   * A new thread in the source's project with its first `turns` turns, as `cut` makes them for the new id.
+   * Attachments are copied so either thread can be deleted on its own.
+   */
+  forkThread(sourceId: string, turns: number, cut: (forkId: string) => ThreadData): ThreadMeta {
+    this.refresh();
+    const source = this.thread(sourceId);
+    if (!source) throw new Error("Thread not found.");
+    const id = randomUUID();
+    const data = cut(id);
+    const now = Date.now();
+    const thread: ThreadMeta = {
+      id,
+      projectId: source.projectId,
+      title: source.title,
+      createdAt: now,
+      updatedAt: now,
+      modelId: source.modelId,
+      forkedFrom: sourceId,
+      inheritedTurns: turns,
+    };
+    const attachments = this.attachmentsDir(sourceId);
+    if (existsSync(attachments)) cpSync(attachments, this.attachmentsDir(id), { recursive: true });
+    this.data.threads.push(thread);
+    this.save();
+    this.saveThread(id, data);
+    return thread;
   }
 
   deleteThread(id: string): void {

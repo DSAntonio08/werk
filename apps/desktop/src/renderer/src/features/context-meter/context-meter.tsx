@@ -191,7 +191,13 @@ function Ring({ ratio, level }: { ratio: number; level: keyof typeof LEVEL_COLOR
   const r = (size - stroke) / 2;
   const circumference = 2 * Math.PI * r;
   return (
-    <svg width={size} height={size} viewBox={`0 0 ${size} ${size}`} className={LEVEL_COLOR[level]} aria-hidden>
+    <svg
+      width={size}
+      height={size}
+      viewBox={`0 0 ${size} ${size}`}
+      className={level === "ok" ? "text-accent-3" : LEVEL_COLOR[level]}
+      aria-hidden
+    >
       <circle cx={size / 2} cy={size / 2} r={r} fill="none" strokeWidth={stroke} className="stroke-hairline" />
       <circle
         cx={size / 2}

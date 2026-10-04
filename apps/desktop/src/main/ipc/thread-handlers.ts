@@ -6,6 +6,7 @@ import type { Attachment } from "@rokura/protocol";
 import type { GitState } from "../../shared/types";
 import type { AppContext } from "../app-context";
 import { attachmentPreview, saveAttachment } from "../attachments";
+import { forkThreadData } from "../fork";
 import type { Handlers } from "./register";
 
 type ThreadHandlers = Pick<
@@ -14,6 +15,7 @@ type ThreadHandlers = Pick<
   | "openThread"
   | "renameThread"
   | "deleteThread"
+  | "forkThread"
   | "archiveThreads"
   | "getSession"
   | "send"
@@ -54,6 +56,14 @@ export function threadHandlers(ctx: AppContext): ThreadHandlers {
       store.deleteThread(id);
       if (wasActive) ctx.activate(meta.projectId, null);
       else ctx.broadcastWorkspace();
+    },
+
+    forkThread(id, turns) {
+      const meta = store.thread(id);
+      if (!meta) throw new Error("Thread not found.");
+      const source = ctx.threads.data(id);
+      const fork = store.forkThread(id, turns, (forkId) => forkThreadData(source, turns, forkId));
+      ctx.activate(fork.projectId, fork.id);
     },
 
     archiveThreads(ids, archived) {
@@ -255,14 +265,17 @@ async function gitState(folders: Folder[], paths: string[]): Promise<GitState> {
   }
   let ahead = 0;
   let canPush = false;
+  let hasRemote = false;
   for (const f of folders) {
     if (!(await isRepo(f.path))) continue;
+    const remote = Boolean((await git(f.path, ["remote"]).catch(() => "")).trim());
+    hasRemote ||= remote;
     const n = await unpushed(f.path);
     if (n === 0) continue;
     ahead += n;
-    if ((await git(f.path, ["remote"]).catch(() => "")).trim()) canPush = true;
+    if (remote) canPush = true;
   }
-  return { uncommitted, uncommittedPaths, unpushed: ahead, canPush };
+  return { uncommitted, uncommittedPaths, unpushed: ahead, canPush, hasRemote };
 }
 
 /** Turns can run for minutes, so the IPC call doesn't wait for them; progress arrives as events. */

@@ -136,7 +136,7 @@ export function Composer({
                   "rounded-full transition-colors duration-(--duration-fast) disabled:opacity-100",
                   // Neutral until there's something to send, so the empty state doesn't look broken.
                   canSend && !disabled
-                    ? "bg-violet-400 text-white hover:bg-violet-500"
+                    ? "bg-accent-3 text-white hover:bg-accent-3 active:bg-accent-3"
                     : "border border-hairline bg-surface-soft text-muted-soft",
                 )}
                 onClick={submit}

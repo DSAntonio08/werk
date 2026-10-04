@@ -4,10 +4,11 @@ import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AttachmentChip } from "@/components/attachment-chip";
 import { CostTag } from "@/components/cost-tag";
-import { ChevronRightIcon } from "@/components/icons";
+import { ChevronRightIcon, ForkIcon } from "@/components/icons";
 import { Markdown } from "@/components/markdown";
 import { Mascot } from "@/components/mascot";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { totalCost } from "@/lib/cost";
 import { parseReviewMessage } from "@/lib/review-message";
 import { ActivityGroup } from "./activity-group";
@@ -23,6 +24,7 @@ export function TranscriptView({
   running,
   pricing,
   onShowCost,
+  onFork,
   onAnswer,
 }: {
   items: Item[];
@@ -31,6 +33,8 @@ export function TranscriptView({
   pricing: ModelPricing | null;
   /** Opens the cost breakdown of the turn that has `turnsAfter` turns after it. */
   onShowCost?: (turnsAfter: number) => void;
+  /** Starts a new thread with the first `turns` turns of this one; absent hides the fork buttons. */
+  onFork?: (turns: number) => void;
   onAnswer: Answer;
 }) {
   const end = useRef<HTMLDivElement>(null);
@@ -41,9 +45,13 @@ export function TranscriptView({
 
   return (
     <div className="mx-auto flex max-w-(--content-width) flex-col gap-3 px-6 pt-6 pb-4">
-      {groupItems(items).map((item) => (
-        <GroupedItem key={item.id} item={item} pricing={pricing} onShowCost={onShowCost} onAnswer={onAnswer} />
-      ))}
+      {groupItems(items).map((item) =>
+        item.kind === "fork-point" ? (
+          onFork && <ForkButton key={item.id} onClick={() => onFork(item.turns)} />
+        ) : (
+          <GroupedItem key={item.id} item={item} pricing={pricing} onShowCost={onShowCost} onAnswer={onAnswer} />
+        ),
+      )}
       {running && (
         <div className="-ml-1 inline-flex items-center gap-2.5 type-small text-muted-ink">
           <Mascot size={36} expression="thinking" />
@@ -155,6 +163,25 @@ function WorkedGroup({
         ))}
       </div>
     </details>
+  );
+}
+
+/** Sits under a finished reply; faint until hovered, so it doesn't compete with the conversation. */
+function ForkButton({ onClick }: { onClick: () => void }) {
+  return (
+    <div className="-mt-1 flex">
+      <Tooltip>
+        <TooltipTrigger
+          render={<button type="button" />}
+          onClick={onClick}
+          aria-label="Start a new thread from this point"
+          className="inline-flex cursor-pointer items-center rounded-md p-1.5 text-muted-soft opacity-60 transition-[color,opacity] duration-(--duration-fast) ease-(--ease-out) hover:text-ink hover:opacity-100 focus-visible:opacity-100"
+        >
+          <ForkIcon size={13} />
+        </TooltipTrigger>
+        <TooltipContent>Start a new thread from this point</TooltipContent>
+      </Tooltip>
+    </div>
   );
 }
 

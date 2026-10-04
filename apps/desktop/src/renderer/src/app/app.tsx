@@ -24,6 +24,7 @@ import { ProjectPage, type ProjectTabId } from "@/features/projects";
 import { SettingsPage, type SettingsTabId } from "@/features/settings";
 import { Sidebar, useSidebarOpen } from "@/features/sidebar";
 import { TranscriptView } from "@/features/transcript";
+import { UsageCard, UsagePage, useUsage } from "@/features/usage";
 import { totalCost } from "@/lib/cost";
 import { Titlebar } from "./titlebar";
 import { useAppState } from "./use-app-state";
@@ -34,6 +35,7 @@ const CHANGES_KEY = "rokura.changesPage";
 
 export function App() {
   const [showSettings, setShowSettings] = useState(false);
+  const [showUsage, setShowUsage] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("models");
   const [editor, setEditor] = useProjectEditor();
   const [contextOpen, setContextOpen] = useState(false);
@@ -62,7 +64,7 @@ export function App() {
   const attachments = useAttachments();
   const drop = useFileDrop(attachments.add);
 
-  const { settings, setSettings, workspace, session, transcript, send, answer, stop } = useAppState({
+  const { settings, setSettings, workspace, session, transcript, send, answer, stop, fork } = useAppState({
     onSettingsLoaded: (s) => {
       if (s.models.every((m) => m.keySource === "missing")) setShowSettings(true);
     },
@@ -70,6 +72,7 @@ export function App() {
       // A session refresh (settings, a running turn) stays on this page. Opening another thread leaves it.
       if (!navigated) return;
       setShowSettings(false);
+      setShowUsage(false);
       setShowContext(false);
       setShowChanges(false);
       setReview([]);
@@ -79,7 +82,9 @@ export function App() {
     },
   });
   const mcpIcons = useMcpIcons(session?.projectId ?? undefined);
-  const contextThread = showContext && !showSettings && editor === undefined ? (session?.threadId ?? null) : null;
+  const usage = useUsage(workspace);
+  const contextThread =
+    showContext && !showSettings && !showUsage && editor === undefined ? (session?.threadId ?? null) : null;
   const threadContext = useThreadContext(contextThread);
 
   const allChanges = useMemo(() => fileChanges(transcript.items), [transcript.items]);
@@ -114,16 +119,32 @@ export function App() {
   const project = workspace.projects.find((p) => p.id === session.projectId);
   const thread = workspace.threads.find((t) => t.id === session.threadId);
   const ready = Boolean(project && !session.error);
-  const showingContextPage = showContext && Boolean(session.threadId) && !showSettings && editingProject === undefined;
+  // Usage, like settings, overlays the current view, so closing it returns to where the user was.
+  const showingUsage = showUsage && !showSettings && editingProject === undefined;
+  const showingContextPage =
+    showContext && Boolean(session.threadId) && !showSettings && !showingUsage && editingProject === undefined;
   const showingChanges =
-    showChanges && changes.length > 0 && Boolean(session.threadId) && !showSettings && editingProject === undefined;
-  const showingProjectPage = editingProject !== undefined || showSettings || showingContextPage || showingChanges;
+    showChanges &&
+    changes.length > 0 &&
+    Boolean(session.threadId) &&
+    !showSettings &&
+    !showingUsage &&
+    editingProject === undefined;
+  const showingProjectPage =
+    editingProject !== undefined || showSettings || showingUsage || showingContextPage || showingChanges;
   const canAttach = ready && !showingProjectPage;
   // Settings overlays the current view, so closing it returns to where the user was.
-  const openSettings = () => setShowSettings(true);
-  const newThread = () => project && void window.rokura.newThread(project.id);
+  const openSettings = () => {
+    setShowUsage(false);
+    setShowSettings(true);
+  };
+  const newThread = () => {
+    setShowUsage(false);
+    if (project) void window.rokura.newThread(project.id);
+  };
   const openProject = (next: Project | null) => {
     setShowSettings(false);
+    setShowUsage(false);
     setEditor({ projectId: next?.id ?? null, tab: "general" });
   };
   const closeProject = () => setEditor(undefined);
@@ -211,6 +232,21 @@ export function App() {
           projectName={editingProject?.name ?? ""}
           onProjectTab={selectProjectTab}
           onCloseProject={closeProject}
+          usage={
+            <UsageCard
+              entries={usage.entries}
+              active={showingUsage}
+              onOpen={() => {
+                // The card toggles: open the page, or fold it back to where the user was.
+                if (!showingUsage) {
+                  setShowSettings(false);
+                  setEditor(undefined);
+                }
+                setShowUsage(!showingUsage);
+              }}
+            />
+          }
+          onOpenThread={() => setShowUsage(false)}
           changesView={
             showingChanges
               ? {
@@ -268,8 +304,9 @@ export function App() {
           threadTitle={thread?.title}
           showingContext={showingContextPage}
           showingChanges={showingChanges}
+          showingUsage={showingUsage}
           cost={
-            !showSettings && !editingProject && session.pricing && transcript.steps.length > 0
+            !showSettings && !showingUsage && !editingProject && session.pricing && transcript.steps.length > 0
               ? totalCost(transcript.steps, session.pricing)
               : undefined
           }
@@ -303,6 +340,16 @@ export function App() {
                 add: async (inputs) => void setSettings(await window.rokura.addModels(inputs)),
                 update: async (id, update) => void setSettings(await window.rokura.updateModel(id, update)),
                 remove: async (id) => void setSettings(await window.rokura.removeModel(id)),
+              }}
+            />
+          ) : showingUsage ? (
+            <UsagePage
+              entries={usage.entries}
+              error={usage.error}
+              workspace={workspace}
+              onOpenThread={(id) => {
+                setShowUsage(false);
+                void window.rokura.openThread(id);
               }}
             />
           ) : showingChanges ? (
@@ -364,6 +411,7 @@ export function App() {
                   threadContext.selectFromEnd(turnsAfter);
                   setShowContext(true);
                 }}
+                onFork={session.threadId ? (turns) => void fork(turns) : undefined}
                 onAnswer={answer}
               />
             </McpIconsContext.Provider>

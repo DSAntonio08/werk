@@ -34,7 +34,9 @@ function SidebarTop({ className, ...props }: ComponentProps<"div">) {
         {...props}
       />
       <div className="flex shrink-0 items-center gap-2 px-4 pb-2 select-none [-webkit-app-region:drag]">
-        <Mascot size={22} animated={false} className="shrink-0" />
+        <span className="flex size-7 shrink-0 items-center justify-center rounded-(--radius-sm) bg-accent-3">
+          <Mascot size={20} animated={false} />
+        </span>
         <span className="truncate type-body font-semibold text-ink">Rokura</span>
       </div>
     </>

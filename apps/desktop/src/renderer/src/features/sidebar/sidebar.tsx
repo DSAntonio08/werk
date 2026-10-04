@@ -67,6 +67,8 @@ export function Sidebar({
   onCloseProject,
   contextView,
   changesView,
+  usage,
+  onOpenThread,
 }: {
   workspace: Workspace;
   creatingProject: boolean;
@@ -92,6 +94,10 @@ export function Sidebar({
   } | null;
   /** Non-null while the code review is open; the sidebar then shows the changed files. */
   changesView: { files: ReactNode; onClose: () => void } | null;
+  /** The spend-at-a-glance card, shown under the app's name above the projects. */
+  usage?: ReactNode;
+  /** A thread was clicked, even the one already open, e.g. to leave a page shown over it. */
+  onOpenThread?: () => void;
 }) {
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const toggle = (id: string) => {
@@ -226,6 +232,7 @@ export function Sidebar({
       <SidebarTop>
         <HideSidebarButton onClick={onCollapse} />
       </SidebarTop>
+      {usage && <div className="shrink-0 px-2 pt-2">{usage}</div>}
       <SidebarScroll>
         <div className="group/projects mt-3 mb-1 flex items-center justify-between pr-1">
           <SidebarSection className="m-0">Projects</SidebarSection>
@@ -307,7 +314,12 @@ export function Sidebar({
                     </li>
                   )}
                   {threads.slice(0, THREAD_LIMIT).map((thread) => (
-                    <ThreadRow key={thread.id} thread={thread} active={workspace.activeThreadId === thread.id} />
+                    <ThreadRow
+                      key={thread.id}
+                      thread={thread}
+                      active={workspace.activeThreadId === thread.id}
+                      onOpen={onOpenThread}
+                    />
                   ))}
                   {threads.length > THREAD_LIMIT && (
                     <li>
@@ -414,7 +426,7 @@ function HideSidebarButton(props: ComponentProps<typeof SidebarAction>) {
   );
 }
 
-function ThreadRow({ thread, active }: { thread: ThreadSummary; active: boolean }) {
+function ThreadRow({ thread, active, onOpen }: { thread: ThreadSummary; active: boolean; onOpen?: () => void }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(thread.title);
 
@@ -452,7 +464,10 @@ function ThreadRow({ thread, active }: { thread: ThreadSummary; active: boolean 
           <>
             <SidebarRowMain
               className="pl-[29px]"
-              onClick={() => void window.rokura.openThread(thread.id)}
+              onClick={() => {
+                onOpen?.();
+                void window.rokura.openThread(thread.id);
+              }}
               onDoubleClick={startEditing}
               title={thread.title}
             >

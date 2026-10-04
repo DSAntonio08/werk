@@ -1,4 +1,5 @@
 import type { Project } from "@shared/types";
+import { ChartColumnIcon } from "lucide-react";
 import type { ComponentProps } from "react";
 import { CostTag } from "@/components/cost-tag";
 import { ChevronRightIcon, ComposeIcon, FolderIcon, SettingsIcon, SidebarIcon } from "@/components/icons";
@@ -17,6 +18,7 @@ export function Titlebar({
   threadTitle,
   showingContext = false,
   showingChanges = false,
+  showingUsage = false,
   cost,
   onShowCost,
   onCloseContext,
@@ -38,6 +40,8 @@ export function Titlebar({
   showingContext?: boolean;
   /** The code review page is open, so the breadcrumb gains a "Code Review" step. */
   showingChanges?: boolean;
+  /** The usage page is open; the breadcrumb names it instead of the thread. */
+  showingUsage?: boolean;
   /** What the thread has cost so far in USD; hidden when absent. */
   cost?: number;
   /** Opens the cost breakdown, from the thread cost. */
@@ -63,7 +67,14 @@ export function Titlebar({
           <SidebarIcon size={15} />
         </TitlebarButton>
       </span>
-      {settingsTab ? (
+      {showingUsage ? (
+        <Breadcrumb>
+          <span className={BREADCRUMB_ITEM}>
+            <ChartColumnIcon size={14} />
+            <BreadcrumbText className="text-ink">Usage</BreadcrumbText>
+          </span>
+        </Breadcrumb>
+      ) : settingsTab ? (
         <Breadcrumb>
           <span className={BREADCRUMB_ITEM}>
             <SettingsIcon size={14} />
@@ -107,13 +118,13 @@ export function Titlebar({
                   )}
                   onClick={showingContext ? onCloseContext : onCloseChanges}
                 >
-                  <BreadcrumbText>{threadTitle ?? "New thread"}</BreadcrumbText>
+                  <BreadcrumbText>{threadTitle ?? "New"}</BreadcrumbText>
                 </button>
                 <BreadcrumbSeparator />
                 <BreadcrumbCurrent>{showingContext ? "Context" : "Code Review"}</BreadcrumbCurrent>
               </>
             ) : (
-              <BreadcrumbCurrent>{threadTitle ?? "New thread"}</BreadcrumbCurrent>
+              <BreadcrumbCurrent>{threadTitle ?? "New"}</BreadcrumbCurrent>
             )}
           </Breadcrumb>
         )
