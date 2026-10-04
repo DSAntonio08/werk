@@ -3,6 +3,7 @@ import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { CheckIcon, ComposeIcon, FolderIcon, PlusIcon, SettingsIcon } from "@/components/icons";
 import { ItemDetail, ItemIcon, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
+import { Mascot } from "@/components/mascot";
 import { Page, PageActions, PageBody, PageDescription, PageHeader, PageTitle } from "@/components/page";
 import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } from "@/components/settings-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
@@ -20,6 +21,7 @@ export function Welcome({ onCreateProject }: { onCreateProject: () => void }) {
     <Page>
       <PageBody>
         <PageHeader>
+          <Mascot size={72} className="mb-2" />
           <PageTitle>Start with a folder.</PageTitle>
           <PageDescription>Rokura reads and edits code only inside the folders you give it.</PageDescription>
         </PageHeader>
@@ -70,6 +72,7 @@ export function StartError({
   return (
     <div className="mx-auto flex min-h-full max-w-(--content-width) animate-[rise-in_400ms_var(--ease-out)] flex-col justify-center gap-12 px-6 pt-16 pb-8">
       <div className="flex flex-col items-start gap-4">
+        <Mascot size={72} expression="worried" />
         <span className="type-eyebrow uppercase text-muted-ink">Almost there</span>
         <h1 className="max-w-[620px] type-display text-ink">Rokura can't start yet.</h1>
         <Alert variant="destructive" className="max-w-[560px]">
@@ -96,26 +99,24 @@ export function StartError({
 export function NewThread({ project, composer }: { project: Project; composer: ReactNode }) {
   return (
     // The empty ::after sits the content a little above centre, where the eye rests.
-    <div className="mx-auto flex min-h-full max-w-(--content-width) animate-[rise-in_300ms_var(--ease-out)] flex-col justify-center gap-4 px-6 pt-8 pb-6 after:flex-[0_0_12vh]">
-      <header className="flex flex-col gap-1.5 px-1">
-        <h1 className="font-sans text-[20px] leading-[1.3] font-semibold tracking-[-0.01em] text-ink">
-          {project.name}
-        </h1>
-        <p className="flex flex-wrap gap-3 type-small text-muted-ink">
+    <div className="mx-auto flex min-h-full w-full max-w-[720px] animate-[rise-in_300ms_var(--ease-out)] flex-col justify-center px-6 pt-8 pb-6 after:flex-[0_0_12vh]">
+      {/* Tucked behind the composer's top edge so it peeks over the box. */}
+      <div className="-mb-[18px] flex justify-center" title={project.name}>
+        <Mascot size={64} />
+      </div>
+
+      <div className="flex flex-col gap-2.5">
+        {composer}
+        {/* The folders this thread works in, quietly under the composer. */}
+        <p className="flex flex-wrap gap-3 px-3 text-[12px] text-muted-soft">
           {project.artifacts.map((a) => (
-            <span
-              key={a.id}
-              className="inline-flex items-center gap-[5px] [&_svg]:text-muted-soft"
-              title={a.problem ?? artifactDetail(a)}
-            >
-              <ArtifactIcon kind={a.kind} size={12} />
+            <span key={a.id} className="inline-flex items-center gap-[5px]" title={a.problem ?? artifactDetail(a)}>
+              <ArtifactIcon kind={a.kind} size={11} />
               {a.name}
             </span>
           ))}
         </p>
-      </header>
-
-      {composer}
+      </div>
     </div>
   );
 }

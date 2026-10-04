@@ -224,3 +224,41 @@
     transform: translateY(8px) scale(0.98);
   }
 }
+
+/* The mascot: a slow bob and an occasional blink. */
+@keyframes mascot-float {
+  50% {
+    transform: translateY(-3px);
+  }
+}
+
+@keyframes mascot-blink {
+  0%,
+  92%,
+  100% {
+    transform: scaleY(1);
+  }
+  95% {
+    transform: scaleY(0.1);
+  }
+}
+
+/* The thinking mascot's eyes drift from one side to the other. Animates `translate`, so the SVG transform stays put. */
+@keyframes mascot-glance {
+  0%,
+  20% {
+    translate: 0 0;
+  }
+  50%,
+  70% {
+    translate: -3.6px 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  /* Doubled class to outrank the single-class animate-[…] utilities without !important. */
+  .mascot.mascot,
+  .mascot.mascot * {
+    animation: none;
+  }
+}

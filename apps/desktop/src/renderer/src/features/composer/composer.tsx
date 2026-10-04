@@ -83,7 +83,7 @@ export function Composer({
           value={text}
           autoFocus={!docked}
           disabled={disabled}
-          placeholder={disabled ? "Starting the agent…" : "Describe a task…"}
+          placeholder={disabled ? "Starting the agent…" : docked ? "Describe a task…" : "What should we work on?"}
           rows={2}
           onChange={(e) => setText(e.target.value)}
           onPaste={(e) => {
@@ -100,7 +100,7 @@ export function Composer({
         />
         <div className="flex items-center justify-between gap-2">
           {/* Pulled left so the chips' text lines up with the textarea. */}
-          <div className="-ml-2 flex min-w-0 items-center gap-0.5">
+          <div className="-ml-2 flex min-w-0 items-center gap-0">
             <Button
               variant="ghost"
               size="icon-sm"
@@ -132,7 +132,13 @@ export function Composer({
             ) : (
               <Button
                 size="icon-sm"
-                className="rounded-full bg-violet-300 text-white hover:bg-violet-400"
+                className={cn(
+                  "rounded-full transition-colors duration-(--duration-fast) disabled:opacity-100",
+                  // Neutral until there's something to send, so the empty state doesn't look broken.
+                  canSend && !disabled
+                    ? "bg-violet-400 text-white hover:bg-violet-500"
+                    : "border border-hairline bg-surface-soft text-muted-soft",
+                )}
                 onClick={submit}
                 disabled={disabled || !canSend}
                 title="Send (Enter)"

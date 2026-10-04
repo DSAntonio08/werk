@@ -1,8 +1,18 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { BrowserWindow, type IpcMainInvokeEvent, shell } from "electron";
 import type { Pushes } from "../shared/ipc";
 import { pushChannels } from "../shared/ipc-channels";
+
+/**
+ * The mascot app icon, rendered from resources/icon.svg. Resolved from the built main folder:
+ * out/main/ for `dev` and `start`, .stable/out/main/ for `stable`.
+ */
+export const APP_ICON =
+  [join(__dirname, "../../resources/icon.png"), join(__dirname, "../../../resources/icon.png")].find((p) =>
+    existsSync(p),
+  ) ?? join(__dirname, "../../resources/icon.png");
 
 /** The app's single window, and the only page allowed to talk to the main process. */
 export class MainWindow {
@@ -20,6 +30,8 @@ export class MainWindow {
       minHeight: 480,
       title: "Rokura",
       backgroundColor: "#ece9e2",
+      // macOS takes its icon from the dock instead (see index.ts).
+      ...(process.platform !== "darwin" && existsSync(APP_ICON) ? { icon: APP_ICON } : {}),
       titleBarStyle: process.platform === "darwin" ? "hiddenInset" : "default",
       webPreferences: {
         preload: join(__dirname, "../preload/index.js"),

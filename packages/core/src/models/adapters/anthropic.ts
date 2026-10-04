@@ -22,7 +22,8 @@ function thinking({ reasoning, effort, maxOutput }: ModelConfig): JSONObject {
   if (reasoning.via === "budget") {
     const budget = reasoning.budgets?.[reasoning.levels.indexOf(effort)];
     // Anthropic rejects a budget that isn't below the output cap.
-    if (budget && (maxOutput === 0 || budget < maxOutput)) return { thinking: { type: "enabled", budgetTokens: budget } };
+    if (budget && (maxOutput === 0 || budget < maxOutput))
+      return { thinking: { type: "enabled", budgetTokens: budget } };
     return {};
   }
   return { thinking: { type: effort === "on" ? "adaptive" : "disabled" } };

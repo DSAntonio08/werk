@@ -1,3 +1,4 @@
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import { loadCatalog } from "@rokura/core";
 import { app, BrowserWindow } from "electron";
@@ -11,7 +12,7 @@ import { threadHandlers } from "./ipc/thread-handlers";
 import { adoptLoginShellPath } from "./shell-path";
 import { SettingsStore } from "./stores/settings-store";
 import { WorkspaceStore } from "./stores/workspace-store";
-import { MainWindow } from "./window";
+import { APP_ICON, MainWindow } from "./window";
 
 // Dev and stable builds share data by default; ROKURA_SEPARATE_DATA=1 gives the dev server instance its own.
 if (process.env.ELECTRON_RENDERER_URL && process.env.ROKURA_SEPARATE_DATA === "1") {
@@ -24,6 +25,7 @@ const window = new MainWindow();
 let ctx: AppContext | undefined;
 
 app.whenReady().then(() => {
+  if (process.platform === "darwin" && existsSync(APP_ICON)) app.dock?.setIcon(APP_ICON);
   const settings = new SettingsStore();
   const store = new WorkspaceStore(settings.takeLegacyWorkspace());
   const context = new AppContext(settings, store, window);

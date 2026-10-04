@@ -1,5 +1,5 @@
 import type { SkillInfo } from "@rokura/protocol";
-import { BookOpenIcon, CircleAlertIcon, SearchIcon } from "lucide-react";
+import { CircleAlertIcon, SearchIcon } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ChevronRightIcon } from "@/components/icons";
@@ -92,7 +92,6 @@ export function SkillsPanel({ projectId }: { projectId: string | null }) {
         <SettingsCard>
           {mineTotal === 0 ? (
             <EmptyState
-              icon={<BookOpenIcon size={16} />}
               title="No skills yet"
               detail={
                 <>

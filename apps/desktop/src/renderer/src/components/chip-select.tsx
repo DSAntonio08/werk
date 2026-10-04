@@ -50,7 +50,7 @@ export function ChipSelect({
           <Button
             variant="ghost"
             size={small ? "xs" : "sm"}
-            className="max-w-48"
+            className={small ? "max-w-48" : "max-w-48 px-1.5 text-[0.75rem] font-normal"}
             title={title}
             aria-label={ariaLabel}
           />

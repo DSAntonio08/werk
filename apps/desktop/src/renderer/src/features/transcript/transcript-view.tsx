@@ -4,8 +4,9 @@ import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { AttachmentChip } from "@/components/attachment-chip";
 import { CostTag } from "@/components/cost-tag";
-import { ChevronRightIcon, SpinnerIcon } from "@/components/icons";
+import { ChevronRightIcon } from "@/components/icons";
 import { Markdown } from "@/components/markdown";
+import { Mascot } from "@/components/mascot";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { totalCost } from "@/lib/cost";
 import { parseReviewMessage } from "@/lib/review-message";
@@ -44,9 +45,9 @@ export function TranscriptView({
         <GroupedItem key={item.id} item={item} pricing={pricing} onShowCost={onShowCost} onAnswer={onAnswer} />
       ))}
       {running && (
-        <div className="inline-flex animate-thinking items-center gap-2 type-small text-muted-ink">
-          <SpinnerIcon size={14} />
-          Working…
+        <div className="-ml-1 inline-flex items-center gap-2.5 type-small text-muted-ink">
+          <Mascot size={36} expression="thinking" />
+          <span className="animate-thinking">Working…</span>
         </div>
       )}
       <div ref={end} />

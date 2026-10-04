@@ -75,16 +75,11 @@ export function ThreadList({
         <SettingsCard>
           {filter === "archived" ? (
             <EmptyState
-              icon={<ArchiveIcon size={16} />}
               title="No archived threads"
               detail="Threads you archive appear here, and can be brought back."
             />
           ) : (
-            <EmptyState
-              icon={<MessageSquareIcon size={16} />}
-              title="No threads yet"
-              detail="Threads appear here once you send a first message."
-            />
+            <EmptyState title="No threads yet" detail="Threads appear here once you send a first message." />
           )}
         </SettingsCard>
       ) : (
