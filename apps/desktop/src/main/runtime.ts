@@ -30,6 +30,8 @@ export function resolveRuntime(
   return {
     ...resolved,
     modelId: config.id,
+    /** The model's name on its own, e.g. "Claude Sonnet 4.5", where `label` also names the provider. */
+    modelName: config.name,
     inputs: modelInputs(catalog, config),
     sandbox: new LocalSandbox({ mounts }),
   };

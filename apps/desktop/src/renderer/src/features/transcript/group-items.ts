@@ -1,5 +1,5 @@
 import type { StepUsage } from "@rokura/protocol";
-import { APP_TOOLS, LOAD_SKILL, parseMcpToolName } from "@rokura/protocol";
+import { APP_TOOLS, LOAD_SKILL, parseMcpToolName, SPAWN_AGENT } from "@rokura/protocol";
 import type { Item } from "./transcript-reducer";
 
 export type ToolItem = Extract<Item, { kind: "tool" }>;
@@ -19,6 +19,11 @@ export type Grouped =
       items: Grouped[];
     }
   | { kind: "activity"; id: string; items: ActivityItem[] }
+  /**
+   * Subagents started together, shown as one card rather than folded into activity: they run for a while, and their
+   * progress is worth seeing.
+   */
+  | { kind: "agents"; id: string; calls: ToolItem[] }
   /** A change to Rokura the agent proposed, with the tool call applying it. */
   | { kind: "proposal"; id: string; approval: ApprovalItem; call?: ToolItem }
   /** The end of a finished turn, where a new thread can branch off with the first `turns` turns. */
@@ -90,6 +95,12 @@ function groupActivity(items: Item[]): Grouped[] {
   const out: Grouped[] = [];
   for (const item of items) {
     if (item.kind === "turn-end" || (item.kind === "tool" && proposalCalls.has(item.id))) continue;
+    if (item.kind === "tool" && item.tool === SPAWN_AGENT) {
+      const last = out.at(-1);
+      if (last?.kind === "agents") last.calls.push(item);
+      else out.push({ kind: "agents", id: `agents-${item.id}`, calls: [item] });
+      continue;
+    }
     if (item.kind === "approval" && item.action.kind === "app") {
       out.push({
         kind: "proposal",
@@ -119,6 +130,7 @@ export const TOOL_VERBS: Record<string, [string, string]> = {
   grep: ["searched", "time"],
   write_file: ["wrote", "file"],
   edit_file: ["edited", "file"],
+  [SPAWN_AGENT]: ["ran", "subagent"],
 };
 
 /** How reads by the tools that manage Rokura are summed up; their changes show as cards instead. */

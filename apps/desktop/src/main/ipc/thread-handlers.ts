@@ -22,6 +22,7 @@ type ThreadHandlers = Pick<
   | "sendMessage"
   | "attachmentPreview"
   | "getThreadContext"
+  | "getAgentTranscript"
   | "getFileDiff"
   | "getGitState"
   | "commitChanges"
@@ -133,6 +134,17 @@ export function threadHandlers(ctx: AppContext): ThreadHandlers {
       if (!meta) throw new Error("Thread not found.");
       const context = await ctx.threads.context(threadId);
       return { ...context, pricing: ctx.pricing(threadId) };
+    },
+
+    getAgentTranscript(threadId, agentId) {
+      if (!store.thread(threadId)) throw new Error("Thread not found.");
+      const record = store.agentStore(threadId).load(agentId);
+      if (!record) return null;
+      // A record still marked running belongs to a turn that's no longer going: the app stopped while it worked.
+      const live = ctx.threads.status(threadId) !== "idle";
+      const status = record.status === "running" && !live ? "interrupted" : record.status;
+      const { id, agent, description, task, events, usage } = record;
+      return { agentId: id, agent, description, task, status, events, usage };
     },
 
     async getGitState(threadId, paths) {

@@ -7,19 +7,46 @@ import {
   type CoreEventInput,
   type MessageIntent,
   type PendingAction,
+  type TurnStatus,
   type Usage,
 } from "@rokura/protocol";
 import type { Sandbox } from "@rokura/sandbox";
 import { type LanguageModel, type ModelMessage, streamText, type ToolResultPart } from "ai";
 import { contextBreakdown, type PromptSizes, promptSizes, toolSizes } from "../context/context-breakdown.ts";
-import { buildSystemPrompt, type PromptSection } from "../context/system-prompt.ts";
+import { type AgentRole, buildSystemPrompt, type PromptSection } from "../context/system-prompt.ts";
 import type { ProviderOptions } from "../models/model-config.ts";
 import type { Gate, ToolContext, ToolResult } from "../tools/define-tool.ts";
 import { builtinTools, modelToolSet, type Tools } from "../tools/registry.ts";
 import { type AttachmentReader, type ModelInputs, resolveAttachments, userContent } from "./attachments.ts";
+import { closeUnansweredCalls, lastAssistantText } from "./history.ts";
 
 /** Cap on tool output copied into events, so large reads don't flood clients. */
 const MAX_EVENT_OUTPUT = 50_000;
+
+/** Most calls from one model reply that run at the same time. */
+const MAX_PARALLEL_CALLS = 8;
+
+/**
+ * The conversation as it changed since the last checkpoint: `messages` replace the history from index `at` on (see
+ * `applyCheckpoint`). It almost always only grows, so `at` is usually where the last checkpoint ended. `pending` holds the
+ * results already in for the calls of a model reply still being worked through; it replaces the previous checkpoint's, and
+ * is empty once the step's results are in `messages`.
+ */
+export interface Checkpoint {
+  at: number;
+  messages: ModelMessage[];
+  pending: ToolResultPart[];
+}
+
+/** How a turn ended, for hosts that run one and wait for it, such as a subagent's parent. */
+export interface TurnResult {
+  status: TurnStatus;
+  /** The final reply's text. */
+  text: string;
+  usage: Usage;
+  durationMs: number;
+  error?: string;
+}
 
 export interface SessionOptions {
   model: LanguageModel;
@@ -34,13 +61,24 @@ export interface SessionOptions {
   history?: ModelMessage[];
   /** `seq` of the first event, so a resumed session continues its numbering. */
   firstSeq?: number;
+  /** The built-in tools to offer; all of them by default. */
+  tools?: Tools;
   /** Tools beyond the built-in ones, such as MCP tools, loaded when the first turn starts. */
   loadTools?: () => Promise<ExtraTools>;
+  /** Who the agent is and how it works; the main agent's by default. */
+  role?: AgentRole;
+  /** Groups model calls that share a prompt prefix, for providers that route on it; the session id by default. */
+  cacheKey?: string;
   /** Reads attached files. Without it, messages with attachments are refused. */
   readAttachment?: AttachmentReader;
   /** What the model accepts beyond text; other attachments reach it as text or as a note naming the file. */
   modelInputs?: ModelInputs;
   onEvent: (event: CoreEvent) => void;
+  /**
+   * Called each time the conversation moves on: the user's message, each model reply, each tool result. A host that
+   * saves it before returning loses at most the step in progress if the app dies.
+   */
+  onCheckpoint?: (checkpoint: Checkpoint) => void;
 }
 
 export interface ExtraTools {
@@ -68,30 +106,27 @@ interface PendingCall {
 
 export class Session {
   readonly id: string;
-  private readonly opts: Required<
-    Omit<
-      SessionOptions,
-      "id" | "history" | "firstSeq" | "providerOptions" | "loadTools" | "readAttachment" | "modelInputs"
-    >
-  > &
-    Pick<SessionOptions, "providerOptions" | "loadTools" | "readAttachment" | "modelInputs">;
+  private readonly opts: SessionOptions & { policy: ApprovalPolicy; maxSteps: number };
   private readonly messages: ModelMessage[] = [];
   private readonly approvals = new Map<string, (d: ApprovalDecision) => void>();
-  private tools: Tools = builtinTools;
+  private tools: Tools;
   private systemPrompt: string | undefined;
   private promptSizes: PromptSizes | undefined;
   private toolsStale = false;
   private abort: AbortController | undefined;
   private seq: number;
+  /** How much of `messages` the last checkpoint covered. */
+  private checkpointed: number;
 
   constructor({ id, history, firstSeq, ...opts }: SessionOptions) {
     this.id = id ?? randomUUID();
     this.opts = { policy: "ask", maxSteps: 50, ...opts };
+    this.tools = opts.tools ?? builtinTools;
     this.seq = firstSeq ?? 0;
-    if (history) {
-      this.messages.push(...history);
-      this.repairHistory();
-    }
+    if (history) this.messages.push(...history);
+    this.checkpointed = this.messages.length;
+    // Resuming a turn that never finished: its calls without results were cut off mid-run.
+    this.closeCalls(() => "interrupted");
   }
 
   get running(): boolean {
@@ -108,7 +143,8 @@ export class Session {
     const msg = ClientMsg.parse(raw);
     switch (msg.type) {
       case "session.message":
-        return this.runTurn(msg.text, msg.attachments ?? [], msg.intent);
+        await this.runTurn(msg.text, msg.attachments ?? [], msg.intent);
+        return;
       case "approval.respond":
         this.approvals.get(msg.requestId)?.({
           approved: msg.decision === "approve",
@@ -120,6 +156,18 @@ export class Session {
       case "session.cancel":
         this.cancel();
         return;
+    }
+  }
+
+  /** Runs one turn and resolves with how it ended. Aborting `signal` cancels it. */
+  async run(text: string, signal?: AbortSignal): Promise<TurnResult> {
+    if (signal?.aborted) throw new Error("Cancelled before it started");
+    const onAbort = () => this.cancel();
+    signal?.addEventListener("abort", onAbort, { once: true });
+    try {
+      return await this.runTurn(text, []);
+    } finally {
+      signal?.removeEventListener("abort", onAbort);
     }
   }
 
@@ -138,7 +186,20 @@ export class Session {
     this.opts.onEvent({ ...event, sessionId: this.id, seq: this.seq++ } as CoreEvent);
   }
 
-  private async runTurn(text: string, attachments: Attachment[], intent?: MessageIntent): Promise<void> {
+  private checkpoint(pending: readonly ToolResultPart[] = []): void {
+    if (!this.opts.onCheckpoint) return;
+    const at = this.checkpointed;
+    this.checkpointed = this.messages.length;
+    this.opts.onCheckpoint({ at, messages: this.messages.slice(at), pending: [...pending] });
+  }
+
+  /** Answers the last reply's calls that have no result, so the history stays valid; the next checkpoint covers it. */
+  private closeCalls(why: Parameters<typeof closeUnansweredCalls>[1]): void {
+    const changed = closeUnansweredCalls(this.messages, why);
+    if (changed !== -1) this.checkpointed = Math.min(this.checkpointed, changed);
+  }
+
+  private async runTurn(text: string, attachments: Attachment[], intent?: MessageIntent): Promise<TurnResult> {
     if (this.running) throw new Error("A turn is already running in this session");
     const read = this.opts.readAttachment;
     if (attachments.length && !read) throw new Error("This session can't receive attachments");
@@ -146,7 +207,26 @@ export class Session {
     this.abort = abort;
     const usage: Usage = { inputTokens: 0, outputTokens: 0 };
     const startedAt = Date.now();
-    const durationMs = () => Date.now() - startedAt;
+    const turnStart = this.messages.length;
+    /** Results of the current step's calls, before they join the history as one tool message. */
+    const pending: ToolResultPart[] = [];
+    const finish = (status: TurnStatus, error?: string): TurnResult => {
+      const result: TurnResult = {
+        status,
+        text: lastAssistantText(this.messages.slice(turnStart)),
+        usage,
+        durationMs: Date.now() - startedAt,
+        ...(error ? { error } : {}),
+      };
+      this.emit({
+        type: "turn.finished",
+        status,
+        ...(error ? { error } : {}),
+        usage,
+        durationMs: result.durationMs,
+      });
+      return result;
+    };
 
     this.emit({
       type: "turn.started",
@@ -159,11 +239,12 @@ export class Session {
     try {
       const inputs = this.opts.modelInputs ?? { image: true, pdf: false };
       this.messages.push({ role: "user", content: read ? await userContent(text, attachments, read, inputs) : text });
+      this.checkpoint();
       if (!this.systemPrompt || this.toolsStale) {
         this.toolsStale = false;
         const extra = await (this.opts.loadTools?.() ?? NO_EXTRA_TOOLS);
-        const built = await buildSystemPrompt(this.opts.sandbox, this.opts.policy, extra.sections);
-        this.tools = { ...extra.tools, ...builtinTools };
+        const built = await buildSystemPrompt(this.opts.sandbox, this.opts.policy, extra.sections, this.opts.role);
+        this.tools = { ...extra.tools, ...(this.opts.tools ?? builtinTools) };
         this.systemPrompt = built.prompt;
         const prompt = promptSizes(built, extra.sections);
         const toolParts = toolSizes(this.tools);
@@ -178,27 +259,21 @@ export class Session {
 
       for (let step = 0; step < this.opts.maxSteps; step++) {
         const calls = await this.modelStep(abort.signal, usage);
-        if (calls.length === 0) {
-          this.emit({ type: "turn.finished", status: "completed", usage, durationMs: durationMs() });
-          return;
-        }
-        const results: ToolResultPart[] = [];
-        for (const call of calls) results.push(await this.runTool(call, abort.signal));
-        this.messages.push({ role: "tool", content: results });
+        this.checkpoint();
+        if (calls.length === 0) return finish("completed");
+        await this.runTools(calls, abort.signal, usage, pending);
+        const order = new Map(calls.map((c, i) => [c.toolCallId, i]));
+        pending.sort((a, b) => (order.get(a.toolCallId) ?? 0) - (order.get(b.toolCallId) ?? 0));
+        this.messages.push({ role: "tool", content: pending.splice(0) });
+        this.checkpoint();
       }
-      this.emit({ type: "turn.finished", status: "step-limit", usage, durationMs: durationMs() });
+      return finish("step-limit");
     } catch (err) {
-      this.repairHistory();
-      if (abort.signal.aborted)
-        this.emit({ type: "turn.finished", status: "cancelled", usage, durationMs: durationMs() });
-      else
-        this.emit({
-          type: "turn.finished",
-          status: "failed",
-          error: errorMessage(err),
-          usage,
-          durationMs: durationMs(),
-        });
+      // Keep the results already in, and tell the model what happened to the rest.
+      if (pending.length) this.messages.push({ role: "tool", content: pending.splice(0) });
+      this.closeCalls(() => (abort.signal.aborted ? "cancelled" : "interrupted"));
+      this.checkpoint();
+      return abort.signal.aborted ? finish("cancelled") : finish("failed", errorMessage(err));
     } finally {
       this.abort = undefined;
     }
@@ -208,7 +283,7 @@ export class Session {
   private async modelStep(signal: AbortSignal, usage: Usage): Promise<PendingCall[]> {
     const result = streamText({
       model: this.opts.model,
-      providerOptions: withCacheKey(this.opts.providerOptions, this.id),
+      providerOptions: withCacheKey(this.opts.providerOptions, this.opts.cacheKey ?? this.id),
       system: this.systemPrompt,
       messages: this.opts.readAttachment
         ? await resolveAttachments(this.messages, this.opts.readAttachment)
@@ -273,7 +348,43 @@ export class Session {
     return calls.filter((c) => !answered.has(c.toolCallId));
   }
 
-  private async runTool(call: PendingCall, signal: AbortSignal): Promise<ToolResultPart> {
+  /**
+   * Runs a model reply's calls, adding each result to `pending` (and checkpointing) as it comes in. Consecutive calls to
+   * tools that allow it run at the same time; the rest run one by one, so approvals are asked one at a time.
+   */
+  private async runTools(
+    calls: PendingCall[],
+    signal: AbortSignal,
+    usage: Usage,
+    pending: ToolResultPart[],
+  ): Promise<void> {
+    const runOne = async (call: PendingCall) => {
+      const result = await this.runTool(call, signal, usage);
+      pending.push(result);
+      this.checkpoint(pending);
+    };
+    let i = 0;
+    while (i < calls.length) {
+      let end = i;
+      while (end < calls.length && end - i < MAX_PARALLEL_CALLS && this.concurrent(calls[end]!)) end++;
+      if (end === i) {
+        await runOne(calls[i]!);
+        i++;
+        continue;
+      }
+      const settled = await Promise.allSettled(calls.slice(i, end).map(runOne));
+      const failed = settled.find((s): s is PromiseRejectedResult => s.status === "rejected");
+      if (failed) throw failed.reason;
+      i = end;
+    }
+  }
+
+  private concurrent(call: PendingCall): boolean {
+    const def = Object.hasOwn(this.tools, call.toolName) ? this.tools[call.toolName] : undefined;
+    return Boolean(def?.concurrent && !call.error);
+  }
+
+  private async runTool(call: PendingCall, signal: AbortSignal, usage: Usage): Promise<ToolResultPart> {
     const { toolCallId, toolName } = call;
     const reply = (output: ToolResultPart["output"]): ToolResultPart => ({
       type: "tool-result",
@@ -302,7 +413,16 @@ export class Session {
       sandbox: this.opts.sandbox,
       policy: this.opts.policy,
       signal,
+      callId: toolCallId,
       onOutput: (chunk) => this.emit({ type: "tool.output", callId: toolCallId, chunk }),
+      onAgent: (event) => {
+        // A subagent's tokens are part of what this turn cost.
+        if (event.type === "agent.step") {
+          usage.inputTokens += event.step.inputTokens;
+          usage.outputTokens += event.step.outputTokens;
+        }
+        this.emit({ ...event, callId: toolCallId });
+      },
     };
 
     try {
@@ -358,17 +478,6 @@ export class Session {
       this.emit({ type: "approval.request", requestId, callId, action: gate.action });
     });
   }
-
-  /**
-   * After a failed or cancelled turn, or when resuming an interrupted one, drop an unanswered trailing assistant message so the
-   * history stays valid (every tool call must have a result) for the next turn.
-   */
-  private repairHistory(): void {
-    const last = this.messages.at(-1);
-    const hasToolCalls =
-      last?.role === "assistant" && Array.isArray(last.content) && last.content.some((p) => p.type === "tool-call");
-    if (hasToolCalls) this.messages.pop();
-  }
 }
 
 function failure(message: string): ToolResult {
@@ -384,6 +493,6 @@ function errorMessage(err: unknown): string {
  * OpenAI caches long prompts by itself, but spreads requests over machines; a per-thread key keeps a thread's calls on the
  * machine that holds its cache. Options are keyed by provider, so other providers ignore it.
  */
-function withCacheKey(options: ProviderOptions | undefined, threadId: string): ProviderOptions {
-  return { ...options, openai: { promptCacheKey: threadId, ...options?.openai } };
+function withCacheKey(options: ProviderOptions | undefined, key: string): ProviderOptions {
+  return { ...options, openai: { promptCacheKey: key, ...options?.openai } };
 }

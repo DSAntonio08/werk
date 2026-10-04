@@ -24,6 +24,7 @@ import {
 } from "./inputs";
 import type { invokeChannels, pushChannels } from "./ipc-channels";
 import type {
+  AgentTranscript,
   AppSettings,
   CatalogProviderSummary,
   FileDiff,
@@ -89,6 +90,8 @@ export const invokes = {
   attachmentPreview: returns<string | null>()(z.tuple([Id, Attachment.shape.id])),
   /** The system prompt, tool definitions and messages the model works from in a thread. */
   getThreadContext: returns<ThreadContext>()(z.tuple([Id])),
+  /** A subagent's own transcript in a thread, or null when it wasn't saved. */
+  getAgentTranscript: returns<AgentTranscript | null>()(z.tuple([Id, z.string().regex(/^[\w-]{1,100}$/)])),
   /** The before and after text of a file a thread changed, given its path as the agent wrote it. */
   getFileDiff: returns<FileDiff>()(z.tuple([Id, z.string().min(1).max(4096)])),
   /** Whether a thread's changed files (paths as the agent wrote them) are committed and pushed. */

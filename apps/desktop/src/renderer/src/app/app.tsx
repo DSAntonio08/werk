@@ -33,6 +33,10 @@ import { useProjectEditor } from "./use-project-editor";
 const CONTEXT_KEY = "rokura.contextPage";
 const CHANGES_KEY = "rokura.changesPage";
 
+/** What the model is told when the user continues an interrupted turn; the transcript shows a marker instead. */
+const RESUME_MESSAGE =
+  "Your previous turn was interrupted because Rokura closed while you were working. Continue the task from where you left off. Calls that were cut off say so in their results: check the current state of anything that was in progress before redoing it.";
+
 export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [showUsage, setShowUsage] = useState(false);
@@ -412,6 +416,7 @@ export function App() {
                   setShowContext(true);
                 }}
                 onFork={session.threadId ? (turns) => void fork(turns) : undefined}
+                onResume={() => void send(RESUME_MESSAGE, [], { kind: "resume" })}
                 onAnswer={answer}
               />
             </McpIconsContext.Provider>

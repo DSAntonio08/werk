@@ -1,12 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, renameSync, rmSync } from "node:fs";
 import { basename, join } from "node:path";
-import type { SessionOptions } from "@rokura/core";
+import type { AgentRecord, AgentStore, SessionOptions } from "@rokura/core";
 import type { CoreEvent } from "@rokura/protocol";
 import { app } from "electron";
 import type { ProjectInput } from "../../shared/inputs";
 import type { Project } from "../../shared/types";
 import { migrateLegacyFolders, normalizeArtifacts, type StoredArtifact, toPublicArtifact } from "../artifacts";
+import { type JournalEntry, recoverThread } from "../thread-recovery";
+import { appendLineDurable, readLines, writeFileAtomic } from "./durable-file";
 import { fileVersion } from "./file-version";
 
 export type History = NonNullable<SessionOptions["history"]>;
@@ -47,6 +49,9 @@ interface StoredWorkspace {
 }
 
 const MAX_TITLE = 60;
+
+/** How recently another copy of the app must have written a turn's journal for the turn to count as still running. */
+const LIVE_JOURNAL_MS = 30 * 60_000;
 
 /** Projects and thread metadata live in one file; each thread's conversation lives in its own. */
 export class WorkspaceStore {
@@ -216,6 +221,9 @@ export class WorkspaceStore {
     };
     const attachments = this.attachmentsDir(sourceId);
     if (existsSync(attachments)) cpSync(attachments, this.attachmentsDir(id), { recursive: true });
+    // Subagent transcripts too, so the fork can show them and resume an interrupted one.
+    const agents = this.agentsDir(sourceId);
+    if (existsSync(agents)) cpSync(agents, this.agentsDir(id), { recursive: true });
     this.data.threads.push(thread);
     this.save();
     this.saveThread(id, data);
@@ -227,7 +235,9 @@ export class WorkspaceStore {
     this.data.threads = this.data.threads.filter((t) => t.id !== id);
     if (this.data.activeThreadId === id) this.data.activeThreadId = null;
     rmSync(this.threadFile(id), { force: true });
+    rmSync(this.journalFile(id), { force: true });
     rmSync(this.attachmentsDir(id), { recursive: true, force: true });
+    rmSync(this.agentsDir(id), { recursive: true, force: true });
     this.save();
   }
 
@@ -236,12 +246,22 @@ export class WorkspaceStore {
     return join(this.threadsDir, id);
   }
 
+  /**
+   * The thread as last saved. When a turn was running as the app quit or crashed, its journal is replayed so the steps it
+   * finished are kept, the turn is marked interrupted, and the result is saved in place of the journal.
+   */
   loadThread(id: string): ThreadData {
-    let data: ThreadData = { history: [], events: [] };
-    try {
-      data = JSON.parse(readFileSync(this.threadFile(id), "utf8"));
-    } catch {}
-    return { history: data.history, events: closeInterruptedTurn(data.events) };
+    const saved = this.readThreadFile(id);
+    const journal = readLines<JournalEntry>(this.journalFile(id));
+    const writer = journal.at(-1)?.pid;
+    // Another running copy of the app is writing this turn right now; show what's saved without closing it. A recent
+    // write is required too, as a process id may have been reused by now.
+    const recent = Date.now() - fileVersion(this.journalFile(id)) < LIVE_JOURNAL_MS;
+    if (writer !== undefined && writer !== process.pid && recent && isAlive(writer)) return saved;
+    const { recovered, ...data } = recoverThread(saved, journal);
+    if (recovered) this.saveThread(id, data);
+    if (journal.length) this.clearJournal(id);
+    return data;
   }
 
   /** The version of the thread's file, to tell whether another copy of the app saved it. */
@@ -249,16 +269,75 @@ export class WorkspaceStore {
     return fileVersion(this.threadFile(id));
   }
 
+  /** Saves the whole thread, atomically; a running turn's journal is folded in, so it can be cleared after. */
   saveThread(id: string, data: ThreadData): void {
     this.refresh();
     if (!this.thread(id)) return;
-    writeFileSync(this.threadFile(id), JSON.stringify({ history: data.history, events: compactEvents(data.events) }), {
-      mode: 0o600,
-    });
+    writeFileAtomic(this.threadFile(id), JSON.stringify({ history: data.history, events: compactEvents(data.events) }));
+  }
+
+  /** Saves a running turn's progress, flushed to disk before it returns. */
+  appendJournal(id: string, entry: JournalEntry): void {
+    if (!this.thread(id)) return;
+    appendLineDurable(this.journalFile(id), JSON.stringify({ ...entry, pid: process.pid }));
+  }
+
+  clearJournal(id: string): void {
+    rmSync(this.journalFile(id), { force: true });
+  }
+
+  /** Where a thread's subagents keep their records, one file each. */
+  agentStore(threadId: string): AgentStore {
+    const file = (agentId: string) => {
+      if (!/^[\w-]{1,100}$/.test(agentId)) throw new Error(`Invalid subagent id "${agentId}".`);
+      return join(this.agentsDir(threadId), `${agentId}.json`);
+    };
+    return {
+      load: (agentId) => {
+        try {
+          return JSON.parse(readFileSync(file(agentId), "utf8")) as AgentRecord;
+        } catch {
+          return undefined;
+        }
+      },
+      save: (record) => {
+        mkdirSync(this.agentsDir(threadId), { recursive: true });
+        writeFileAtomic(file(record.id), JSON.stringify(record));
+      },
+    };
+  }
+
+  private readThreadFile(id: string): ThreadData {
+    const path = this.threadFile(id);
+    let text: string;
+    try {
+      text = readFileSync(path, "utf8");
+    } catch {
+      return { history: [], events: [] };
+    }
+    try {
+      const data = JSON.parse(text) as Partial<ThreadData>;
+      return { history: data.history ?? [], events: data.events ?? [] };
+    } catch (err) {
+      // Never overwrite what can't be read: move it aside, where it can still be rescued by hand.
+      const aside = join(this.threadsDir, `${id}.corrupt-${Date.now()}.json`);
+      console.error(`Thread ${id} couldn't be read (${(err as Error).message}); moved it to ${aside}.`);
+      renameSync(path, aside);
+      return { history: [], events: [] };
+    }
   }
 
   private threadFile(id: string): string {
     return join(this.threadsDir, `${id}.json`);
+  }
+
+  /** A running turn's steps, one line each, until the turn finishes and the thread's file takes them in. */
+  private journalFile(id: string): string {
+    return join(this.threadsDir, `${id}.journal.jsonl`);
+  }
+
+  private agentsDir(id: string): string {
+    return join(this.threadsDir, `${id}.agents`);
   }
 
   private migrate(): void {
@@ -288,7 +367,7 @@ export class WorkspaceStore {
   }
 
   private save(): void {
-    writeFileSync(this.file, JSON.stringify(this.data, null, 2), { mode: 0o600 });
+    writeFileAtomic(this.file, JSON.stringify(this.data, null, 2));
     this.version = fileVersion(this.file);
   }
 }
@@ -311,20 +390,13 @@ function compactEvents(events: CoreEvent[]): CoreEvent[] {
   return out;
 }
 
-/** A turn that was running when the app quit or crashed can't resume, so mark it cancelled. */
-function closeInterruptedTurn(events: CoreEvent[]): CoreEvent[] {
-  const lastStart = events.findLastIndex((e) => e.type === "turn.started");
-  const lastFinish = events.findLastIndex((e) => e.type === "turn.finished");
-  if (lastStart <= lastFinish) return events;
-  const last = events.at(-1)!;
-  return [
-    ...events,
-    {
-      type: "turn.finished",
-      sessionId: last.sessionId,
-      seq: last.seq + 1,
-      status: "cancelled",
-      usage: { inputTokens: 0, outputTokens: 0 },
-    },
-  ];
+/** Whether a process is running, e.g. another copy of the app. */
+function isAlive(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    // EPERM: it exists but belongs to someone else.
+    return (err as NodeJS.ErrnoException).code === "EPERM";
+  }
 }

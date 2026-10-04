@@ -5,8 +5,28 @@ import type {
   MessageIntent,
   PendingAction,
   StepUsage,
+  TurnStatus,
   Usage,
 } from "@rokura/protocol";
+
+/** A subagent's work as its parent's transcript shows it: on the `spawn_agent` call that runs it. */
+export interface AgentInfo {
+  /** The thread it works for, where its transcript is saved. */
+  threadId: string;
+  agentId: string;
+  agent: string;
+  description: string;
+  task: string;
+  resumed: boolean;
+  status: "running" | TurnStatus;
+  /** Its tool calls, in the order they started. */
+  tools: { id: string; tool: string; subject?: string; status: "running" | "ok" | "error"; summary?: string }[];
+  steps: StepUsage[];
+  /** How long its run took, once it finished. */
+  durationMs?: number;
+  /** The model it ran on, by name; absent for subagents recorded before it was. */
+  model?: string;
+}
 
 export type Item =
   | {
@@ -27,6 +47,8 @@ export type Item =
       output: string;
       status: "running" | "ok" | "error";
       summary?: string;
+      /** The subagent a `spawn_agent` call runs. */
+      agent?: AgentInfo;
     }
   | {
       kind: "approval";
@@ -37,7 +59,14 @@ export type Item =
       action: PendingAction;
       status: "pending" | "approved" | "rejected";
     }
-  | { kind: "notice"; id: string; tone: "info" | "error"; text: string }
+  | {
+      kind: "notice";
+      id: string;
+      tone: "info" | "error";
+      text: string;
+      /** Offers to continue the interrupted turn; only on the latest turn, while nothing came after it. */
+      resumable?: boolean;
+    }
   /** Marks the end of a turn; its items fold into a "Worked for…" block. */
   | { kind: "turn-end"; id: string; durationMs?: number; steps: StepUsage[] };
 
@@ -104,7 +133,10 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
         running: true,
         turnSteps: [],
         items: [
-          ...state.items,
+          // A new turn takes over from an interrupted one, so it can't be continued any more.
+          ...state.items.map(
+            (item): Item => (item.kind === "notice" && item.resumable ? { ...item, resumable: false } : item),
+          ),
           {
             kind: "user",
             id: localId(),
@@ -169,19 +201,79 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
           : item,
       );
 
+    case "agent.started":
+      return update(state, e.callId, (item) =>
+        item.kind === "tool"
+          ? {
+              ...item,
+              agent: {
+                threadId: e.sessionId,
+                agentId: e.agentId,
+                agent: e.agent,
+                description: e.description,
+                task: e.task,
+                resumed: e.resumed ?? false,
+                ...(e.model ? { model: e.model } : {}),
+                status: "running",
+                tools: [],
+                steps: [],
+              },
+            }
+          : item,
+      );
+
+    case "agent.tool":
+      return updateAgent(state, e.callId, (agent) => {
+        const at = agent.tools.findIndex((t) => t.id === e.toolCallId);
+        const call = {
+          id: e.toolCallId,
+          tool: e.tool || agent.tools[at]?.tool || "",
+          subject: e.subject ?? agent.tools[at]?.subject,
+          status: e.status,
+          summary: e.summary,
+        };
+        const tools = at === -1 ? [...agent.tools, call] : agent.tools.map((t, i) => (i === at ? call : t));
+        return { ...agent, tools };
+      });
+
+    case "agent.step":
+      // A subagent's calls cost money like the thread's own, but don't fill this thread's context.
+      return {
+        ...updateAgent(state, e.callId, (agent) => ({ ...agent, steps: [...agent.steps, e.step] })),
+        steps: [...state.steps, e.step],
+        turnSteps: [...state.turnSteps, e.step],
+      };
+
+    case "agent.finished":
+      return updateAgent(state, e.callId, (agent) => ({ ...agent, status: e.status, durationMs: e.durationMs }));
+
     case "turn.finished": {
       const usage = {
         inputTokens: state.usage.inputTokens + e.usage.inputTokens,
         outputTokens: state.usage.outputTokens + e.usage.outputTokens,
       };
-      // Anything still pending can no longer be answered.
-      const items = state.items.map(
-        (item): Item =>
-          item.kind === "approval" && item.status === "pending" ? { ...item, status: "rejected" } : item,
-      );
+      // Anything still pending can no longer be answered, and nothing still running will report back.
+      const items = state.items.map((item): Item => {
+        if (item.kind === "approval" && item.status === "pending") return { ...item, status: "rejected" };
+        if (item.kind !== "tool") return item;
+        const agent =
+          item.agent?.status === "running"
+            ? { ...item.agent, status: e.status === "completed" ? ("interrupted" as const) : e.status }
+            : item.agent;
+        return item.status === "running" ? { ...item, status: "error", agent } : { ...item, agent };
+      });
       if (e.status === "failed")
         items.push({ kind: "notice", id: localId(), tone: "error", text: e.error ?? "The turn failed." });
       if (e.status === "cancelled") items.push({ kind: "notice", id: localId(), tone: "info", text: "Stopped." });
+      if (e.status === "interrupted") {
+        items.push({
+          kind: "notice",
+          id: localId(),
+          tone: "info",
+          text: "Interrupted: Rokura closed while the agent was working. Its work up to the last finished step was saved.",
+          resumable: true,
+        });
+      }
       if (e.status === "step-limit") {
         items.push({
           kind: "notice",
@@ -198,4 +290,10 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
 
 function update(state: Transcript, id: string, fn: (item: Item) => Item): Transcript {
   return { ...state, items: state.items.map((item) => (item.id === id ? fn(item) : item)) };
+}
+
+function updateAgent(state: Transcript, callId: string, fn: (agent: AgentInfo) => AgentInfo): Transcript {
+  return update(state, callId, (item) =>
+    item.kind === "tool" && item.agent ? { ...item, agent: fn(item.agent) } : item,
+  );
 }

@@ -1,3 +1,12 @@
+export {
+  AGENT_TYPES,
+  type AgentRecord,
+  type AgentStore,
+  type AgentToolsOptions,
+  type AgentType,
+  agentTools,
+  MemoryAgentStore,
+} from "./agents/agents.ts";
 export { type Approved, type AppToolDef, appTool, type ProposalOf } from "./app/app-tool.ts";
 export { type AppToolsOptions, appTools } from "./app/app-tools.ts";
 export type { McpAppToolOptions } from "./app/mcp-tool.ts";
@@ -43,7 +52,22 @@ export {
 export { resolveModel } from "./models/resolve-model.ts";
 export { type Decision, decideApp, decideExec, decideMcp, decideWrite } from "./policy/approval-policy.ts";
 export type { AttachmentReader, ModelInputs } from "./session/attachments.ts";
-export { type ExtraTools, mergeExtraTools, Session, type SessionOptions } from "./session/session.ts";
+export {
+  agentIdFor,
+  applyCheckpoint,
+  type CallRef,
+  closeUnansweredCalls,
+  lastCalls,
+  type Unanswered,
+} from "./session/history.ts";
+export {
+  type Checkpoint,
+  type ExtraTools,
+  mergeExtraTools,
+  Session,
+  type SessionOptions,
+  type TurnResult,
+} from "./session/session.ts";
 export { skillsForSession } from "./skills/skill-tools.ts";
 export { listSkills, type SkillRoot, skillRoots } from "./skills/skills.ts";
 export type { Tool, ToolContext, ToolResult } from "./tools/define-tool.ts";

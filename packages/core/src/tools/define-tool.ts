@@ -1,4 +1,4 @@
-import type { ApprovalPolicy, PendingAction } from "@rokura/protocol";
+import type { AgentEventInput, ApprovalPolicy, PendingAction } from "@rokura/protocol";
 import type { Sandbox } from "@rokura/sandbox";
 import type { FlexibleSchema } from "ai";
 import { toJSONSchema, type z } from "zod";
@@ -9,6 +9,10 @@ export interface ToolContext {
   policy: ApprovalPolicy;
   signal: AbortSignal;
   onOutput: (chunk: string) => void;
+  /** The model's id for this call. */
+  callId?: string;
+  /** Reports the progress of a subagent this call runs; the session ties it to the call. */
+  onAgent?: (event: AgentEventInput) => void;
   /** The action the user approved for this call, possibly changed from the one the tool asked about. */
   approved?: PendingAction;
 }
@@ -31,6 +35,11 @@ export type Gate = {
 export interface ToolDef<S extends z.ZodType> {
   description: string;
   schema: S;
+  /**
+   * Calls can run at the same time as other such calls from the same model reply. Only for tools that never ask for
+   * approval and don't change anything another call could be reading.
+   */
+  concurrent?: boolean;
   /** Returns the action to approve, or null if the call never needs approval. */
   approval?: (input: z.infer<S>, ctx: ToolContext) => Promise<Gate | null>;
   run: (input: z.infer<S>, ctx: ToolContext) => Promise<ToolResult>;
@@ -45,6 +54,8 @@ export interface Tool {
   inputSchema: FlexibleSchema<unknown>;
   /** The input schema as JSON Schema, for measuring the tool definitions' share of the context. */
   jsonSchema: unknown;
+  /** See `ToolDef.concurrent`. */
+  concurrent?: boolean;
   /** Checks the model's input. MCP tools leave validation to their server. */
   parse(input: unknown): { ok: true; input: unknown } | { ok: false; error: string };
   approval?: (input: unknown, ctx: ToolContext) => Promise<Gate | null>;
@@ -56,6 +67,7 @@ export function toolFromDef<S extends z.ZodType>(def: ToolDef<S>): Tool {
     description: def.description,
     inputSchema: def.schema as FlexibleSchema<unknown>,
     jsonSchema: toJSONSchema(def.schema),
+    ...(def.concurrent ? { concurrent: true } : {}),
     parse(input) {
       const parsed = def.schema.safeParse(input);
       return parsed.success ? { ok: true, input: parsed.data } : { ok: false, error: parsed.error.message };

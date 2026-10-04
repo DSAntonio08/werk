@@ -1,4 +1,4 @@
-import { type ExtraTools, estimateContextBreakdown, requestPreamble, Session } from "@rokura/core";
+import { type Checkpoint, type ExtraTools, estimateContextBreakdown, requestPreamble, Session } from "@rokura/core";
 import type { CoreEvent } from "@rokura/protocol";
 import type { ThreadContext, ThreadStatus } from "../shared/types";
 import { attachmentReader } from "./attachments";
@@ -16,6 +16,10 @@ interface LiveThread {
   stale: boolean;
   /** The version of the thread's file this copy last read or wrote. */
   version: number;
+  /** How many of `events` are on disk, in the thread's file or its journal. */
+  saved: number;
+  /** Where the history stops being on disk, after a checkpoint couldn't be written; the next one covers from here. */
+  unsavedFrom?: number;
 }
 
 export interface ThreadRegistryDeps {
@@ -33,7 +37,10 @@ export interface ThreadRegistryDeps {
   onThreadChanged(threadId: string): void;
 }
 
-/** Owns the sessions of threads opened since launch, and keeps their history and events saved. */
+/**
+ * Owns the sessions of threads opened since launch, and keeps their history and events saved: a running turn step by
+ * step in its journal, so a crash or quit loses at most the step in progress, and the whole thread when the turn ends.
+ */
 export class ThreadRegistry {
   private readonly live = new Map<string, LiveThread>();
   private quitting = false;
@@ -79,6 +86,7 @@ export class ThreadRegistry {
       firstSeq: (t.events.at(-1)?.seq ?? -1) + 1,
       loadTools: () => this.deps.extraTools(meta.projectId, threadId),
       onEvent: (event) => this.onSessionEvent(threadId, event),
+      onCheckpoint: (checkpoint) => this.journal(threadId, checkpoint),
     });
     return t.session;
   }
@@ -119,14 +127,15 @@ export class ThreadRegistry {
     this.live.delete(id);
   }
 
-  /** Saves and cancels running turns; later events are ignored. */
+  /**
+   * Saves running turns as interrupted rather than cancelled, so they can be continued next time; stops their commands.
+   * Later events and checkpoints are ignored, so stopping doesn't record the turn as cancelled.
+   */
   shutdown(): void {
-    for (const [id, t] of this.live) {
-      if (!t.session?.running) continue;
-      this.persist(id);
-      t.session.cancel();
-    }
+    const running = [...this.live].filter(([, t]) => t.session?.running);
+    for (const [id] of running) this.journal(id);
     this.quitting = true;
+    for (const [, t] of running) t.session?.cancel();
   }
 
   /** The thread, reloaded if it is idle and another running copy of the app has saved it since. */
@@ -136,7 +145,16 @@ export class ThreadRegistry {
     if (!t) {
       const version = this.deps.store.threadVersion(id);
       const data = this.deps.store.loadThread(id);
-      t = { session: null, history: data.history, events: data.events, status: "idle", stale: false, version };
+      t = {
+        session: null,
+        history: data.history,
+        events: data.events,
+        status: "idle",
+        stale: false,
+        // Loading may have recovered an interrupted turn and saved it, changing the file.
+        version: Math.max(version, this.deps.store.threadVersion(id)),
+        saved: data.events.length,
+      };
       this.live.set(id, t);
       void this.backfillContextBreakdown(id, t);
     }
@@ -152,6 +170,8 @@ export class ThreadRegistry {
     const status: ThreadStatus =
       event.type === "turn.finished" ? "idle" : event.type === "approval.request" ? "waiting" : "running";
     if (event.type === "turn.started") this.deps.store.updateThread(threadId, { updatedAt: Date.now() });
+    // Waiting for an answer can take a while; record now that the call hasn't run, in case the app stops meanwhile.
+    if (event.type === "approval.request") this.journal(threadId);
     if (event.type === "turn.finished") {
       this.persist(threadId);
       if (t.stale) this.retire(t);
@@ -164,12 +184,39 @@ export class ThreadRegistry {
     }
   }
 
+  /** Saves the whole thread, which then holds everything the running turn's journal did. */
   private persist(threadId: string): void {
     const t = this.live.get(threadId);
     if (!t) return;
     if (t.session) t.history = [...t.session.history];
     this.deps.store.saveThread(threadId, { history: t.history, events: t.events });
+    this.deps.store.clearJournal(threadId);
     t.version = this.deps.store.threadVersion(threadId);
+    t.saved = t.events.length;
+    t.unsavedFrom = undefined;
+  }
+
+  /** Adds the turn's progress since the last save to its journal: how the conversation moved on, and the new events. */
+  private journal(threadId: string, checkpoint?: Checkpoint): void {
+    if (this.quitting) return;
+    const t = this.live.get(threadId);
+    if (!t) return;
+    const events = t.events.slice(t.saved);
+    if (!checkpoint && events.length === 0) return;
+    // After a failed write, cover the history from where the journal left off, so it can still be replayed in order.
+    const from = t.unsavedFrom;
+    if (checkpoint && from !== undefined && from < checkpoint.at && t.session) {
+      checkpoint = { ...checkpoint, at: from, messages: t.session.history.slice(from) };
+    }
+    try {
+      this.deps.store.appendJournal(threadId, { ...(checkpoint ? { checkpoint } : {}), events });
+      t.saved = t.events.length;
+      if (checkpoint) t.unsavedFrom = undefined;
+    } catch (err) {
+      // The turn goes on; the next checkpoint tries again, and the thread is saved whole when the turn ends.
+      if (checkpoint) t.unsavedFrom = Math.min(t.unsavedFrom ?? checkpoint.at, checkpoint.at);
+      console.error(`Couldn't save thread ${threadId}'s progress:`, err);
+    }
   }
 
   private invalidateLive(t: LiveThread): void {

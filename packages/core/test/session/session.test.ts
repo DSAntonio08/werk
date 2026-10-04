@@ -190,7 +190,7 @@ test("list_files and search prefix results with the folder name in a multi-folde
   ]);
 });
 
-test("a session resumes from saved history and drops an unanswered tool call", async () => {
+test("a session resumes from saved history and tells the model a cut-off call was interrupted", async () => {
   const dir = mkdtempSync(path.join(tmpdir(), "rokura-test-"));
   const model = new MockLanguageModelV4({ doStream: [textStep("Welcome back.")] });
   const events: CoreEvent[] = [];
@@ -211,18 +211,20 @@ test("a session resumes from saved history and drops an unanswered tool call", a
     onEvent: (e) => events.push(e),
   });
 
-  assert.equal(session.history.length, 3);
+  // The call keeps its place, answered, rather than vanishing: its side effects may have happened.
+  assert.equal(session.history.length, 5);
+  assert.equal(session.history[4]?.role, "tool");
   await session.handle({ type: "session.message", text: "are you there?" });
 
   const prompt = JSON.stringify(model.doStreamCalls[0]?.prompt);
   assert.match(prompt, /Hi!/);
-  assert.doesNotMatch(prompt, /tool-call|c1/);
+  assert.match(prompt, /Interrupted: Rokura stopped while this call was running/);
   assert.equal(events[0]?.type === "turn.started" && events[0].text, "are you there?");
   assert.deepEqual(
     events.map((e) => [e.sessionId, e.seq]),
     events.map((_, i) => ["thread-1", 7 + i]),
   );
-  assert.equal(session.history.length, 5);
+  assert.equal(session.history.length, 7);
 });
 
 test("command policy", () => {

@@ -12,6 +12,7 @@ const IGNORED_DIRS = new Set([".git", "node_modules", "dist", "build", ".turbo",
 
 export const listFiles = defineTool({
   description: "List files in the workspace, respecting .gitignore. Optionally filter with a glob like '**/*.ts'.",
+  concurrent: true,
   schema: z.object({
     path: z.string().optional().describe("Directory in the workspace (default: the workspace root)"),
     glob: z.string().optional(),

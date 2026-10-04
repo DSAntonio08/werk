@@ -11,6 +11,7 @@ const MAX_SEARCH_CHARS = 30_000;
 export const search = defineTool({
   description:
     "Search file contents with a regular expression (ripgrep syntax). Returns matching lines with paths and line numbers.",
+  concurrent: true,
   schema: z.object({
     pattern: z.string(),
     path: z.string().optional().describe("File or directory to search (default: workspace root)"),

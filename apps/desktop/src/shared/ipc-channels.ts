@@ -31,6 +31,7 @@ export const invokeChannels = {
   sendMessage: "session:send-message",
   attachmentPreview: "attachment:preview",
   getThreadContext: "thread:context",
+  getAgentTranscript: "thread:agent",
   getFileDiff: "thread:file-diff",
   getGitState: "thread:git-state",
   commitChanges: "thread:commit",

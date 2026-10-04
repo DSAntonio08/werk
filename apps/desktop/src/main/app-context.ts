@@ -1,4 +1,5 @@
 import {
+  agentTools,
   appTools,
   type Catalog,
   type McpProject,
@@ -59,7 +60,17 @@ export class AppContext {
         const project = this.mcpProject(projectId) ?? { id: projectId, dirs: [] };
         const onChanged = (req: McpRequest) => invalidateSessions(this, req, project);
         const [skills, mcp] = await Promise.all([skillsForSession(project.dirs), this.mcp.forSession(project)]);
+        // Subagents run on the thread's model, and save their progress with the thread so they can be resumed.
+        const { model, modelName, providerOptions, sandbox } = this.runtime(projectId, threadId);
         return mergeExtraTools(
+          agentTools({
+            model,
+            modelName,
+            providerOptions,
+            sandbox,
+            store: store.agentStore(threadId),
+            parentId: threadId,
+          }),
           skills,
           mcp,
           appTools({ mcp: { service: this.mcp, project, onChanged }, settings: { host: this.settingsHost, threadId } }),

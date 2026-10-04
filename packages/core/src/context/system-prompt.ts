@@ -8,7 +8,7 @@ const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", ".cursorrules"];
 const MAX_INSTRUCTIONS_CHARS = 20_000;
 
 /** Where sections from outside the base prompt go, in prompt order: after the workspace, before project instructions. */
-const SLOTS = ["skills", "mcp", "app"] as const;
+const SLOTS = ["agents", "skills", "mcp", "app"] as const;
 export type PromptSlot = (typeof SLOTS)[number];
 
 /** A system prompt section from a source of extra tools, such as MCP servers. */
@@ -17,12 +17,23 @@ export interface PromptSection {
   /** Heading, without the leading `#`. */
   title: string;
   body: string;
+  /**
+   * A bullet for "How to work", without the leading "- ", for habits that only apply while these tools are offered.
+   * It goes right after the first bullet, which is about exploring the code.
+   */
+  howToWork?: string;
 }
 
 export interface SystemPrompt {
   prompt: string;
   /** Characters contributed by project instruction files (AGENTS.md and the like). */
   instructionChars: number;
+}
+
+/** Who the agent is and how it works, in place of the main agent's; subagents have their own. */
+export interface AgentRole {
+  intro: string;
+  howToWork: string;
 }
 
 const INTRO =
@@ -42,6 +53,7 @@ export async function buildSystemPrompt(
   sandbox: Sandbox,
   policy: ApprovalPolicy,
   extra: readonly PromptSection[] = [],
+  role: AgentRole = { intro: INTRO, howToWork: HOW_TO_WORK },
 ): Promise<SystemPrompt> {
   const mounts = sandbox.mounts;
   const multi = mounts.length > 1;
@@ -72,15 +84,19 @@ export async function buildSystemPrompt(
 - Sandbox: ${sandbox.description}
 - Approval policy: ${policy}${policy === "read-only" ? " (file writes and non-read-only commands will be rejected)" : ""}`;
 
+  const [firstHabit, ...habits] = role.howToWork.split("\n");
+  const extraHabits = extra.flatMap((s) => (s.howToWork ? [`- ${s.howToWork}`] : []));
+  const howToWork = [firstHabit, ...extraHabits, ...habits].join("\n");
+
   const sections: { title: string; body: string }[] = [
-    { title: "How to work", body: HOW_TO_WORK },
+    { title: "How to work", body: howToWork },
     { title: "Environment", body: environment },
     { title: "Top-level entries", body: topLevel },
     ...[...extra].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)),
   ];
   if (instructions) sections.push({ title: "Project instructions", body: `${INSTRUCTIONS_PREAMBLE}\n${instructions}` });
 
-  const prompt = [INTRO, ...sections.map((s) => `# ${s.title}\n${s.body}`)].join("\n\n");
+  const prompt = [role.intro, ...sections.map((s) => `# ${s.title}\n${s.body}`)].join("\n\n");
   return { prompt, instructionChars: instructions.length };
 }
 

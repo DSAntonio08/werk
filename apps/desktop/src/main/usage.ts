@@ -31,7 +31,8 @@ export function threadUsage(
       when = e.at ?? (i === lastStart ? meta.updatedAt : when);
       return;
     }
-    if (e.type !== "context.updated" || !e.step) return;
+    // Subagents' model calls are the thread's too.
+    if ((e.type !== "context.updated" && e.type !== "agent.step") || !e.step) return;
     if (turn < (meta.inheritedTurns ?? 0)) return;
     const day = dayKey(when);
     let entry = byDay.get(day);

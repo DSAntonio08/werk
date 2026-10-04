@@ -8,6 +8,7 @@ export const readFile = defineTool({
   description:
     "Read a text file from the workspace. Returns lines prefixed with 1-based line numbers. " +
     "Use offset/limit to page through large files.",
+  concurrent: true,
   schema: z.object({
     path: z.string().describe("Workspace path of the file"),
     offset: z.number().int().min(1).optional().describe("First line to read (1-based)"),

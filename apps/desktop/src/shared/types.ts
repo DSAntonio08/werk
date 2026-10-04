@@ -97,6 +97,18 @@ export interface FileDiff {
   deletions: number;
 }
 
+/** A subagent's own transcript, as it saved it while it worked. */
+export interface AgentTranscript {
+  agentId: string;
+  agent: string;
+  description: string;
+  task: string;
+  /** `interrupted` when it was running as the app stopped and hasn't been resumed. */
+  status: "running" | "completed" | "failed" | "cancelled" | "step-limit" | "interrupted";
+  events: CoreEvent[];
+  usage: { inputTokens: number; outputTokens: number };
+}
+
 /** Where a thread's changed files stand in git, across the project's folders. */
 export interface GitState {
   /** Changed files that differ from HEAD, so a commit has something to take. */

@@ -71,6 +71,8 @@ export const MessageIntent = z.discriminatedUnion("kind", [
     /** The agent was also asked to push once it committed. */
     push: z.boolean().optional(),
   }),
+  /** Picking up a turn that was interrupted, e.g. because the app quit or crashed while it ran. */
+  z.object({ kind: z.literal("resume") }),
 ]);
 export type MessageIntent = z.infer<typeof MessageIntent>;
 
@@ -101,6 +103,22 @@ export type ClientMsg = z.infer<typeof ClientMsg>;
 // `seq` so clients can resume a stream after reconnecting.
 
 const base = { sessionId: z.string(), seq: z.number().int().nonnegative() };
+
+/**
+ * How a turn ended. `interrupted` means it never got to finish, because the app quit or crashed while it ran; the work up
+ * to its last saved step is kept, and it can be continued. `cancelled` means the user stopped it.
+ */
+export const TurnStatus = z.enum(["completed", "failed", "cancelled", "step-limit", "interrupted"]);
+export type TurnStatus = z.infer<typeof TurnStatus>;
+
+/** Ties a subagent's progress to the `spawn_agent` call in the parent that runs it. */
+const agentBase = {
+  ...base,
+  /** The parent's tool call running the subagent. */
+  callId: z.string(),
+  /** The subagent's own id; stays the same when a later call resumes it. */
+  agentId: z.string(),
+};
 
 export const CoreEvent = z.discriminatedUnion("type", [
   /** Carries the user's message so a transcript can be rebuilt from events alone. */
@@ -159,11 +177,49 @@ export const CoreEvent = z.discriminatedUnion("type", [
   z.object({
     ...base,
     type: z.literal("turn.finished"),
-    status: z.enum(["completed", "failed", "cancelled", "step-limit"]),
+    status: TurnStatus,
     error: z.string().optional(),
+    /** The turn's tokens, including those its subagents used. */
     usage: Usage,
     /** How long the turn ran, in milliseconds. Absent in threads saved before it was recorded. */
     durationMs: z.number().nonnegative().optional(),
+  }),
+  /**
+   * A subagent started working on a task for a `spawn_agent` call. Its own transcript is saved apart from the thread's;
+   * the parent only carries these summaries of it.
+   */
+  z.object({
+    ...agentBase,
+    type: z.literal("agent.started"),
+    /** The kind of subagent, e.g. "explore". */
+    agent: z.string(),
+    /** A few words saying what it's doing, for one-line displays. */
+    description: z.string(),
+    task: z.string(),
+    /** It continues an earlier, interrupted run rather than starting fresh. */
+    resumed: z.boolean().optional(),
+    /** The model it runs on, by name, e.g. "Claude Sonnet 4.5". Absent when the host didn't say. */
+    model: z.string().optional(),
+  }),
+  /** One of a subagent's tool calls started (`running`) or finished. */
+  z.object({
+    ...agentBase,
+    type: z.literal("agent.tool"),
+    toolCallId: z.string(),
+    tool: z.string(),
+    /** What the call was about, e.g. its path or command; set when it starts. */
+    subject: z.string().optional(),
+    status: z.enum(["running", "ok", "error"]),
+    summary: z.string().optional(),
+  }),
+  /** One of a subagent's model calls, so its tokens count towards the thread's cost. Not part of the thread's context. */
+  z.object({ ...agentBase, type: z.literal("agent.step"), step: StepUsage }),
+  z.object({
+    ...agentBase,
+    type: z.literal("agent.finished"),
+    status: TurnStatus,
+    usage: Usage,
+    durationMs: z.number().nonnegative(),
   }),
 ]);
 export type CoreEvent = z.infer<typeof CoreEvent>;
@@ -172,6 +228,15 @@ type DistributiveOmit<T, K extends PropertyKey> = T extends unknown ? Omit<T, K>
 
 /** A CoreEvent before the session stamps it with `sessionId` and `seq`. */
 export type CoreEventInput = DistributiveOmit<CoreEvent, "sessionId" | "seq">;
+
+/** The parent's view of a subagent's work. */
+export type AgentEvent = Extract<CoreEvent, { type: `agent.${string}` }>;
+
+/** An agent event as a tool reports it, before the session adds its own call's id. */
+export type AgentEventInput = DistributiveOmit<AgentEvent, "sessionId" | "seq" | "callId">;
+
+/** The tool that hands a task to a subagent. */
+export const SPAWN_AGENT = "spawn_agent";
 
 /** The argument that best identifies a tool call, such as its command or path, for one-line displays. */
 export function toolCallSubject(input: unknown): string | undefined {

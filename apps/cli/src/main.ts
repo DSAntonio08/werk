@@ -5,11 +5,13 @@ import path from "node:path";
 import readline from "node:readline/promises";
 import { parseArgs, styleText } from "node:util";
 import {
+  agentTools,
   appTools,
   type ExtraTools,
   loadCatalog,
   McpRegistry,
   McpService,
+  MemoryAgentStore,
   mergeExtraTools,
   modelFromSpec,
   type ResolvedModel,
@@ -18,7 +20,7 @@ import {
   skillsForSession,
   validEffort,
 } from "@rokura/core";
-import { ApprovalPolicy, type CoreEvent, describeProposal, toolCallSubject } from "@rokura/protocol";
+import { ApprovalPolicy, type CoreEvent, describeProposal, type TurnStatus, toolCallSubject } from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
 import { describeProposalDetails, describeServer, formatView, MCP_HELP, runMcpCommand } from "./mcp.ts";
 
@@ -104,6 +106,7 @@ const sandbox = new LocalSandbox({
 
 let resolved: ResolvedModel;
 let resolvedEffort: string | null = null;
+let modelName: string | undefined;
 try {
   const catalog = await loadCatalog({ cacheFile: path.join(homedir(), ".cache", "rokura", "models.json") });
   const config = modelFromSpec(catalog, flags.model ?? process.env.ROKURA_MODEL);
@@ -115,6 +118,7 @@ try {
     config.effort = flags.effort;
   }
   resolved = resolveModel(config);
+  modelName = config.name;
   resolvedEffort = validEffort(config.reasoning, config.effort);
 } catch (err) {
   console.error(styleText("red", (err as Error).message));
@@ -150,6 +154,15 @@ let mcpTools: Promise<ExtraTools> | undefined = mcp.forSession(project).then((ex
   return extra;
 });
 const rokuraTools = appTools({ mcp: { service: mcp, project, onChanged: () => session.reloadTools() } });
+// Subagent records last as long as the CLI runs, so an interrupted one can be resumed within the session.
+const subagents = agentTools({
+  model: resolved.model,
+  modelName,
+  providerOptions: resolved.providerOptions,
+  sandbox,
+  store: new MemoryAgentStore(),
+  parentId: "cli",
+});
 
 const session: Session = new Session({
   model: resolved.model,
@@ -159,7 +172,7 @@ const session: Session = new Session({
   loadTools: async () => {
     const [extra, skills] = await Promise.all([mcpTools ?? mcp.forSession(project), skillsForSession(project.dirs)]);
     mcpTools = undefined;
-    return mergeExtraTools(skills, extra, rokuraTools);
+    return mergeExtraTools(subagents, skills, extra, rokuraTools);
   },
   onEvent: render,
 });
@@ -200,10 +213,27 @@ function render(e: CoreEvent) {
       );
       if (e.status === "completed") line(tokens);
       else if (e.status === "failed") line(`${styleText("red", `Turn failed: ${e.error}`)} ${tokens}`);
-      else
-        line(
-          `${styleText("magentaBright", e.status === "cancelled" ? "Cancelled." : "Stopped: step limit reached.")} ${tokens}`,
-        );
+      else line(`${styleText("magentaBright", STOPPED[e.status])} ${tokens}`);
+      break;
+    }
+    case "agent.started":
+      line(
+        styleText("cyan", `◆ subagent ${e.agent}`) +
+          dim(` ${e.description}${e.model ? ` · ${e.model}` : ""}${e.resumed ? " (resumed)" : ""}`),
+      );
+      break;
+    case "agent.tool":
+      // Calls show as they start; only failures are worth a second line.
+      if (e.status === "running") line(dim(`  │ ${e.tool}${e.subject ? ` ${truncate(e.subject, 100)}` : ""}`));
+      else if (e.status === "error") line(styleText("magentaBright", `  │ ✗ ${e.summary ?? e.tool}`));
+      break;
+    case "agent.finished": {
+      const tokens = (e.usage.inputTokens + e.usage.outputTokens).toLocaleString();
+      const done = e.status === "completed";
+      line(
+        (done ? styleText("green", "  └ done") : styleText("magentaBright", `  └ ${e.status}`)) +
+          dim(` · ${tokens} tokens · ${Math.round(e.durationMs / 1000)}s`),
+      );
       break;
     }
   }
@@ -241,10 +271,19 @@ function colorDiffLine(l: string): string {
   return dim(l);
 }
 
+const STOPPED: Record<Exclude<TurnStatus, "completed" | "failed">, string> = {
+  cancelled: "Cancelled.",
+  "step-limit": "Stopped: step limit reached.",
+  interrupted: "Interrupted.",
+};
+
 function describeInput(input: unknown): string {
   if (!input || typeof input !== "object") return "";
-  const s = toolCallSubject(input) ?? JSON.stringify(input);
-  return s.length > 120 ? `${s.slice(0, 117)}...` : s;
+  return truncate(toolCallSubject(input) ?? JSON.stringify(input), 120);
+}
+
+function truncate(s: string, max: number): string {
+  return s.length > max ? `${s.slice(0, max - 3)}...` : s;
 }
 
 // Ctrl+C cancels a running turn; a second Ctrl+C (or one while idle) exits.

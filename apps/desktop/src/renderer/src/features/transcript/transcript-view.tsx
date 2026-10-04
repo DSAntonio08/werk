@@ -1,17 +1,19 @@
 import type { Attachment } from "@rokura/protocol";
 import type { ModelPricing } from "@shared/types";
-import { CircleAlertIcon } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { CircleAlertIcon, SquareIcon } from "lucide-react";
+import { createContext, useContext, useEffect, useRef, useState } from "react";
 import { AttachmentChip } from "@/components/attachment-chip";
 import { CostTag } from "@/components/cost-tag";
 import { ChevronRightIcon, ForkIcon } from "@/components/icons";
 import { Markdown } from "@/components/markdown";
 import { Mascot } from "@/components/mascot";
 import { Alert, AlertDescription } from "@/components/ui/alert";
+import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { totalCost } from "@/lib/cost";
 import { parseReviewMessage } from "@/lib/review-message";
 import { ActivityGroup } from "./activity-group";
+import { AgentsCard } from "./agent-row";
 import { ApprovalCard } from "./approval-card";
 import { CommitRequestCard } from "./commit-request";
 import { formatDuration, type Grouped, groupItems } from "./group-items";
@@ -19,12 +21,16 @@ import { ProposalCard } from "./proposal-card";
 import { ReviewMessageCard } from "./review-message";
 import type { Answer, Item } from "./transcript-reducer";
 
+/** Continues the open thread's interrupted turn; absent where that isn't possible, e.g. in a subagent's transcript. */
+const ResumeContext = createContext<(() => void) | undefined>(undefined);
+
 export function TranscriptView({
   items,
   running,
   pricing,
   onShowCost,
   onFork,
+  onResume,
   onAnswer,
 }: {
   items: Item[];
@@ -35,6 +41,8 @@ export function TranscriptView({
   onShowCost?: (turnsAfter: number) => void;
   /** Starts a new thread with the first `turns` turns of this one; absent hides the fork buttons. */
   onFork?: (turns: number) => void;
+  /** Continues a turn that was interrupted; absent hides the button. */
+  onResume?: () => void;
   onAnswer: Answer;
 }) {
   const end = useRef<HTMLDivElement>(null);
@@ -43,23 +51,46 @@ export function TranscriptView({
     end.current?.scrollIntoView({ block: "end" });
   }, [items]);
 
+  // Each segment is one turn, ending at its fork point, so hovering anywhere in it reveals the fork button.
+  const segments: {
+    key: string;
+    items: Exclude<ReturnType<typeof groupItems>[number], { kind: "fork-point" }>[];
+    fork?: number;
+  }[] = [];
+  let current: (typeof segments)[number] | null = null;
+  for (const item of groupItems(items)) {
+    if (item.kind === "fork-point") {
+      if (current) current.fork = item.turns;
+      current = null;
+      continue;
+    }
+    if (!current) {
+      current = { key: item.id, items: [] };
+      segments.push(current);
+    }
+    current.items.push(item);
+  }
+
   return (
-    <div className="mx-auto flex max-w-(--content-width) flex-col gap-3 px-6 pt-6 pb-4">
-      {groupItems(items).map((item) =>
-        item.kind === "fork-point" ? (
-          onFork && <ForkButton key={item.id} onClick={() => onFork(item.turns)} />
-        ) : (
-          <GroupedItem key={item.id} item={item} pricing={pricing} onShowCost={onShowCost} onAnswer={onAnswer} />
-        ),
-      )}
-      {running && (
-        <div className="-ml-1 inline-flex items-center gap-2.5 type-small text-muted-ink">
-          <Mascot size={36} expression="thinking" />
-          <span className="animate-thinking">Working…</span>
-        </div>
-      )}
-      <div ref={end} />
-    </div>
+    <ResumeContext.Provider value={running ? undefined : onResume}>
+      <div className="mx-auto flex max-w-(--content-width) flex-col gap-3 px-6 pt-6 pb-4">
+        {segments.map((seg) => (
+          <div key={seg.key} className="group/turn flex flex-col gap-3">
+            {seg.items.map((item) => (
+              <GroupedItem key={item.id} item={item} pricing={pricing} onShowCost={onShowCost} onAnswer={onAnswer} />
+            ))}
+            {onFork && seg.fork && <ForkButton onClick={() => onFork(seg.fork as number)} />}
+          </div>
+        ))}
+        {running && (
+          <div className="-ml-1 inline-flex items-center gap-2.5 type-small text-muted-ink">
+            <Mascot size={36} expression="thinking" />
+            <span className="animate-thinking">Working…</span>
+          </div>
+        )}
+        <div ref={end} />
+      </div>
+    </ResumeContext.Provider>
   );
 }
 
@@ -79,7 +110,16 @@ function GroupedItem({
       return <WorkedGroup item={item} pricing={pricing} onShowCost={onShowCost} onAnswer={onAnswer} />;
     case "activity":
       return <ActivityGroup items={item.items} />;
+    case "agents":
+      return <AgentsCard calls={item.calls} pricing={pricing} />;
     case "user": {
+      if (item.intent?.kind === "resume") {
+        return (
+          <div className="flex items-center gap-1.5 self-end px-1.5 py-[3px] type-small text-muted-soft">
+            Continued after the interruption
+          </div>
+        );
+      }
       const review = parseReviewMessage(item.text);
       const commitPaths = item.intent?.kind === "commit" ? item.intent.paths : null;
       return (
@@ -116,6 +156,24 @@ function GroupedItem({
     case "proposal":
       return <ProposalCard item={item.approval} call={item.call} onAnswer={onAnswer} />;
     case "notice":
+      if (item.resumable) return <ResumeNotice text={item.text} />;
+      if (item.tone === "info") {
+        const row = (
+          <div className="flex w-fit items-center gap-1.5 px-1.5 py-[3px] type-small text-muted-soft">
+            <span className="flex size-3 shrink-0 items-center justify-center">
+              <SquareIcon size={8} className="fill-current opacity-70" />
+            </span>
+            {item.text}
+          </div>
+        );
+        if (item.text !== "Stopped.") return row;
+        return (
+          <Tooltip>
+            <TooltipTrigger render={row} />
+            <TooltipContent>You stopped this response.</TooltipContent>
+          </Tooltip>
+        );
+      }
       return (
         <Alert variant={item.tone === "error" ? "destructive" : "default"}>
           {item.tone === "error" && <CircleAlertIcon />}
@@ -166,6 +224,23 @@ function WorkedGroup({
   );
 }
 
+/** An interrupted turn, with a button to pick it up where it stopped. */
+function ResumeNotice({ text }: { text: string }) {
+  const onResume = useContext(ResumeContext);
+  return (
+    <Alert>
+      <AlertDescription className="flex flex-wrap items-center gap-3">
+        <span className="min-w-0 flex-1">{text}</span>
+        {onResume && (
+          <Button size="sm" onClick={onResume}>
+            Continue
+          </Button>
+        )}
+      </AlertDescription>
+    </Alert>
+  );
+}
+
 /** Sits under a finished reply; faint until hovered, so it doesn't compete with the conversation. */
 function ForkButton({ onClick }: { onClick: () => void }) {
   return (
@@ -175,7 +250,7 @@ function ForkButton({ onClick }: { onClick: () => void }) {
           render={<button type="button" />}
           onClick={onClick}
           aria-label="Start a new thread from this point"
-          className="inline-flex cursor-pointer items-center rounded-md p-1.5 text-muted-soft opacity-60 transition-[color,opacity] duration-(--duration-fast) ease-(--ease-out) hover:text-ink hover:opacity-100 focus-visible:opacity-100"
+          className="inline-flex cursor-pointer items-center rounded-md p-1.5 text-muted-soft opacity-0 transition-[color,opacity] duration-(--duration-fast) ease-(--ease-out) hover:text-ink hover:opacity-100 focus-visible:opacity-100 group-hover/turn:opacity-60"
         >
           <ForkIcon size={13} />
         </TooltipTrigger>
