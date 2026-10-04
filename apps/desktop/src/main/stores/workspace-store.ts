@@ -21,6 +21,7 @@ export interface ThreadMeta {
   updatedAt: number;
   /** The model this thread runs on; absent for threads from before models were per-thread. */
   modelId?: string;
+  archivedAt?: number;
 }
 
 export interface ThreadData {
@@ -175,7 +176,7 @@ export class WorkspaceStore {
     return thread;
   }
 
-  updateThread(id: string, patch: Partial<Pick<ThreadMeta, "title" | "updatedAt" | "modelId">>): void {
+  updateThread(id: string, patch: Partial<Pick<ThreadMeta, "title" | "updatedAt" | "modelId" | "archivedAt">>): void {
     this.refresh();
     const thread = this.thread(id);
     if (!thread) return;

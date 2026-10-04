@@ -3,7 +3,18 @@ import { CircleAlertIcon } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { PaperclipIcon } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
-import { ChangesBar, ChangesPage, fileChanges } from "@/features/changes";
+import {
+  anchor,
+  buildTree,
+  ChangesBar,
+  ChangesPage,
+  FileTree,
+  fileChanges,
+  fileStatus,
+  formatReview,
+  type ReviewComment,
+  useFileDiffs,
+} from "@/features/changes";
 import { Composer, ComposerControls, ComposerDock, useAttachments, useFileDrop } from "@/features/composer";
 import { ContextPage, ContextPanel, ContextToggle, textOf, useThreadContext } from "@/features/context-meter";
 import { NewThread, StartError, Welcome } from "@/features/home";
@@ -18,13 +29,27 @@ import { useAppState } from "./use-app-state";
 import { useProjectEditor } from "./use-project-editor";
 
 const CONTEXT_KEY = "rokura.contextPage";
+const CHANGES_KEY = "rokura.changesPage";
 
 export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("models");
   const [editor, setEditor] = useProjectEditor();
   const [contextOpen, setContextOpen] = useState(false);
-  const [showChanges, setShowChanges] = useState(false);
+  const [showChanges, setShowChangesState] = useState(() => localStorage.getItem(CHANGES_KEY) === "1");
+  const setShowChanges = (open: boolean) => {
+    if (open) localStorage.setItem(CHANGES_KEY, "1");
+    else localStorage.removeItem(CHANGES_KEY);
+    setShowChangesState(open);
+  };
+  const [review, setReview] = useState<ReviewComment[]>([]);
+  const [viewed, setViewed] = useState<Set<string>>(() => new Set());
+  const toggleViewed = (path: string) =>
+    setViewed((prev) => {
+      const next = new Set(prev);
+      if (!next.delete(path)) next.add(path);
+      return next;
+    });
   const [showContext, setShowContextState] = useState(() => localStorage.getItem(CONTEXT_KEY) === "1");
   // Remembered so a refresh stays on the context page, like the project pages.
   const setShowContext = (open: boolean) => {
@@ -46,6 +71,8 @@ export function App() {
       setShowSettings(false);
       setShowContext(false);
       setShowChanges(false);
+      setReview([]);
+      setViewed(new Set());
       setEditor(undefined);
       attachments.clear();
     },
@@ -55,6 +82,12 @@ export function App() {
   const threadContext = useThreadContext(contextThread);
 
   const changes = useMemo(() => fileChanges(transcript.items), [transcript.items]);
+  const changesTree = useMemo(() => buildTree(changes), [changes]);
+  const diffs = useFileDiffs(session?.threadId ?? null, changes);
+  const statuses = useMemo(
+    () => new Map([...diffs].flatMap(([path, d]) => (fileStatus(d) ? [[path, fileStatus(d)!] as const] : []))),
+    [diffs],
+  );
 
   useEffect(() => {
     if (!workspace || !editor?.projectId) return;
@@ -74,7 +107,8 @@ export function App() {
   const thread = workspace.threads.find((t) => t.id === session.threadId);
   const ready = Boolean(project && !session.error);
   const showingContextPage = showContext && Boolean(session.threadId) && !showSettings && editingProject === undefined;
-  const showingChanges = showChanges && changes.length > 0 && !showSettings && editingProject === undefined;
+  const showingChanges =
+    showChanges && changes.length > 0 && Boolean(session.threadId) && !showSettings && editingProject === undefined;
   const showingProjectPage = editingProject !== undefined || showSettings || showingContextPage || showingChanges;
   const canAttach = ready && !showingProjectPage;
   // Settings overlays the current view, so closing it returns to where the user was.
@@ -112,7 +146,7 @@ export function App() {
       }
       above={
         <>
-          <ChangesBar changes={changes} onOpen={() => setShowChanges(true)} />
+          <ChangesBar changes={changes} diffs={diffs} onOpen={() => setShowChanges(true)} />
           {contextOpen && session.contextWindow ? (
             <ContextPanel
               contextTokens={transcript.contextTokens}
@@ -162,6 +196,22 @@ export function App() {
           projectName={editingProject?.name ?? ""}
           onProjectTab={selectProjectTab}
           onCloseProject={closeProject}
+          changesView={
+            showingChanges
+              ? {
+                  files: (
+                    <FileTree
+                      nodes={changesTree}
+                      comments={review}
+                      viewed={viewed}
+                      statuses={statuses}
+                      onSelect={(path) => document.getElementById(anchor(path))?.scrollIntoView({ block: "start" })}
+                    />
+                  ),
+                  onClose: () => setShowChanges(false),
+                }
+              : null
+          }
           contextView={
             showingContextPage
               ? {
@@ -202,6 +252,7 @@ export function App() {
           project={project}
           threadTitle={thread?.title}
           showingContext={showingContextPage}
+          showingChanges={showingChanges}
           cost={
             !showSettings && !editingProject && session.pricing && transcript.steps.length > 0
               ? totalCost(transcript.steps, session.pricing)
@@ -212,13 +263,14 @@ export function App() {
             setShowContext(true);
           }}
           onCloseContext={() => setShowContext(false)}
+          onCloseChanges={() => setShowChanges(false)}
           onShowSidebar={toggleSidebar}
           onEditProject={editProject}
           onNewThread={newThread}
           onOpenSettings={openSettings}
         />
 
-        <main className="flex-1 overflow-y-auto">
+        <main className="flex-1 overflow-y-auto [scrollbar-gutter:stable]">
           {showSettings ? (
             <SettingsPage
               settings={settings}
@@ -239,7 +291,20 @@ export function App() {
               }}
             />
           ) : showingChanges ? (
-            <ChangesPage changes={changes} onBack={() => setShowChanges(false)} />
+            <ChangesPage
+              diffs={diffs}
+              changes={changes}
+              comments={review}
+              viewed={viewed}
+              onToggleViewed={toggleViewed}
+              running={transcript.running}
+              onComments={setReview}
+              onSend={(summary) => {
+                void send(formatReview(review, summary), []);
+                setReview([]);
+                setShowChanges(false);
+              }}
+            />
           ) : showingContextPage ? (
             <ContextPage
               context={threadContext.context}
@@ -268,11 +333,7 @@ export function App() {
               onEditProject={editProject}
             />
           ) : !hasItems ? (
-            <NewThread
-              project={project}
-              recent={workspace.threads.filter((t) => t.projectId === project.id).slice(0, 4)}
-              composer={composer(false)}
-            />
+            <NewThread project={project} composer={composer(false)} />
           ) : (
             <McpIconsContext.Provider value={mcpIcons}>
               <TranscriptView

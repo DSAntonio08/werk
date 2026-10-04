@@ -65,6 +65,8 @@ export interface ThreadSummary {
   createdAt: number;
   updatedAt: number;
   status: ThreadStatus;
+  /** When the thread was archived, or null; archived threads are hidden from the sidebar. */
+  archivedAt: number | null;
 }
 
 export interface Workspace {
@@ -82,6 +84,17 @@ export interface ContextMessage {
 }
 
 /** Everything the model was sent for a thread: the preamble every request starts with, then the conversation. */
+/** A file as it was before the thread and as it is now, for the code review. */
+export interface FileDiff {
+  /** The file's text at git HEAD, or empty when it is new or the folder isn't a git repository. */
+  original: string;
+  /** The file's text on disk now, or empty when it no longer exists. */
+  modified: string;
+  /** Lines added and removed between the two, as git counts them. */
+  additions: number;
+  deletions: number;
+}
+
 export interface ThreadContext {
   system: string;
   tools: { name: string; description: string; schema: unknown }[];

@@ -8,11 +8,14 @@ import type { Attachments, PendingAttachment } from "./use-attachments";
 
 /** The strip under the transcript that holds the composer, or an error in its place. */
 export function ComposerDock({ className, ...props }: React.ComponentProps<"div">) {
+  // The page above always reserves its scrollbar's width, so the dock reserves it too and both centre alike.
   return (
-    <div
-      className={cn("mx-auto flex w-full max-w-(--content-width) shrink-0 flex-col gap-2 px-6 pt-2 pb-4", className)}
-      {...props}
-    />
+    <div className="w-full shrink-0 overflow-hidden [scrollbar-gutter:stable]">
+      <div
+        className={cn("mx-auto flex w-full max-w-(--content-width) flex-col gap-2 px-6 pt-2 pb-4", className)}
+        {...props}
+      />
+    </div>
   );
 }
 
@@ -58,7 +61,8 @@ export function Composer({
       {above}
       <div
         className={cn(
-          "flex flex-col gap-1 rounded-[16px] border border-hairline bg-surface pt-3 pr-3 pb-2 pl-4 shadow-(--shadow-md) transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-out) has-[textarea:focus]:border-hairline-strong/30",
+          // Relative so it sits over anything above that tucks under its top edge, like the changes bar.
+          "relative flex flex-col gap-1 rounded-[16px] border border-hairline bg-surface pt-3 pr-3 pb-2 pl-4 shadow-(--shadow-md) transition-[border-color,box-shadow] duration-(--duration-fast) ease-(--ease-out) has-[textarea:focus]:border-hairline-strong/30",
           disabled && "bg-surface-soft shadow-none",
         )}
       >

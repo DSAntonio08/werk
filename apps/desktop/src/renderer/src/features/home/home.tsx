@@ -1,4 +1,4 @@
-import type { Project, ThreadSummary } from "@shared/types";
+import type { Project } from "@shared/types";
 import { CircleAlertIcon } from "lucide-react";
 import type { ReactNode } from "react";
 import { CheckIcon, ComposeIcon, FolderIcon, PlusIcon, SettingsIcon } from "@/components/icons";
@@ -8,7 +8,6 @@ import { SettingsCard, SettingsGroup, SettingsGroupHead, SettingsGroupTitle } fr
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
 import { ArtifactIcon, artifactDetail } from "@/features/projects";
-import { relativeTime } from "@/lib/relative-time";
 
 const STEPS: { title: string; detail: string; icon: typeof FolderIcon }[] = [
   { title: "Add folders", detail: "Choose the folders Rokura can read and edit.", icon: FolderIcon },
@@ -94,15 +93,7 @@ export function StartError({
 }
 
 /** An empty thread: the project it works in, the composer front and centre, and a way back to recent work. */
-export function NewThread({
-  project,
-  recent,
-  composer,
-}: {
-  project: Project;
-  recent: ThreadSummary[];
-  composer: ReactNode;
-}) {
+export function NewThread({ project, composer }: { project: Project; composer: ReactNode }) {
   return (
     // The empty ::after sits the content a little above centre, where the eye rests.
     <div className="mx-auto flex min-h-full max-w-(--content-width) animate-[rise-in_300ms_var(--ease-out)] flex-col justify-center gap-4 px-6 pt-8 pb-6 after:flex-[0_0_12vh]">
@@ -125,28 +116,6 @@ export function NewThread({
       </header>
 
       {composer}
-
-      {recent.length > 0 && (
-        <section className="mt-4">
-          <h2 className="mb-1 px-2 type-caption font-semibold text-muted-ink">Recent</h2>
-          <ul>
-            {recent.map((t) => (
-              <li key={t.id}>
-                <button
-                  type="button"
-                  className="flex h-8 w-full cursor-pointer items-center gap-3 rounded-(--radius-sm) bg-transparent px-2 text-left type-small text-body-strong transition-[background-color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-card hover:text-ink"
-                  onClick={() => void window.rokura.openThread(t.id)}
-                >
-                  <span className="min-w-0 flex-1 truncate">{t.title}</span>
-                  <span className="shrink-0 type-caption text-muted-soft tabular-nums">
-                    {relativeTime(t.updatedAt)}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
     </div>
   );
 }

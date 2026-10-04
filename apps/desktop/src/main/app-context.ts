@@ -94,7 +94,7 @@ export class AppContext {
     return {
       projects: store.projects.map((p) => store.toPublicProject(p)),
       threads: store.threads
-        .map((t) => ({ ...t, status: this.threads.status(t.id) }))
+        .map((t) => ({ ...t, status: this.threads.status(t.id), archivedAt: t.archivedAt ?? null }))
         .sort((a, b) => b.updatedAt - a.updatedAt),
       activeProjectId: store.activeProjectId,
       activeThreadId: store.activeThreadId,

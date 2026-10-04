@@ -111,6 +111,7 @@ export const CodeBlock = memo(function CodeBlock({
   code,
   language,
   startingLineNumber,
+  wrap = false,
   className,
 }: {
   code: string;
@@ -118,6 +119,8 @@ export const CodeBlock = memo(function CodeBlock({
   className?: string;
   /** Shows a line-number gutter starting at this number. */
   startingLineNumber?: number;
+  /** Wraps long lines instead of scrolling; each line keeps its number on its first row. */
+  wrap?: boolean;
 }) {
   return (
     <SyntaxHighlighter
@@ -129,6 +132,8 @@ export const CodeBlock = memo(function CodeBlock({
       showLineNumbers={startingLineNumber !== undefined}
       startingLineNumber={startingLineNumber}
       lineNumberStyle={LINE_NUMBER_STYLE}
+      wrapLines={wrap}
+      wrapLongLines={wrap}
     >
       {code}
     </SyntaxHighlighter>

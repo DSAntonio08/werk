@@ -1,5 +1,5 @@
 import type { ThreadSummary } from "@shared/types";
-import { MessageSquareIcon } from "lucide-react";
+import { ArchiveIcon, ArchiveRestoreIcon, MessageSquareIcon } from "lucide-react";
 import { useState } from "react";
 import { EmptyState } from "@/components/empty-state";
 import { ChevronLeftIcon, ChevronRightIcon, PlusIcon, SpinnerIcon, TrashIcon } from "@/components/icons";
@@ -12,13 +12,14 @@ import {
   SettingsGroupTitle,
 } from "@/components/settings-group";
 import { Button } from "@/components/ui/button";
+import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { relativeTime } from "@/lib/relative-time";
 
 const PAGE_SIZE = 10;
 
 /** The project's threads, most recently updated first, a page at a time. */
 export function ThreadList({
-  threads,
+  threads: all,
   onOpen,
   onNew,
 }: {
@@ -26,6 +27,9 @@ export function ThreadList({
   onOpen: (id: string) => void;
   onNew: () => void;
 }) {
+  const [filter, setFilter] = useState<"active" | "archived">("active");
+  const archivedCount = all.filter((t) => t.archivedAt).length;
+  const threads = all.filter((t) => (filter === "archived" ? t.archivedAt : !t.archivedAt));
   const [page, setPage] = useState(0);
   const pageCount = Math.max(1, Math.ceil(threads.length / PAGE_SIZE));
   // Deleting the last thread on the last page would otherwise leave an empty page.
@@ -39,6 +43,21 @@ export function ThreadList({
         <SettingsGroupTitle>Threads</SettingsGroupTitle>
         <SettingsCount>{threads.length}</SettingsCount>
         <span className="flex-1" />
+        <Tabs
+          value={filter}
+          onValueChange={(value) => {
+            setFilter(value as typeof filter);
+            setPage(0);
+          }}
+        >
+          <TabsList>
+            <TabsTrigger value="active">Active</TabsTrigger>
+            <TabsTrigger value="archived">
+              Archived
+              {archivedCount > 0 && <span className="text-muted-ink tabular-nums">{archivedCount}</span>}
+            </TabsTrigger>
+          </TabsList>
+        </Tabs>
         <Button
           type="button"
           variant="ghost"
@@ -54,11 +73,19 @@ export function ThreadList({
 
       {threads.length === 0 ? (
         <SettingsCard>
-          <EmptyState
-            icon={<MessageSquareIcon size={16} />}
-            title="No threads yet"
-            detail="Threads appear here once you send a first message."
-          />
+          {filter === "archived" ? (
+            <EmptyState
+              icon={<ArchiveIcon size={16} />}
+              title="No archived threads"
+              detail="Threads you archive appear here, and can be brought back."
+            />
+          ) : (
+            <EmptyState
+              icon={<MessageSquareIcon size={16} />}
+              title="No threads yet"
+              detail="Threads appear here once you send a first message."
+            />
+          )}
         </SettingsCard>
       ) : (
         <SettingsCard>
@@ -116,10 +143,24 @@ function ThreadItem({ thread, onOpen }: { thread: ThreadSummary; onOpen: () => v
             {status && <span className="shrink-0 type-caption font-normal text-muted-ink">{status}</span>}
           </span>
           <ItemDetail>
+            {thread.archivedAt ? `Archived ${relativeTime(thread.archivedAt)} · ` : ""}
             Updated {relativeTime(thread.updatedAt)} · Started{" "}
             {new Date(thread.createdAt).toLocaleDateString(undefined, { dateStyle: "medium" })}
           </ItemDetail>
         </ItemText>
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          title={thread.archivedAt ? "Unarchive" : "Archive"}
+          aria-label={thread.archivedAt ? "Unarchive thread" : "Archive thread"}
+          onClick={(e) => {
+            e.stopPropagation();
+            void window.rokura.archiveThreads([thread.id], !thread.archivedAt);
+          }}
+        >
+          {thread.archivedAt ? <ArchiveRestoreIcon size={13} /> : <ArchiveIcon size={13} />}
+        </Button>
         <Button
           type="button"
           variant="ghost"

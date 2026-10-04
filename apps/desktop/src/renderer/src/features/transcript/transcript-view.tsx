@@ -8,10 +8,12 @@ import { ChevronRightIcon, SpinnerIcon } from "@/components/icons";
 import { Markdown } from "@/components/markdown";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { totalCost } from "@/lib/cost";
+import { parseReviewMessage } from "@/lib/review-message";
 import { ActivityGroup } from "./activity-group";
 import { ApprovalCard } from "./approval-card";
 import { formatDuration, type Grouped, groupItems } from "./group-items";
 import { ProposalCard } from "./proposal-card";
+import { ReviewMessageCard } from "./review-message";
 import type { Answer, Item } from "./transcript-reducer";
 
 export function TranscriptView({
@@ -67,7 +69,8 @@ function GroupedItem({
       return <WorkedGroup item={item} pricing={pricing} onShowCost={onShowCost} onAnswer={onAnswer} />;
     case "activity":
       return <ActivityGroup items={item.items} />;
-    case "user":
+    case "user": {
+      const review = parseReviewMessage(item.text);
       return (
         <div className="my-2 flex max-w-[80%] flex-col items-end gap-2 self-end">
           {item.attachments.length > 0 && (
@@ -77,13 +80,18 @@ function GroupedItem({
               ))}
             </div>
           )}
-          {item.text && (
-            <div className="rounded-[20px] rounded-br-[6px] bg-surface-card px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-ink">
-              {item.text}
-            </div>
+          {review ? (
+            <ReviewMessageCard review={review} />
+          ) : (
+            item.text && (
+              <div className="rounded-[20px] rounded-br-[6px] bg-surface-card px-4 py-2.5 whitespace-pre-wrap wrap-break-word text-ink">
+                {item.text}
+              </div>
+            )
           )}
         </div>
       );
+    }
     case "assistant":
       return (
         <div className="text-[14.5px] leading-[1.65] wrap-break-word text-body-strong">
