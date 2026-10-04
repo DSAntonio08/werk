@@ -1,4 +1,4 @@
-import { ApprovalPolicy, MAX_ATTACHMENTS, MessageIntent } from "@rokura/protocol";
+import { ApprovalPolicy, MAX_ATTACHMENTS, MessageIntent, NetworkAccess } from "@rokura/protocol";
 import { z } from "zod";
 
 export { AddModelInput, CredentialInput, CredentialUpdate, ModelUpdate } from "@rokura/protocol";
@@ -14,7 +14,11 @@ const text = (max: number) => z.string().max(max);
 
 const isAbsolutePath = (p: string) => p.startsWith("/") || /^[A-Za-z]:[\\/]/.test(p) || p.startsWith("\\\\");
 
-export const SettingsUpdate = z.strictObject({ policy: ApprovalPolicy.optional(), defaultModelId: Id.optional() });
+export const SettingsUpdate = z.strictObject({
+  policy: ApprovalPolicy.optional(),
+  network: NetworkAccess.optional(),
+  defaultModelId: Id.optional(),
+});
 export type SettingsUpdate = z.infer<typeof SettingsUpdate>;
 
 /** A new or kept artifact; `id` keeps an existing artifact's identity and name. */

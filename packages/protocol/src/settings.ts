@@ -10,6 +10,19 @@ export const APPROVAL_POLICIES: Record<ApprovalPolicy, { label: string; detail: 
   auto: { label: "Auto", detail: "Works on its own and only asks for risky commands." },
 };
 
+/** What commands the agent runs may reach over the network. */
+export const NetworkAccess = z.enum(["off", "git", "full"]);
+export type NetworkAccess = z.infer<typeof NetworkAccess>;
+
+export const NETWORK_ACCESS: Record<NetworkAccess, { label: string; detail: string }> = {
+  off: { label: "Blocked", detail: "Commands can't reach the network." },
+  git: {
+    label: "Git and web only",
+    detail: "Commands may connect on SSH (22), HTTPS (443), HTTP (80) and git (9418) ports only, e.g. git push.",
+  },
+  full: { label: "Allowed", detail: "Commands can reach any host on any port." },
+};
+
 /** The AI SDK adapters Rokura can drive a model with. */
 export const AdapterId = z.enum(["anthropic", "openai", "openai-compatible"]);
 export type AdapterId = z.infer<typeof AdapterId>;
@@ -64,6 +77,7 @@ export type CredentialSummary = z.infer<typeof CredentialSummary>;
 /** Rokura's settings as every client shows them. Keys never leave the host. */
 export const SettingsView = z.object({
   policy: ApprovalPolicy,
+  network: NetworkAccess,
   credentials: z.array(CredentialSummary),
   models: z.array(ModelSummary),
   /** The model new threads start with: whichever was picked last. */

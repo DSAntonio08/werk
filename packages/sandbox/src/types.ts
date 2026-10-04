@@ -51,6 +51,7 @@ export interface LocalSandboxOptions {
   root?: string;
   mounts?: { name: string; path: string }[];
   isolation?: IsolationMode;
-  allowNetwork?: boolean;
+  /** `true` is `"full"`, `false` is `"off"`. `"git"` allows only SSH, HTTP(S) and git ports (and DNS). */
+  allowNetwork?: boolean | "off" | "git" | "full";
   maxOutputBytes?: number;
 }

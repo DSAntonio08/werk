@@ -17,7 +17,7 @@ import {
   snapshotCatalog,
   validEffort,
 } from "@rokura/core";
-import type { AdapterId, ApprovalPolicy } from "@rokura/protocol";
+import type { AdapterId, ApprovalPolicy, NetworkAccess } from "@rokura/protocol";
 import { app, safeStorage } from "electron";
 import type {
   AddModelInput,
@@ -48,6 +48,7 @@ interface StoredSettings {
   /** The single folder older versions opened; migrated into a project on first launch. */
   workspace?: string | null;
   policy: ApprovalPolicy;
+  network?: NetworkAccess;
   credentials: StoredCredential[];
   models: ModelConfig[];
   defaultModelId: string | null;
@@ -102,6 +103,10 @@ export class SettingsStore {
     return this.data.policy;
   }
 
+  get network(): NetworkAccess {
+    return this.data.network ?? "off";
+  }
+
   get defaultModelId(): string | null {
     return this.data.defaultModelId;
   }
@@ -153,6 +158,7 @@ export class SettingsStore {
   update(u: SettingsUpdate): void {
     this.refresh();
     if (u.policy !== undefined) this.data.policy = u.policy;
+    if (u.network !== undefined) this.data.network = u.network;
     if (u.defaultModelId !== undefined && this.model(u.defaultModelId)) this.data.defaultModelId = u.defaultModelId;
     this.save();
   }
@@ -356,7 +362,7 @@ export class SettingsStore {
         keySource: !found ? "missing" : found.source === "env" ? "env" : "credential",
       };
     });
-    return { policy: this.data.policy, credentials, models, defaultModelId: this.data.defaultModelId };
+    return { policy: this.data.policy, network: this.network, credentials, models, defaultModelId: this.data.defaultModelId };
   }
 
   /** Brings older settings up to the credential model. */

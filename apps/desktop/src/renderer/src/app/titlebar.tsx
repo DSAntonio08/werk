@@ -24,7 +24,6 @@ export function Titlebar({
   onCloseContext,
   onCloseChanges,
   onShowSidebar,
-  onEditProject,
   onNewThread,
   onOpenSettings,
 }: {
@@ -51,7 +50,7 @@ export function Titlebar({
   /** Leaves the code review page for its thread. */
   onCloseChanges: () => void;
   onShowSidebar: () => void;
-  onEditProject: () => void;
+  /** The breadcrumb's project name opens a new thread in it. */
   onNewThread: () => void;
   onOpenSettings: () => void;
 }) {
@@ -101,7 +100,7 @@ export function Titlebar({
                 BREADCRUMB_ITEM,
                 "cursor-pointer transition-[background-color,color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-card hover:text-ink",
               )}
-              onClick={onEditProject}
+              onClick={onNewThread}
               title={project.artifacts.map(artifactDetail).join("\n")}
             >
               <FolderIcon size={14} />

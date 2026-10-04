@@ -82,7 +82,13 @@ export function settingsHandlers(ctx: AppContext): SettingsHandlers {
 
     settings: apply,
 
-    updateSettings({ policy, defaultModelId }) {
+    updateSettings({ policy, network, defaultModelId }) {
+      if (network !== undefined) {
+        settings.update({ network });
+        ctx.threads.invalidateAll();
+        ctx.broadcastSession();
+        ctx.broadcastSettings();
+      }
       if (policy !== undefined) applySettings(ctx, { type: "settings.setPolicy", policy });
       if (defaultModelId !== undefined) applySettings(ctx, { type: "settings.selectModel", modelId: defaultModelId });
       return publicSettings();

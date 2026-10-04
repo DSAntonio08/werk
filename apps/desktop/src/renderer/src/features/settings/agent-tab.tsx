@@ -1,4 +1,4 @@
-import type { ApprovalPolicy } from "@rokura/protocol";
+import { type ApprovalPolicy, NETWORK_ACCESS, NetworkAccess } from "@rokura/protocol";
 import type { SettingsUpdate } from "@shared/inputs";
 import type { AppSettings } from "@shared/types";
 import { ChipSelect } from "@/components/chip-select";
@@ -38,6 +38,28 @@ export function AgentTab({ settings, onSave }: { settings: AppSettings; onSave: 
               aria-label="Approval policy"
               onValueChange={(value) => void onSave({ policy: value as ApprovalPolicy })}
               options={POLICIES.map((p) => ({ value: p.value, label: p.label }))}
+            />
+          </ItemMain>
+        </ItemRow>
+        <ItemRow>
+          <ItemMain>
+            <ItemIcon>
+              <ShieldIcon size={16} />
+            </ItemIcon>
+            <ItemText>
+              <ItemName>Network for commands</ItemName>
+              <ItemDetail title={NETWORK_ACCESS[settings.network].detail}>
+                {NETWORK_ACCESS[settings.network].detail}
+              </ItemDetail>
+            </ItemText>
+            <ChipSelect
+              small
+              title="Network for commands"
+              label={NETWORK_ACCESS[settings.network].label}
+              value={settings.network}
+              aria-label="Network for commands"
+              onValueChange={(value) => void onSave({ network: value as NetworkAccess })}
+              options={NetworkAccess.options.map((value) => ({ value, label: NETWORK_ACCESS[value].label }))}
             />
           </ItemMain>
         </ItemRow>

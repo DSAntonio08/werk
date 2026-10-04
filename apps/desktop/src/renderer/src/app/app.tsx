@@ -321,7 +321,6 @@ export function App() {
           onCloseContext={() => setShowContext(false)}
           onCloseChanges={() => setShowChanges(false)}
           onShowSidebar={toggleSidebar}
-          onEditProject={editProject}
           onNewThread={newThread}
           onOpenSettings={openSettings}
         />

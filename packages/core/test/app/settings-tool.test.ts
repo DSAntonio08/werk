@@ -114,6 +114,7 @@ const catalog: Catalog = {
 function memoryHost() {
   const view: SettingsView = {
     policy: "ask",
+    network: "off",
     credentials: [],
     models: [model("claude-sonnet-5-5", "Claude Sonnet 5.5"), model("claude-opus-4-5", "Claude Opus 4.5")],
     defaultModelId: "anthropic/claude-sonnet-5-5",

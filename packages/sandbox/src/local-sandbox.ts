@@ -4,7 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { CappedBuffer } from "./capped-buffer.ts";
 import { commandEnv } from "./env.ts";
-import { SEATBELT_BIN, seatbeltArgs, seatbeltAvailable } from "./seatbelt.ts";
+import { type NetworkMode, SEATBELT_BIN, seatbeltArgs, seatbeltAvailable } from "./seatbelt.ts";
 import type { ExecOptions, ExecResult, LocalSandboxOptions, Location, Mount, Sandbox } from "./types.ts";
 
 const DEFAULT_TIMEOUT_MS = 120_000;
@@ -14,7 +14,7 @@ export class LocalSandbox implements Sandbox {
   readonly mounts: readonly Mount[];
   readonly description: string;
   private readonly useSeatbelt: boolean;
-  private readonly allowNetwork: boolean;
+  private readonly network: NetworkMode;
   private readonly maxOutputBytes: number;
 
   constructor(opts: LocalSandboxOptions) {
@@ -29,7 +29,8 @@ export class LocalSandbox implements Sandbox {
       names.add(name);
       return { name, path: realpathSync(path.resolve(dir)) };
     });
-    this.allowNetwork = opts.allowNetwork ?? false;
+    const net = opts.allowNetwork ?? "off";
+    this.network = net === true ? "full" : net === false ? "off" : net;
     this.maxOutputBytes = opts.maxOutputBytes ?? DEFAULT_MAX_OUTPUT;
 
     const isolation = opts.isolation ?? "auto";
@@ -38,7 +39,7 @@ export class LocalSandbox implements Sandbox {
     }
     this.useSeatbelt = isolation !== "none" && seatbeltAvailable();
     this.description = this.useSeatbelt
-      ? `macOS seatbelt: writes limited to workspace and temp dirs, network ${this.allowNetwork ? "allowed" : "blocked"}`
+      ? `macOS seatbelt: writes limited to workspace and temp dirs, network ${{ off: "blocked", git: "limited to SSH, HTTP(S) and git ports", full: "allowed" }[this.network]}`
       : "no OS isolation: commands run with your user's full permissions";
   }
 
@@ -152,7 +153,7 @@ export class LocalSandbox implements Sandbox {
     }
     const shell = process.env.SHELL && existsSync(process.env.SHELL) ? process.env.SHELL : "/bin/sh";
     if (!this.useSeatbelt) return [shell, ["-c", command]];
-    return [SEATBELT_BIN, seatbeltArgs(shell, command, this.mounts, this.allowNetwork)];
+    return [SEATBELT_BIN, seatbeltArgs(shell, command, this.mounts, this.network)];
   }
 }
 
