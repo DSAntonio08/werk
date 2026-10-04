@@ -52,10 +52,11 @@ export function ChangesBar({
   };
 
   return (
-    // A tab narrower than the composer, tucked under its top edge: the extra bottom padding and negative margin
-    // run beneath the composer, which covers them.
-    <div className="mx-5 -mb-[18px] flex flex-col rounded-t-[10px] border border-hairline bg-surface pb-[18px] type-caption text-ink">
-      <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-3">
+    // A tab as wide as the composer, tucked under its top edge: the extra bottom padding runs beneath the composer,
+    // which covers it. The negative margin is that padding plus the composer stack's 8px gap, so the gap doesn't
+    // show as extra space under the row. Same corner radius as the composer, so their sides run on as one.
+    <div className="-mb-[26px] flex flex-col rounded-t-[16px] border border-hairline bg-surface pb-[18px] type-caption text-ink">
+      <div className="flex items-center gap-1.5 py-1 pr-2 pl-4">
         {changes.length > 0 ? (
           <button
             type="button"

@@ -269,6 +269,74 @@
   }
 }
 
+/* A quick ear wiggle when the mascot is clicked. `--ear-dir` is -1 or 1, so the ears flap as mirror images. */
+@keyframes mascot-ear-wiggle {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+  20% {
+    transform: rotate(calc(var(--ear-dir) * 14deg));
+  }
+  45% {
+    transform: rotate(calc(var(--ear-dir) * -10deg));
+  }
+  70% {
+    transform: rotate(calc(var(--ear-dir) * 6deg));
+  }
+  85% {
+    transform: rotate(calc(var(--ear-dir) * -2deg));
+  }
+}
+
+/*
+ * A poke on one cheek scrunches that side of the face: its eye squints as the cheek pushes up,
+ * and the mouth tugs up towards it. `--side` is -1 for the left, 1 for the right.
+ */
+.mascot-scrunch-left {
+  --side: -1;
+}
+
+.mascot-scrunch-right {
+  --side: 1;
+}
+
+.mascot-scrunch-left [data-eye="left"],
+.mascot-scrunch-right [data-eye="right"] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-squint 500ms ease-out;
+}
+
+.mascot-scrunch-left [data-mouth],
+.mascot-scrunch-right [data-mouth] {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: mascot-mouth-tug 500ms ease-out;
+}
+
+@keyframes mascot-squint {
+  0%,
+  100% {
+    transform: none;
+  }
+  25%,
+  55% {
+    transform: translateY(-0.6px) scale(1.1, 0.35);
+  }
+}
+
+@keyframes mascot-mouth-tug {
+  0%,
+  100% {
+    transform: none;
+  }
+  25%,
+  55% {
+    transform: translateX(calc(var(--side) * 0.8px)) rotate(calc(var(--side) * -12deg));
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   /* Doubled class to outrank the single-class animate-[…] utilities without !important. */
   .mascot.mascot,
