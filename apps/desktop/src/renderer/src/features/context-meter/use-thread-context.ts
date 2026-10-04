@@ -1,5 +1,5 @@
 import type { ContextMessage, ThreadContext } from "@shared/types";
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 
 export interface Step {
   /** Index in `messages` of the assistant message this model call produced. */
@@ -32,6 +32,8 @@ export function useThreadContext(threadId: string | null) {
   const [context, setContext] = useState<ThreadContext | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [selected, setSelected] = useState(0);
+  // A turn to select once the context loads, counted from the last turn.
+  const focus = useRef<number | null>(null);
 
   useEffect(() => {
     setContext(null);
@@ -42,7 +44,9 @@ export function useThreadContext(threadId: string | null) {
       (c) => {
         if (!live) return;
         setContext(c);
-        setSelected(Math.max(turnsOf(c.messages).length - 1, 0));
+        const count = turnsOf(c.messages).length;
+        setSelected(clampTurn(count - 1 - (focus.current ?? 0), count));
+        focus.current = null;
       },
       (err: Error) => live && setError(err.message),
     );
@@ -52,5 +56,17 @@ export function useThreadContext(threadId: string | null) {
   }, [threadId]);
 
   const turns = useMemo(() => (context ? turnsOf(context.messages) : []), [context]);
-  return { context, error, turns, selected, setSelected };
+  /** Selects the turn with `turnsAfter` turns after it, now or once the context has loaded. */
+  const selectFromEnd = useCallback(
+    (turnsAfter: number) => {
+      if (context) setSelected(clampTurn(turns.length - 1 - turnsAfter, turns.length));
+      else focus.current = turnsAfter;
+    },
+    [context, turns],
+  );
+  return { context, error, turns, selected, setSelected, selectFromEnd };
+}
+
+function clampTurn(index: number, count: number): number {
+  return Math.min(Math.max(index, 0), Math.max(count - 1, 0));
 }

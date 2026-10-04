@@ -110,6 +110,8 @@ export interface SessionInfo {
   modelId: string | null;
   /** The model's context window in tokens. */
   contextWindow: number | null;
+  /** The thread model's prices, for showing what the thread cost. Null when the catalog doesn't list them. */
+  pricing: ModelPricing | null;
   sandbox: string | null;
   /** Why the agent can't run, e.g. a missing API key or artifact. */
   error: string | null;

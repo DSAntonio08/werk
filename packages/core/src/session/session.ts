@@ -144,6 +144,8 @@ export class Session {
     const abort = new AbortController();
     this.abort = abort;
     const usage: Usage = { inputTokens: 0, outputTokens: 0 };
+    const startedAt = Date.now();
+    const durationMs = () => Date.now() - startedAt;
 
     this.emit({ type: "turn.started", text, ...(attachments.length ? { attachments } : {}) });
 
@@ -170,18 +172,26 @@ export class Session {
       for (let step = 0; step < this.opts.maxSteps; step++) {
         const calls = await this.modelStep(abort.signal, usage);
         if (calls.length === 0) {
-          this.emit({ type: "turn.finished", status: "completed", usage });
+          this.emit({ type: "turn.finished", status: "completed", usage, durationMs: durationMs() });
           return;
         }
         const results: ToolResultPart[] = [];
         for (const call of calls) results.push(await this.runTool(call, abort.signal));
         this.messages.push({ role: "tool", content: results });
       }
-      this.emit({ type: "turn.finished", status: "step-limit", usage });
+      this.emit({ type: "turn.finished", status: "step-limit", usage, durationMs: durationMs() });
     } catch (err) {
       this.repairHistory();
-      if (abort.signal.aborted) this.emit({ type: "turn.finished", status: "cancelled", usage });
-      else this.emit({ type: "turn.finished", status: "failed", error: errorMessage(err), usage });
+      if (abort.signal.aborted)
+        this.emit({ type: "turn.finished", status: "cancelled", usage, durationMs: durationMs() });
+      else
+        this.emit({
+          type: "turn.finished",
+          status: "failed",
+          error: errorMessage(err),
+          usage,
+          durationMs: durationMs(),
+        });
     } finally {
       this.abort = undefined;
     }

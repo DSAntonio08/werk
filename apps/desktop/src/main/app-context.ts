@@ -11,7 +11,7 @@ import {
 } from "@rokura/core";
 import type { McpRequest } from "@rokura/protocol";
 import { shell } from "electron";
-import type { SessionInfo, Workspace } from "../shared/types";
+import type { ModelPricing, SessionInfo, Workspace } from "../shared/types";
 import { sandboxMounts } from "./artifacts";
 import { invalidateSessions } from "./ipc/mcp-handlers";
 import { applySettings } from "./ipc/settings-handlers";
@@ -113,6 +113,7 @@ export class AppContext {
         ? (settings.modelFor(store.thread(threadId)?.modelId)?.id ?? null)
         : (settings.modelFor(null)?.id ?? null),
       contextWindow: null,
+      pricing: this.pricing(threadId),
       sandbox: null,
       error: null,
       errorSource: null,
@@ -129,6 +130,13 @@ export class AppContext {
         errorSource: err instanceof ProjectError ? "project" : "settings",
       };
     }
+  }
+
+  /** The prices of the model a thread runs on, or of the default model when there's no thread yet. */
+  pricing(threadId: string | null): ModelPricing | null {
+    const model = this.settings.modelFor(threadId ? this.store.thread(threadId)?.modelId : null);
+    const cost = model && this.catalog[model.providerId]?.models.find((m) => m.id === model.modelId)?.cost;
+    return model && cost ? { modelName: model.name, ...cost } : null;
   }
 
   broadcastWorkspace(): void {

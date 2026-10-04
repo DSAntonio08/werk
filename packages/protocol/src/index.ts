@@ -144,6 +144,8 @@ export const CoreEvent = z.discriminatedUnion("type", [
     status: z.enum(["completed", "failed", "cancelled", "step-limit"]),
     error: z.string().optional(),
     usage: Usage,
+    /** How long the turn ran, in milliseconds. Absent in threads saved before it was recorded. */
+    durationMs: z.number().nonnegative().optional(),
   }),
 ]);
 export type CoreEvent = z.infer<typeof CoreEvent>;

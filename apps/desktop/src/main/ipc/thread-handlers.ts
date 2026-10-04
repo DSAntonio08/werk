@@ -91,9 +91,7 @@ export function threadHandlers(ctx: AppContext): ThreadHandlers {
       const meta = store.thread(threadId);
       if (!meta) throw new Error("Thread not found.");
       const context = await ctx.threads.context(threadId);
-      const model = ctx.settings.modelFor(meta.modelId);
-      const cost = model && ctx.catalog[model.providerId]?.models.find((m) => m.id === model.modelId)?.cost;
-      return { ...context, pricing: model && cost ? { modelName: model.name, ...cost } : null };
+      return { ...context, pricing: ctx.pricing(threadId) };
     },
 
     attachmentPreview(threadId, id) {

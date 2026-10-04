@@ -11,6 +11,7 @@ import { ProjectPage, type ProjectTabId } from "@/features/projects";
 import { SettingsPage, type SettingsTabId } from "@/features/settings";
 import { Sidebar, useSidebarOpen } from "@/features/sidebar";
 import { TranscriptView } from "@/features/transcript";
+import { totalCost } from "@/lib/cost";
 import { Titlebar } from "./titlebar";
 import { useAppState } from "./use-app-state";
 import { useProjectEditor } from "./use-project-editor";
@@ -192,6 +193,16 @@ export function App() {
           project={project}
           threadTitle={thread?.title}
           showingContext={showingContextPage}
+          cost={
+            !showSettings && !editingProject && session.pricing && transcript.steps.length > 0
+              ? totalCost(transcript.steps, session.pricing)
+              : undefined
+          }
+          onShowCost={() => {
+            threadContext.selectFromEnd(0);
+            setShowContext(true);
+          }}
+          onCloseContext={() => setShowContext(false)}
           onShowSidebar={toggleSidebar}
           onEditProject={editProject}
           onNewThread={newThread}
@@ -253,7 +264,16 @@ export function App() {
             />
           ) : (
             <McpIconsContext.Provider value={mcpIcons}>
-              <TranscriptView items={transcript.items} running={transcript.running} onAnswer={answer} />
+              <TranscriptView
+                items={transcript.items}
+                running={transcript.running}
+                pricing={session.pricing}
+                onShowCost={(turnsAfter) => {
+                  threadContext.selectFromEnd(turnsAfter);
+                  setShowContext(true);
+                }}
+                onAnswer={answer}
+              />
             </McpIconsContext.Provider>
           )}
         </main>

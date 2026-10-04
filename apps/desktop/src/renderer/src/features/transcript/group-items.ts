@@ -1,3 +1,4 @@
+import type { StepUsage } from "@rokura/protocol";
 import { APP_TOOLS, LOAD_SKILL, parseMcpToolName } from "@rokura/protocol";
 import type { Item } from "./transcript-reducer";
 
@@ -6,16 +7,76 @@ export type ApprovalItem = Extract<Item, { kind: "approval" }>;
 export type ActivityItem = ToolItem | ApprovalItem;
 
 export type Grouped =
-  | Exclude<Item, { kind: "tool" }>
+  | Exclude<Item, { kind: "tool" | "turn-end" }>
+  /** A finished turn's work before its final message, collapsed. */
+  | {
+      kind: "worked";
+      id: string;
+      durationMs?: number;
+      steps: StepUsage[];
+      /** How many turns come after this one, to find it where turns are counted differently. */
+      turnsAfter: number;
+      items: Grouped[];
+    }
   | { kind: "activity"; id: string; items: ActivityItem[] }
   /** A change to Rokura the agent proposed, with the tool call applying it. */
   | { kind: "proposal"; id: string; approval: ApprovalItem; call?: ToolItem };
 
 /**
+ * Splits finished turns so everything before the last assistant message folds into one "Worked for…" block,
+ * leaving that message (and any closing notice) visible. Turns still running are grouped as usual.
+ */
+export function groupItems(items: Item[]): Grouped[] {
+  const out: Grouped[] = [];
+  let turn: Item[] = [];
+  let turnsLeft = items.filter((i) => i.kind === "user").length;
+  for (const item of items) {
+    if (item.kind === "user") {
+      turnsLeft--;
+      out.push(...groupActivity(turn), item);
+      turn = [];
+    } else if (item.kind === "turn-end") {
+      out.push(...foldTurn(turn, item, turnsLeft));
+      turn = [];
+    } else turn.push(item);
+  }
+  out.push(...groupActivity(turn));
+  return out;
+}
+
+function foldTurn(turn: Item[], end: Extract<Item, { kind: "turn-end" }>, turnsAfter: number): Grouped[] {
+  const lastReply = turn.findLastIndex((i) => i.kind === "assistant");
+  const body = lastReply === -1 ? turn.filter((i) => i.kind !== "notice") : turn.slice(0, lastReply);
+  const tail = lastReply === -1 ? turn.filter((i) => i.kind === "notice") : turn.slice(lastReply);
+  // A plain reply with no work before it has nothing to collapse.
+  if (body.length === 0) return groupActivity(tail);
+  return [
+    {
+      kind: "worked",
+      id: `worked-${end.id}`,
+      durationMs: end.durationMs,
+      steps: end.steps,
+      turnsAfter,
+      items: groupActivity(body),
+    },
+    ...groupActivity(tail),
+  ];
+}
+
+/** "1m 23s", "45s", "2h 5m". */
+export function formatDuration(ms: number): string {
+  const s = Math.max(1, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  if (m < 60) return `${m}m ${s % 60}s`;
+  return `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+
+/**
  * Folds runs of tool calls (and already-answered approvals) into one collapsible line; pending approvals stay
  * prominent, and proposals stay as cards that stand in for their tool call.
  */
-export function groupItems(items: Item[]): Grouped[] {
+function groupActivity(items: Item[]): Grouped[] {
   const proposalCalls = new Set(
     items.flatMap((i) => (i.kind === "approval" && i.action.kind === "app" && i.callId ? [i.callId] : [])),
   );
@@ -24,7 +85,7 @@ export function groupItems(items: Item[]): Grouped[] {
   );
   const out: Grouped[] = [];
   for (const item of items) {
-    if (item.kind === "tool" && proposalCalls.has(item.id)) continue;
+    if (item.kind === "turn-end" || (item.kind === "tool" && proposalCalls.has(item.id))) continue;
     if (item.kind === "approval" && item.action.kind === "app") {
       out.push({
         kind: "proposal",

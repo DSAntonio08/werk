@@ -5,6 +5,7 @@ import { CodeBlock, CodePre, languageFor } from "@/components/code-block";
 import { InfoHint } from "@/components/info-hint";
 import { Page, PageBody, PageDescription, PageHeader, PageTitle } from "@/components/page";
 import { EditDiff, editStrings, FileExcerpt } from "@/features/transcript";
+import { stepCost, usd } from "@/lib/cost";
 import { cn } from "@/lib/utils";
 import type { Step, Turn } from "./use-thread-context";
 
@@ -429,19 +430,11 @@ function ToolBody({
   return <CodePre>{fallback}</CodePre>;
 }
 
-function cacheParts(u: StepUsage) {
-  return {
-    cacheReadTokens: u.cacheReadTokens,
-    cacheWriteTokens: u.cacheWriteTokens,
-    uncached: Math.max(u.inputTokens - u.cacheReadTokens - u.cacheWriteTokens, 0),
-  };
-}
-
 function cachedShare(u: StepUsage): number {
   return u.inputTokens > 0 ? Math.round((u.cacheReadTokens / u.inputTokens) * 100) : 0;
 }
 
-/** A quiet label for the step: reads get a soft green, a first write is just "cached for next time", nothing otherwise. */
+/** A quiet label for the step: reads get a soft green, a first write gets a soft amber, nothing otherwise. */
 function CacheBadge({ usage }: { usage: StepUsage }) {
   const pct = cachedShare(usage);
   if (pct > 0) {
@@ -451,42 +444,14 @@ function CacheBadge({ usage }: { usage: StepUsage }) {
       </span>
     );
   }
-  if (usage.cacheWriteTokens > 0) return <span>saved to cache</span>;
+  if (usage.cacheWriteTokens > 0) {
+    return (
+      <span className="rounded-(--radius-pill) bg-warning-soft px-1.5 py-px font-medium text-warning-ink">
+        written to cache
+      </span>
+    );
+  }
   return null;
-}
-
-interface Cost {
-  input: number;
-  cacheRead: number;
-  cacheWrite: number;
-  output: number;
-  total: number;
-  /** Cache prices weren't listed, so cached tokens are priced as regular input. */
-  estimated: boolean;
-}
-
-/** A model call's cost in USD, from per-million-token prices. */
-function stepCost(u: StepUsage, p: ModelPricing): Cost {
-  const { cacheReadTokens: read, cacheWriteTokens: write, uncached } = cacheParts(u);
-  const cost = {
-    input: (uncached * p.input) / 1e6,
-    cacheRead: (read * (p.cacheRead ?? p.input)) / 1e6,
-    cacheWrite: (write * (p.cacheWrite ?? p.input)) / 1e6,
-    output: (u.outputTokens * p.output) / 1e6,
-  };
-  return {
-    ...cost,
-    total: cost.input + cost.cacheRead + cost.cacheWrite + cost.output,
-    estimated: (read > 0 && p.cacheRead === undefined) || (write > 0 && p.cacheWrite === undefined),
-  };
-}
-
-/** Dollars at a precision that still shows small amounts: $0.0001, $0.083, $2.28. */
-function usd(n: number): string {
-  if (n === 0) return "$0";
-  if (n < 0.0001) return "<$0.0001";
-  if (n < 0.01) return `$${n.toFixed(4)}`;
-  return `$${n.toFixed(n < 1 ? 3 : 2)}`;
 }
 
 /** Per-million rates without trailing zeros, e.g. $0.5 or $15. */

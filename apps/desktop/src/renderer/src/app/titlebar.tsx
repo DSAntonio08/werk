@@ -1,5 +1,6 @@
 import type { Project } from "@shared/types";
 import type { ComponentProps } from "react";
+import { CostTag } from "@/components/cost-tag";
 import { ChevronRightIcon, ComposeIcon, FolderIcon, SettingsIcon, SidebarIcon } from "@/components/icons";
 import { Button } from "@/components/ui/button";
 import { artifactDetail, PROJECT_TABS, type ProjectTabId } from "@/features/projects";
@@ -15,6 +16,9 @@ export function Titlebar({
   project,
   threadTitle,
   showingContext = false,
+  cost,
+  onShowCost,
+  onCloseContext,
   onShowSidebar,
   onEditProject,
   onNewThread,
@@ -30,6 +34,12 @@ export function Titlebar({
   threadTitle: string | undefined;
   /** The thread's context page is open, so the breadcrumb gains a "Context" step. */
   showingContext?: boolean;
+  /** What the thread has cost so far in USD; hidden when absent. */
+  cost?: number;
+  /** Opens the cost breakdown, from the thread cost. */
+  onShowCost?: () => void;
+  /** Leaves the context page for its thread. */
+  onCloseContext: () => void;
   onShowSidebar: () => void;
   onEditProject: () => void;
   onNewThread: () => void;
@@ -83,9 +93,16 @@ export function Titlebar({
             <BreadcrumbSeparator />
             {showingContext ? (
               <>
-                <span className={BREADCRUMB_ITEM}>
+                <button
+                  type="button"
+                  className={cn(
+                    BREADCRUMB_ITEM,
+                    "cursor-pointer transition-[background-color,color] duration-(--duration-fast) ease-(--ease-out) hover:bg-surface-card hover:text-ink",
+                  )}
+                  onClick={onCloseContext}
+                >
                   <BreadcrumbText>{threadTitle ?? "New thread"}</BreadcrumbText>
-                </span>
+                </button>
                 <BreadcrumbSeparator />
                 <BreadcrumbCurrent>Context</BreadcrumbCurrent>
               </>
@@ -96,6 +113,15 @@ export function Titlebar({
         )
       )}
       <div className="flex-1" />
+      {cost !== undefined && (
+        <CostTag
+          usd={cost}
+          className="mr-1.5 type-caption text-muted-soft [-webkit-app-region:no-drag]"
+          onClick={onShowCost}
+        >
+          Thread cost so far
+        </CostTag>
+      )}
       {project && (
         <TitlebarButton onClick={onNewThread} title="New thread">
           <ComposeIcon size={15} />

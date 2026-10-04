@@ -1,4 +1,4 @@
-import type { Attachment, ContextBreakdown, CoreEvent, PendingAction, Usage } from "@rokura/protocol";
+import type { Attachment, ContextBreakdown, CoreEvent, PendingAction, StepUsage, Usage } from "@rokura/protocol";
 
 export type Item =
   | { kind: "user"; id: string; text: string; threadId: string; attachments: Attachment[] }
@@ -21,7 +21,9 @@ export type Item =
       action: PendingAction;
       status: "pending" | "approved" | "rejected";
     }
-  | { kind: "notice"; id: string; tone: "info" | "error"; text: string };
+  | { kind: "notice"; id: string; tone: "info" | "error"; text: string }
+  /** Marks the end of a turn; its items fold into a "Worked for…" block. */
+  | { kind: "turn-end"; id: string; durationMs?: number; steps: StepUsage[] };
 
 /** Answers an approval; `revised` carries the action as the user changed it, for actions that allow it. */
 export type Answer = (requestId: string, approved: boolean, note?: string, revised?: PendingAction) => Promise<void>;
@@ -37,6 +39,10 @@ export interface Transcript {
   contextTokens: number;
   /** What fills that window. Null for threads saved before the breakdown existed. */
   contextBreakdown: ContextBreakdown | null;
+  /** Every model call in the thread, for pricing it. Older threads lack these. */
+  steps: StepUsage[];
+  /** The model calls of the running turn. */
+  turnSteps: StepUsage[];
 }
 
 export type Action =
@@ -50,6 +56,8 @@ export const emptyTranscript: Transcript = {
   lastTurn: null,
   contextTokens: 0,
   contextBreakdown: null,
+  steps: [],
+  turnSteps: [],
 };
 
 let nextId = 0;
@@ -78,6 +86,7 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
       return {
         ...state,
         running: true,
+        turnSteps: [],
         items: [
           ...state.items,
           { kind: "user", id: localId(), text: e.text, threadId: e.sessionId, attachments: e.attachments ?? [] },
@@ -114,7 +123,12 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
       );
 
     case "context.updated":
-      return { ...state, contextTokens: e.contextTokens, contextBreakdown: e.breakdown ?? null };
+      return {
+        ...state,
+        contextTokens: e.contextTokens,
+        contextBreakdown: e.breakdown ?? null,
+        ...(e.step ? { steps: [...state.steps, e.step], turnSteps: [...state.turnSteps, e.step] } : {}),
+      };
 
     case "approval.request":
       return {
@@ -153,7 +167,8 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
           text: "Stopped after reaching the step limit. Send a message to continue.",
         });
       }
-      return { ...state, items, running: false, usage, lastTurn: e.usage };
+      items.push({ kind: "turn-end", id: localId(), durationMs: e.durationMs, steps: state.turnSteps });
+      return { ...state, items, running: false, usage, lastTurn: e.usage, turnSteps: [] };
     }
   }
 }
