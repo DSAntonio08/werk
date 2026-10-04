@@ -154,7 +154,7 @@ export function App() {
             git={git}
             running={transcript.running}
             onOpen={() => setShowChanges(true)}
-            onAskAgent={(text) => void send(text, [])}
+            onAskAgent={({ text, intent }) => void send(text, [], intent)}
           />
           {contextOpen && session.contextWindow ? (
             <ContextPanel

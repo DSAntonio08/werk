@@ -1,4 +1,4 @@
-import { ApprovalPolicy, MAX_ATTACHMENTS } from "@rokura/protocol";
+import { ApprovalPolicy, MAX_ATTACHMENTS, MessageIntent } from "@rokura/protocol";
 import { z } from "zod";
 
 export { AddModelInput, CredentialInput, CredentialUpdate, ModelUpdate } from "@rokura/protocol";
@@ -41,7 +41,11 @@ export const AttachmentInput = z.union([
 export type AttachmentInput = z.infer<typeof AttachmentInput>;
 
 export const MessageInput = z
-  .strictObject({ text: text(200_000), attachments: z.array(AttachmentInput).max(MAX_ATTACHMENTS) })
+  .strictObject({
+    text: text(200_000),
+    attachments: z.array(AttachmentInput).max(MAX_ATTACHMENTS),
+    intent: MessageIntent.optional(),
+  })
   .refine((m) => m.text.trim() || m.attachments.length, "A message needs text or an attachment.");
 export type MessageInput = z.infer<typeof MessageInput>;
 

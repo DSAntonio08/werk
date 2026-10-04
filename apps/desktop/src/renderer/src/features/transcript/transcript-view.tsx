@@ -11,6 +11,7 @@ import { totalCost } from "@/lib/cost";
 import { parseReviewMessage } from "@/lib/review-message";
 import { ActivityGroup } from "./activity-group";
 import { ApprovalCard } from "./approval-card";
+import { CommitRequestCard } from "./commit-request";
 import { formatDuration, type Grouped, groupItems } from "./group-items";
 import { ProposalCard } from "./proposal-card";
 import { ReviewMessageCard } from "./review-message";
@@ -71,6 +72,7 @@ function GroupedItem({
       return <ActivityGroup items={item.items} />;
     case "user": {
       const review = parseReviewMessage(item.text);
+      const commitPaths = item.intent?.kind === "commit" ? item.intent.paths : null;
       return (
         <div className="my-2 flex max-w-[80%] flex-col items-end gap-2 self-end">
           {item.attachments.length > 0 && (
@@ -80,7 +82,9 @@ function GroupedItem({
               ))}
             </div>
           )}
-          {review ? (
+          {commitPaths ? (
+            <CommitRequestCard paths={commitPaths} />
+          ) : review ? (
             <ReviewMessageCard review={review} />
           ) : (
             item.text && (

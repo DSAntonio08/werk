@@ -85,7 +85,7 @@ export function threadHandlers(ctx: AppContext): ThreadHandlers {
       run(ctx.threads.session(threadId).handle(msg));
     },
 
-    sendMessage({ text, attachments }) {
+    sendMessage({ text, attachments, intent }) {
       let threadId = store.activeThreadId;
       const created = !threadId;
       if (!threadId) {
@@ -115,7 +115,7 @@ export function threadHandlers(ctx: AppContext): ThreadHandlers {
         throw err;
       }
       if (created) ctx.activate(store.activeProjectId, threadId);
-      run(session.handle({ type: "session.message", text, attachments: saved }));
+      run(session.handle({ type: "session.message", text, attachments: saved, ...(intent ? { intent } : {}) }));
     },
 
     async getThreadContext(threadId) {

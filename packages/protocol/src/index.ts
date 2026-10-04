@@ -60,6 +60,15 @@ export type Attachment = z.infer<typeof Attachment>;
 
 export const MAX_ATTACHMENTS = 10;
 
+/**
+ * What a message the app wrote on the user's behalf is for, so clients can show it as such. Only the app sets it,
+ * never typed text, so a user's own message never turns into a card by looking like one. The model sees just the text.
+ */
+export const MessageIntent = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("commit"), paths: z.array(z.string().max(4096)).max(10_000) }),
+]);
+export type MessageIntent = z.infer<typeof MessageIntent>;
+
 // Client -> Core
 
 export const ClientMsg = z.discriminatedUnion("type", [
@@ -68,6 +77,7 @@ export const ClientMsg = z.discriminatedUnion("type", [
       type: z.literal("session.message"),
       text: z.string(),
       attachments: z.array(Attachment).max(MAX_ATTACHMENTS).optional(),
+      intent: MessageIntent.optional(),
     })
     .refine((m) => m.text.trim() || m.attachments?.length, "A message needs text or an attachment."),
   z.object({
@@ -94,6 +104,7 @@ export const CoreEvent = z.discriminatedUnion("type", [
     type: z.literal("turn.started"),
     text: z.string(),
     attachments: z.array(Attachment).optional(),
+    intent: MessageIntent.optional(),
   }),
   z.object({ ...base, type: z.literal("assistant.delta"), text: z.string() }),
   z.object({

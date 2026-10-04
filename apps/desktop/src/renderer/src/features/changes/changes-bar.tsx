@@ -1,3 +1,4 @@
+import type { MessageIntent } from "@rokura/protocol";
 import {
   ArrowUpIcon,
   CheckIcon,
@@ -8,6 +9,7 @@ import {
   SparklesIcon,
 } from "lucide-react";
 import { type FormEvent, useState } from "react";
+import { commitRequest } from "@/lib/commit-message";
 import { cn } from "@/lib/utils";
 import type { FileChange } from "./file-changes";
 import { type LoadedDiff, totalStats } from "./use-file-diffs";
@@ -15,12 +17,6 @@ import type { GitActions } from "./use-git-state";
 
 const ACTION =
   "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-muted-ink transition-colors hover:bg-surface-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-50";
-
-/** The message asking the agent to commit the thread's changes. */
-function commitRequest(changes: FileChange[]): string {
-  const files = changes.map((c) => `- ${c.path}`).join("\n");
-  return `Commit the changes you made in this thread with a clear commit message. Only commit these files:\n${files}`;
-}
 
 /**
  * A strip above the composer summing up the thread's file changes; opens the diff view, commits the changed
@@ -41,7 +37,7 @@ export function ChangesBar({
   running: boolean;
   onOpen: () => void;
   /** Sends the agent a message, as if the user typed it. */
-  onAskAgent: (text: string) => void;
+  onAskAgent: (message: { text: string; intent: MessageIntent }) => void;
 }) {
   const [message, setMessage] = useState<string | null>(null);
   if (changes.length === 0) return null;
@@ -123,7 +119,7 @@ export function ChangesBar({
             disabled={busy !== null}
             title="Send the agent a message asking it to commit, writing the message itself"
             onClick={() => {
-              onAskAgent(commitRequest(changes));
+              onAskAgent(commitRequest(changes.map((c) => c.path)));
               setMessage(null);
             }}
           >

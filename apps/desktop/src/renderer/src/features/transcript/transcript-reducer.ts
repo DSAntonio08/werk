@@ -1,7 +1,23 @@
-import type { Attachment, ContextBreakdown, CoreEvent, PendingAction, StepUsage, Usage } from "@rokura/protocol";
+import type {
+  Attachment,
+  ContextBreakdown,
+  CoreEvent,
+  MessageIntent,
+  PendingAction,
+  StepUsage,
+  Usage,
+} from "@rokura/protocol";
 
 export type Item =
-  | { kind: "user"; id: string; text: string; threadId: string; attachments: Attachment[] }
+  | {
+      kind: "user";
+      id: string;
+      text: string;
+      threadId: string;
+      attachments: Attachment[];
+      /** Set when the app wrote the message for the user, e.g. asking the agent to commit. */
+      intent?: MessageIntent;
+    }
   | { kind: "assistant"; id: string; text: string }
   | {
       kind: "tool";
@@ -89,7 +105,14 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
         turnSteps: [],
         items: [
           ...state.items,
-          { kind: "user", id: localId(), text: e.text, threadId: e.sessionId, attachments: e.attachments ?? [] },
+          {
+            kind: "user",
+            id: localId(),
+            text: e.text,
+            threadId: e.sessionId,
+            attachments: e.attachments ?? [],
+            intent: e.intent,
+          },
         ],
       };
 

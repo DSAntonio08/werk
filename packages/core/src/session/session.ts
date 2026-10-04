@@ -5,6 +5,7 @@ import {
   ClientMsg,
   type CoreEvent,
   type CoreEventInput,
+  type MessageIntent,
   type PendingAction,
   type Usage,
 } from "@rokura/protocol";
@@ -107,7 +108,7 @@ export class Session {
     const msg = ClientMsg.parse(raw);
     switch (msg.type) {
       case "session.message":
-        return this.runTurn(msg.text, msg.attachments ?? []);
+        return this.runTurn(msg.text, msg.attachments ?? [], msg.intent);
       case "approval.respond":
         this.approvals.get(msg.requestId)?.({
           approved: msg.decision === "approve",
@@ -137,7 +138,7 @@ export class Session {
     this.opts.onEvent({ ...event, sessionId: this.id, seq: this.seq++ } as CoreEvent);
   }
 
-  private async runTurn(text: string, attachments: Attachment[]): Promise<void> {
+  private async runTurn(text: string, attachments: Attachment[], intent?: MessageIntent): Promise<void> {
     if (this.running) throw new Error("A turn is already running in this session");
     const read = this.opts.readAttachment;
     if (attachments.length && !read) throw new Error("This session can't receive attachments");
@@ -147,7 +148,12 @@ export class Session {
     const startedAt = Date.now();
     const durationMs = () => Date.now() - startedAt;
 
-    this.emit({ type: "turn.started", text, ...(attachments.length ? { attachments } : {}) });
+    this.emit({
+      type: "turn.started",
+      text,
+      ...(attachments.length ? { attachments } : {}),
+      ...(intent ? { intent } : {}),
+    });
 
     try {
       const inputs = this.opts.modelInputs ?? { image: true, pdf: false };

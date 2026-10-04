@@ -1,3 +1,4 @@
+import type { MessageIntent } from "@rokura/protocol";
 import type { AppSettings, SessionInfo, Workspace } from "@shared/types";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { type PendingAttachment, toAttachmentInputs } from "@/features/composer";
@@ -57,9 +58,13 @@ export function useAppState(callbacks: Callbacks) {
     };
   }, []);
 
-  const send = useCallback(async (text: string, attachments: PendingAttachment[]) => {
+  const send = useCallback(async (text: string, attachments: PendingAttachment[], intent?: MessageIntent) => {
     try {
-      await window.rokura.sendMessage({ text, attachments: await toAttachmentInputs(attachments) });
+      await window.rokura.sendMessage({
+        text,
+        attachments: await toAttachmentInputs(attachments),
+        ...(intent ? { intent } : {}),
+      });
     } catch (err) {
       dispatch({ type: "error", text: ipcErrorMessage(err) });
     }
