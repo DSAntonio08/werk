@@ -68,7 +68,7 @@ export function ChangesBar({
             </span>
             <span className="font-mono text-[11px] text-success-ink">+{additions}</span>
             <span className="font-mono text-[11px] text-error-ink">−{deletions}</span>
-            <span className="ml-auto inline-flex items-center gap-0.5 text-muted-ink transition-colors group-hover:text-ink">
+            <span className="ml-auto inline-flex h-6 items-center gap-1 rounded-md border border-hairline pr-1.5 pl-2 font-medium text-ink transition-colors group-hover:bg-surface-soft">
               Review
               <ChevronRightIcon size={12} />
             </span>
@@ -80,11 +80,13 @@ export function ChangesBar({
             {state?.unpushed} {state?.unpushed === 1 ? "commit" : "commits"} to push
           </span>
         )}
-        {changes.length > 0 && ((canCommit && message === null) || canPush) && (
-          <span className="mx-0.5 h-3.5 w-px bg-hairline" />
-        )}
         {canCommit && message === null && (
-          <button type="button" className={ACTION} disabled={busy !== null} onClick={() => setMessage("")}>
+          <button
+            type="button"
+            className={cn(ACTION, "bg-ink font-medium text-surface hover:bg-ink/85 hover:text-surface")}
+            disabled={busy !== null}
+            onClick={() => setMessage("")}
+          >
             <GitCommitHorizontalIcon size={12} />
             Commit
           </button>
