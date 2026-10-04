@@ -20,6 +20,7 @@ test("sections go in a fixed order, with project instructions last", async () =>
   const headings = built.prompt.split("\n").filter((l) => l.startsWith("# "));
   assert.deepEqual(headings, [
     "# How to work",
+    "# Your reply",
     "# Environment",
     "# Top-level entries",
     "# Skills",

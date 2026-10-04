@@ -114,7 +114,8 @@ const SECTION = `${SPAWN_AGENT} hands a task to a subagent that works in its own
 - It costs far more than doing the work yourself: a subagent starts from nothing, rereads the project and makes its own model calls, often several times the tokens of a direct search or read. Spawn one only when it saves this conversation a lot of reading, or lets independent work run in parallel.
 - Don't use it for what one read or search answers, when you already know which files to look at, or for anything that changes files: subagents are read-only, and you make the changes.
 - A subagent can't see this conversation. Brief it like a colleague who just walked in: the goal, what you already know, where to start, and what its report should contain.
-- Its report is a lead, not a fact: check what you rely on before changing code.`;
+- Its report is a lead, not a fact: check what you rely on before changing code.
+- Its report is notes for you, not your answer: don't paste it to the user. Work out what matters and say it in your own words, as Your reply describes.`;
 
 /** The habit the main agent's "How to work" list gets while subagents are available. */
 const HOW_TO_WORK = `When exploring would mean reading across many files, or there are several independent questions, hand that to subagents with ${SPAWN_AGENT} instead of reading it all into this conversation; do small, targeted lookups yourself, since subagents cost far more (see Subagents).`;

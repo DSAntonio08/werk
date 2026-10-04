@@ -34,6 +34,8 @@ export interface SystemPrompt {
 export interface AgentRole {
   intro: string;
   howToWork: string;
+  /** How to write the final message, for agents that answer the user. */
+  reply?: string;
 }
 
 const INTRO =
@@ -43,8 +45,16 @@ const HOW_TO_WORK = `- Explore before editing: use list_files, search and read_f
 - Make focused changes that match the existing style. Prefer edit_file over write_file for existing files.
 - After changing code, verify it: run the project's build, typecheck, linter or tests when they exist.
 - If a tool call fails, read the error and adjust instead of repeating the same call.
-- If the request is ambiguous or risky, ask the user instead of guessing.
-- When done, reply with a short summary of what you changed and how you verified it.`;
+- If the request is ambiguous or risky, ask the user instead of guessing.`;
+
+const REPLY = `Your final message is read by someone who didn't watch you work. Write it for them:
+- Lead with the answer or outcome in a sentence or two of plain language.
+- For each problem, say what goes wrong in practice and why, then the fix, in a few sentences. Explain it the way you would to a colleague, not as a list of symbols.
+- Cite files, functions and line numbers only where they help the reader act; one reference per point is usually enough.
+- Keep it short and flat: short paragraphs or a simple list, no nested lists, and no headings unless the reply is long. Leave out details that don't change what the user should do.
+- Aim for under about 250 words. Go longer only when the user asked for depth or the task needs it, such as a review with several real problems, and even then keep each point to a few sentences.
+- Say once, briefly, what you didn't check or aren't sure of, instead of hedging every point.
+- After changing code, say what you changed and how you verified it.`;
 
 const INSTRUCTIONS_PREAMBLE =
   "These come from the project's own files. Follow them; where they conflict with the guidance above, they win.";
@@ -53,7 +63,7 @@ export async function buildSystemPrompt(
   sandbox: Sandbox,
   policy: ApprovalPolicy,
   extra: readonly PromptSection[] = [],
-  role: AgentRole = { intro: INTRO, howToWork: HOW_TO_WORK },
+  role: AgentRole = { intro: INTRO, howToWork: HOW_TO_WORK, reply: REPLY },
 ): Promise<SystemPrompt> {
   const mounts = sandbox.mounts;
   const multi = mounts.length > 1;
@@ -90,6 +100,7 @@ export async function buildSystemPrompt(
 
   const sections: { title: string; body: string }[] = [
     { title: "How to work", body: howToWork },
+    ...(role.reply ? [{ title: "Your reply", body: role.reply }] : []),
     { title: "Environment", body: environment },
     { title: "Top-level entries", body: topLevel },
     ...[...extra].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot)),
