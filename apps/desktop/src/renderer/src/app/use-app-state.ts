@@ -3,6 +3,7 @@ import type { AppSettings, SessionInfo, Workspace } from "@shared/types";
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import { type PendingAttachment, toAttachmentInputs } from "@/features/composer";
 import { type Answer, emptyTranscript, reduce } from "@/features/transcript";
+import { playChime } from "@/lib/chime";
 import { ipcErrorMessage } from "@/lib/ipc-error";
 
 interface Callbacks {
@@ -24,6 +25,7 @@ export function useAppState(callbacks: Callbacks) {
   const openThread = useRef<string | null>(null);
   const openProject = useRef<string | null>(null);
   const seenSession = useRef(false);
+  const lastWorkspace = useRef<Workspace | null>(null);
 
   useEffect(() => {
     const showSession = (info: SessionInfo, navigated: boolean) => {
@@ -40,7 +42,10 @@ export function useAppState(callbacks: Callbacks) {
       setSettings(s);
       latest.current.onSettingsLoaded(s);
     });
-    void window.rokura.getWorkspace().then(setWorkspace);
+    void window.rokura.getWorkspace().then((w) => {
+      lastWorkspace.current ??= w;
+      setWorkspace(lastWorkspace.current);
+    });
     void window.rokura.getSession().then((info) => showSession(info, false));
     const offEvent = window.rokura.onEvent((event) => {
       if (event.sessionId === openThread.current) dispatch({ type: "event", event });
@@ -48,7 +53,17 @@ export function useAppState(callbacks: Callbacks) {
     const offSession = window.rokura.onSessionChanged((info) =>
       showSession(info, info.threadId !== openThread.current || info.projectId !== openProject.current),
     );
-    const offWorkspace = window.rokura.onWorkspaceChanged(setWorkspace);
+    const offWorkspace = window.rokura.onWorkspaceChanged((next) => {
+      // Main marks a finished turn unread only when the user wasn't watching it; that's when to chime.
+      const before = new Map(lastWorkspace.current?.threads.map((t) => [t.id, t]));
+      const finished = next.threads.some((t) => {
+        const prev = before.get(t.id);
+        return t.unread && t.status === "idle" && prev && !prev.unread && prev.status !== "idle";
+      });
+      if (finished) playChime();
+      lastWorkspace.current = next;
+      setWorkspace(next);
+    });
     const offSettings = window.rokura.onSettingsChanged(setSettings);
     return () => {
       offEvent();

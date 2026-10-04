@@ -30,6 +30,7 @@ app.whenReady().then(() => {
   const store = new WorkspaceStore(settings.takeLegacyWorkspace());
   const context = new AppContext(settings, store, window);
   ctx = context;
+  window.onFocus = () => context.windowFocused();
   registerHandlers(
     {
       ...settingsHandlers(context),

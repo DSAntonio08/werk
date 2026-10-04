@@ -66,6 +66,10 @@ export class AppContext {
         );
       },
       onEvent: (event) => window.push("event", event),
+      onTurnFinished: (threadId) => {
+        // Unread unless the user is looking at it right now; the renderer chimes when a thread turns unread.
+        if (!this.isWatching(threadId)) store.updateThread(threadId, { unread: true });
+      },
       onStatusChanged: () => this.broadcastWorkspace(),
       onThreadChanged: (threadId) => {
         if (store.activeThreadId === threadId) this.broadcastSession();
@@ -94,7 +98,12 @@ export class AppContext {
     return {
       projects: store.projects.map((p) => store.toPublicProject(p)),
       threads: store.threads
-        .map((t) => ({ ...t, status: this.threads.status(t.id), archivedAt: t.archivedAt ?? null }))
+        .map((t) => ({
+          ...t,
+          status: this.threads.status(t.id),
+          archivedAt: t.archivedAt ?? null,
+          unread: t.unread ?? false,
+        }))
         .sort((a, b) => b.updatedAt - a.updatedAt),
       activeProjectId: store.activeProjectId,
       activeThreadId: store.activeThreadId,
@@ -154,7 +163,21 @@ export class AppContext {
   /** Opens a project, and a thread in it or a blank one. */
   activate(projectId: string | null, threadId: string | null): void {
     this.store.setActive(projectId, threadId);
+    if (threadId && this.store.thread(threadId)?.unread) this.store.updateThread(threadId, { unread: false });
     this.broadcastWorkspace();
     this.broadcastSession();
+  }
+
+  /** Whether the thread is open in the focused window, so the user sees its turn finish. */
+  isWatching(threadId: string): boolean {
+    return this.store.activeThreadId === threadId && (this.window.browserWindow?.isFocused() ?? false);
+  }
+
+  /** The window came to the front: the open thread's finished turn is now seen. */
+  windowFocused(): void {
+    const threadId = this.store.activeThreadId;
+    if (!threadId || !this.store.thread(threadId)?.unread) return;
+    this.store.updateThread(threadId, { unread: false });
+    this.broadcastWorkspace();
   }
 }

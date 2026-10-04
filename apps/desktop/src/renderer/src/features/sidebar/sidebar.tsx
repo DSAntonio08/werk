@@ -456,7 +456,9 @@ function ThreadRow({ thread, active }: { thread: ThreadSummary; active: boolean 
               onDoubleClick={startEditing}
               title={thread.title}
             >
-              <SidebarLabel>{thread.title}</SidebarLabel>
+              <SidebarLabel className={cn(thread.unread && !active && "font-medium text-ink")}>
+                {thread.title}
+              </SidebarLabel>
               <ThreadStatusMark thread={thread} />
             </SidebarRowMain>
             <SidebarRowActions>
@@ -486,6 +488,13 @@ function ThreadStatusMark({ thread }: { thread: ThreadSummary }) {
         className="size-2 shrink-0 rounded-full bg-attention shadow-[0_0_0_3px_var(--color-attention-ring)]"
         title="Needs approval"
       />
+    );
+  if (thread.unread)
+    return (
+      <span className="flex shrink-0 items-center gap-1.5">
+        <SidebarMeta>{relativeTime(thread.updatedAt)}</SidebarMeta>
+        <span className="size-2 shrink-0 rounded-full bg-unread" title="Done, not read yet" />
+      </span>
     );
   return <SidebarMeta>{relativeTime(thread.updatedAt)}</SidebarMeta>;
 }

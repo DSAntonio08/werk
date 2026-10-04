@@ -68,6 +68,7 @@ test("an idle thread shows messages the other copy saved", async () => {
       },
       extraTools: async () => ({ tools: [] }) as never,
       onEvent: () => {},
+      onTurnFinished: () => {},
       onStatusChanged: () => {},
       onThreadChanged: () => {},
     });

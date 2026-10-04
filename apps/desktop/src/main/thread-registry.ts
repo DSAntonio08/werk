@@ -25,6 +25,8 @@ export interface ThreadRegistryDeps {
   /** Tools beyond the built-in ones: the project's skills, its MCP tools once its servers have started, and those that manage Rokura. */
   extraTools(projectId: string, threadId: string): Promise<ExtraTools>;
   onEvent(event: CoreEvent): void;
+  /** A thread's turn finished, just before the status change is reported. */
+  onTurnFinished(threadId: string): void;
   /** A thread's status changed, or it started a turn. */
   onStatusChanged(): void;
   /** A thread's transcript changed outside a turn, e.g. a backfilled context breakdown. */
@@ -141,6 +143,8 @@ export class ThreadRegistry {
     if (event.type === "turn.finished") {
       this.persist(threadId);
       if (t.stale) this.retire(t);
+      // A cancelled turn was stopped by the user, so there's nothing new to tell them about.
+      if (event.status !== "cancelled") this.deps.onTurnFinished(threadId);
     }
     if (status !== t.status || event.type === "turn.started") {
       t.status = status;

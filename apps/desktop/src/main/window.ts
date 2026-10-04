@@ -17,6 +17,8 @@ export const APP_ICON =
 /** The app's single window, and the only page allowed to talk to the main process. */
 export class MainWindow {
   private win: BrowserWindow | null = null;
+  /** Called whenever the window comes to the front. */
+  onFocus: (() => void) | null = null;
 
   get browserWindow(): BrowserWindow | null {
     return this.win;
@@ -51,6 +53,7 @@ export class MainWindow {
     if (process.env.ELECTRON_RENDERER_URL) void win.loadURL(process.env.ELECTRON_RENDERER_URL);
     else void win.loadFile(join(__dirname, "../renderer/index.html"));
 
+    win.on("focus", () => this.onFocus?.());
     win.on("closed", () => {
       this.win = null;
     });

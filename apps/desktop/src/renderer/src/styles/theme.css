@@ -46,6 +46,7 @@
   --color-attention: var(--color-attention);
   --color-on-attention: var(--color-on-attention);
   --color-attention-ring: var(--color-attention-ring);
+  --color-unread: var(--color-unread);
   --color-success-ink: var(--color-success-ink);
   --color-success-soft: var(--color-success-soft);
   --color-warning-ink: var(--color-warning-ink);

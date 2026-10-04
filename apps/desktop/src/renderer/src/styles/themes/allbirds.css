@@ -60,6 +60,8 @@
   --color-attention: #cbb6ff;
   --color-on-attention: #212121;
   --color-attention-ring: rgba(203, 182, 255, 0.45);
+  /* A finished thread the user hasn't opened yet: deeper than attention, so it reads apart from an approval. */
+  --color-unread: #8a6ae6;
 
   /* Semantic */
   --color-success-ink: #10714e;

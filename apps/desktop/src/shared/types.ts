@@ -67,6 +67,8 @@ export interface ThreadSummary {
   status: ThreadStatus;
   /** When the thread was archived, or null; archived threads are hidden from the sidebar. */
   archivedAt: number | null;
+  /** A turn finished while the user wasn't looking at the thread, and they haven't opened it since. */
+  unread: boolean;
 }
 
 export interface Workspace {
