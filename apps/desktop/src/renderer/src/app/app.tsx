@@ -313,6 +313,11 @@ export function App() {
               viewed={viewed}
               onToggleViewed={toggleViewed}
               running={transcript.running}
+              git={git}
+              onAskAgent={({ text, intent }) => {
+                void send(text, [], intent);
+                setShowChanges(false);
+              }}
               onComments={setReview}
               onSend={(summary) => {
                 void send(formatReview(review, summary), []);

@@ -1,5 +1,14 @@
-import { ChevronDownIcon, ChevronRightIcon } from "lucide-react";
-import { useMemo, useState } from "react";
+import type { MessageIntent } from "@rokura/protocol";
+import {
+  ArrowUpIcon,
+  ChevronDownIcon,
+  ChevronRightIcon,
+  GitCommitHorizontalIcon,
+  LoaderIcon,
+  SparklesIcon,
+} from "lucide-react";
+import { type FormEvent, useMemo, useState } from "react";
+import { commitRequest } from "@/lib/commit-message";
 import { cn } from "@/lib/utils";
 import { DiffViewer, type Draft } from "./diff-viewer";
 import type { FileChange } from "./file-changes";
@@ -7,6 +16,7 @@ import { buildTree, treeOrder } from "./file-tree";
 import { GH_BUTTON, GH_PRIMARY } from "./github";
 import type { ReviewComment } from "./review";
 import { fileStatus, type LoadedDiff, lineStats, totalStats } from "./use-file-diffs";
+import type { GitActions } from "./use-git-state";
 
 // The toolbar includes the gap above the first card, so a stuck file header keeps the same gap and the code
 // scrolling past it stays hidden.
@@ -22,7 +32,12 @@ export function ChangesPage({
   onToggleViewed,
   onComments,
   onSend,
+  git,
+  onAskAgent,
 }: {
+  git: GitActions;
+  /** Sends the agent a message, as if the user typed it. */
+  onAskAgent: (message: { text: string; intent: MessageIntent }) => void;
   diffs: Map<string, LoadedDiff>;
   changes: FileChange[];
   comments: ReviewComment[];
@@ -49,8 +64,14 @@ export function ChangesPage({
         <span className="ml-auto text-[12px] text-muted-ink">
           {viewed.size} / {changes.length} files viewed
         </span>
+        <CommitMenu changes={changes} git={git} running={running} onAskAgent={onAskAgent} />
         <ReviewMenu count={comments.length} running={running} onSend={onSend} />
       </div>
+      {git.error && (
+        <p className="mx-4 mb-4 rounded-md border border-[#d1242f66] bg-[#ffebe9] px-3 py-2 text-[12px] whitespace-pre-wrap text-[#d1242f]">
+          {git.error}
+        </p>
+      )}
 
       <div className="flex px-4 pb-4">
         <div className="flex min-w-0 flex-1 flex-col gap-4">
@@ -214,6 +235,108 @@ function FileCard({
         </div>
       )}
     </section>
+  );
+}
+
+/** Commits the changed files from the review page, like the changes bar above the composer, and pushes. */
+function CommitMenu({
+  changes,
+  git,
+  running,
+  onAskAgent,
+}: {
+  changes: FileChange[];
+  git: GitActions;
+  running: boolean;
+  onAskAgent: (message: { text: string; intent: MessageIntent }) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const [message, setMessage] = useState("");
+  const { state, busy } = git;
+  const canCommit = state !== null && state.uncommitted > 0 && !running;
+  const canPush = state !== null && state.unpushed > 0 && state.canPush;
+  const files = state ? `${state.uncommitted} ${state.uncommitted === 1 ? "file" : "files"}` : "";
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (message.trim() && (await git.commit(message.trim()))) {
+      setMessage("");
+      setOpen(false);
+    }
+  };
+
+  return (
+    <>
+      {canPush && (
+        <button type="button" className={GH_BUTTON} disabled={busy !== null} onClick={() => void git.push()}>
+          {busy === "push" ? <LoaderIcon size={14} className="animate-spin" /> : <ArrowUpIcon size={14} />}
+          Push
+          <span className="text-muted-ink">{state.unpushed}</span>
+        </button>
+      )}
+      <div className="relative">
+        <button
+          type="button"
+          className={GH_BUTTON}
+          disabled={!canCommit || busy !== null}
+          title={running ? "The agent is still working" : undefined}
+          onClick={() => setOpen((o) => !o)}
+        >
+          <GitCommitHorizontalIcon size={14} />
+          Commit
+          <ChevronDownIcon size={14} />
+        </button>
+        {open && canCommit && (
+          <>
+            <button
+              type="button"
+              aria-label="Close"
+              className="fixed inset-0 z-40 cursor-default"
+              onClick={() => setOpen(false)}
+            />
+            <form
+              onSubmit={submit}
+              className="absolute top-full right-0 z-50 mt-1 w-[440px] rounded-md border border-hairline bg-surface shadow-(--shadow-md)"
+            >
+              <div className="border-b border-hairline px-3 py-2 text-[14px] font-semibold">Commit {files}</div>
+              <div className="p-3">
+                <input
+                  ref={(el) => el?.focus()}
+                  value={message}
+                  onChange={(e) => setMessage(e.target.value)}
+                  onKeyDown={(e) => e.key === "Escape" && setOpen(false)}
+                  placeholder="Commit message"
+                  aria-label="Commit message"
+                  className="block w-full rounded-md border border-hairline bg-surface-soft px-2 py-1.5 text-[14px] outline-none focus:border-[#0969da] focus:bg-surface focus:shadow-[inset_0_0_0_1px_#0969da]"
+                />
+              </div>
+              <div className="flex justify-end gap-2 border-t border-hairline px-3 py-2">
+                <button
+                  type="button"
+                  className={cn(GH_BUTTON, "mr-auto")}
+                  disabled={busy !== null}
+                  title="Send the agent a message asking it to commit, writing the message itself"
+                  onClick={() => {
+                    onAskAgent(commitRequest(changes.map((c) => c.path)));
+                    setOpen(false);
+                  }}
+                >
+                  <SparklesIcon size={14} />
+                  Agent commit
+                </button>
+                <button type="button" className={GH_BUTTON} onClick={() => setOpen(false)}>
+                  Cancel
+                </button>
+                <button type="submit" className={GH_PRIMARY} disabled={!message.trim() || busy !== null}>
+                  {busy === "commit" && <LoaderIcon size={14} className="animate-spin" />}
+                  Commit {files}
+                </button>
+              </div>
+            </form>
+          </>
+        )}
+      </div>
+    </>
   );
 }
 
