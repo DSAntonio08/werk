@@ -115,7 +115,7 @@ export const ModelUpdate = z.strictObject({
 });
 export type ModelUpdate = z.infer<typeof ModelUpdate>;
 
-/** Changes to settings any client (desktop, CLI, mobile) sends to the host that keeps them. */
+/** Changes to settings any client (desktop, mobile) sends to the host that keeps them. */
 export const SettingsRequest = z.discriminatedUnion("type", [
   z.object({ type: z.literal("settings.setPolicy"), policy: ApprovalPolicy }),
   /** Runs the thread on the model, at `effort` when given, and makes it the default for new threads. */

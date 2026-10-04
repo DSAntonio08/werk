@@ -95,7 +95,7 @@ export const McpSecretName = z
 
 const target = { scope: McpScope, projectId: z.string().optional(), name: McpServerName };
 
-/** Requests any client (desktop, CLI, mobile) sends to the host that runs the agent. */
+/** Requests any client (desktop, mobile) sends to the host that runs the agent. */
 export const McpRequest = z.discriminatedUnion("type", [
   z.object({ type: z.literal("mcp.list"), projectId: z.string().optional() }),
   /** Adds the server, or replaces it if one with this name exists in the scope. */

@@ -77,7 +77,7 @@ export interface AgentStore {
   save(record: AgentRecord): void;
 }
 
-/** Keeps records for as long as the process runs, e.g. in the CLI and tests. */
+/** Keeps records for as long as the process runs, e.g. in tests. */
 export class MemoryAgentStore implements AgentStore {
   private readonly records = new Map<string, AgentRecord>();
   load(id: string): AgentRecord | undefined {

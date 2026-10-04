@@ -10,7 +10,7 @@ import type {
 } from "@modelcontextprotocol/sdk/shared/auth.js";
 import { rokuraHome } from "./config.ts";
 
-/** Saved OAuth registrations and tokens, by server URL. Desktop encrypts them; the CLI keeps a private file. */
+/** Saved OAuth registrations and tokens, by server URL. Desktop encrypts them; `FileAuthStore` keeps a private file. */
 export interface AuthStore {
   get(key: string): string | undefined;
   set(key: string, value: string | null): void;

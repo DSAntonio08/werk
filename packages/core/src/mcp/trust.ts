@@ -11,7 +11,7 @@ export interface TrustStore {
   trust(file: string, hash: string): void;
 }
 
-/** Trust kept in a JSON file, so the CLI and the desktop app share it. */
+/** Trust kept in a JSON file under the Rokura home directory. */
 export class FileTrustStore implements TrustStore {
   constructor(private readonly file = path.join(rokuraHome(), "trusted-mcp.json")) {}
 

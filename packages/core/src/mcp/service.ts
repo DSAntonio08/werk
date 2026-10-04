@@ -81,7 +81,7 @@ type Plan = { server: ResolvedServer; key: string } & (
 /**
  * MCP for a host that runs agents: reads and edits the global and project config files, decides
  * which servers may start, keeps their connections, and hands their tools to sessions. Every
- * client (desktop, CLI, mobile) goes through `handle` and `view`, whatever the transport.
+ * client (desktop, mobile) goes through `handle` and `view`, whatever the transport.
  */
 export class McpService {
   readonly globalFile: string;

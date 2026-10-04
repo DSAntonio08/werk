@@ -24,22 +24,6 @@ importers:
         specifier: ^5.9.3
         version: 5.9.3
 
-  apps/cli:
-    dependencies:
-      '@rokura/core':
-        specifier: workspace:*
-        version: link:../../packages/core
-      '@rokura/protocol':
-        specifier: workspace:*
-        version: link:../../packages/protocol
-      '@rokura/sandbox':
-        specifier: workspace:*
-        version: link:../../packages/sandbox
-    devDependencies:
-      '@rokura/config':
-        specifier: workspace:*
-        version: link:../../packages/config
-
   apps/desktop:
     dependencies:
       '@rokura/core':

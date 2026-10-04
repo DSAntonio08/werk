@@ -31,7 +31,7 @@ export interface ModelConfig {
   credentialId?: string;
 }
 
-/** What a model connects with: the key and endpoint of its credential, or keys by provider id (used by the CLI). */
+/** What a model connects with: the key and endpoint of its credential, or keys by provider id. */
 export interface ModelKeys {
   providers?: Record<string, string | undefined>;
   /** The model's own key, e.g. from its credential. Wins over `providers` and the environment. */

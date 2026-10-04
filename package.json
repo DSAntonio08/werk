@@ -11,7 +11,6 @@
     "desktop:isolated": "ROKURA_SEPARATE_DATA=1 pnpm desktop",
     "desktop:stable": "pnpm --filter @rokura/desktop stable",
     "desktop:build": "turbo run build --filter=@rokura/desktop",
-    "cli": "pnpm --silent --filter @rokura/cli start",
     "typecheck": "turbo run typecheck",
     "test": "turbo run test",
     "lint": "biome check .",
