@@ -18,6 +18,7 @@ import { ApprovalCard } from "./approval-card";
 import { CommitRequestCard } from "./commit-request";
 import { formatDuration, type Grouped, groupItems } from "./group-items";
 import { ProposalCard } from "./proposal-card";
+import { QuestionCard } from "./question-card";
 import { ReviewMessageCard } from "./review-message";
 import type { Answer, Item } from "./transcript-reducer";
 
@@ -155,6 +156,8 @@ function GroupedItem({
       return <ApprovalCard item={item} onAnswer={onAnswer} />;
     case "proposal":
       return <ProposalCard item={item.approval} call={item.call} onAnswer={onAnswer} />;
+    case "question":
+      return <QuestionCard item={item.approval} onAnswer={onAnswer} />;
     case "notice":
       if (item.resumable) return <ResumeNotice text={item.text} />;
       if (item.tone === "info") {

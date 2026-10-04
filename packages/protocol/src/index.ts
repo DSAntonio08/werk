@@ -1,8 +1,10 @@
 import { z } from "zod";
 import { AppProposal } from "./app.ts";
+import { MAX_QUESTIONS, Question, QuestionAnswer } from "./question.ts";
 
 export * from "./app.ts";
 export * from "./mcp.ts";
+export * from "./question.ts";
 export * from "./settings.ts";
 export * from "./skills.ts";
 
@@ -12,6 +14,16 @@ export const PendingAction = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("mcp"), server: z.string(), tool: z.string(), input: z.unknown() }),
   /** A change to Rokura itself; always asked about, whatever the approval policy. */
   z.object({ kind: z.literal("app"), proposal: AppProposal }),
+  /**
+   * Questions the agent asks the user; always asked, whatever the approval policy. Clients approve with the action
+   * revised to carry `answers`, one per question (null where left unanswered), or `skipped` when the user declined.
+   */
+  z.object({
+    kind: z.literal("question"),
+    questions: z.array(Question).min(1).max(MAX_QUESTIONS),
+    answers: z.array(QuestionAnswer.nullable()).max(MAX_QUESTIONS).optional(),
+    skipped: z.boolean().optional(),
+  }),
 ]);
 export type PendingAction = z.infer<typeof PendingAction>;
 

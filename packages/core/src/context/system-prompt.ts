@@ -8,7 +8,7 @@ const INSTRUCTION_FILES = ["AGENTS.md", "CLAUDE.md", ".cursorrules"];
 const MAX_INSTRUCTIONS_CHARS = 20_000;
 
 /** Where sections from outside the base prompt go, in prompt order: after the workspace, before project instructions. */
-const SLOTS = ["agents", "skills", "mcp", "app"] as const;
+const SLOTS = ["agents", "skills", "mcp", "ask", "app"] as const;
 export type PromptSlot = (typeof SLOTS)[number];
 
 /** A system prompt section from a source of extra tools, such as MCP servers. */

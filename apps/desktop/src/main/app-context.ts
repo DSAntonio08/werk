@@ -1,6 +1,7 @@
 import {
   agentTools,
   appTools,
+  askUserTools,
   type Catalog,
   type McpProject,
   McpRegistry,
@@ -73,6 +74,7 @@ export class AppContext {
           }),
           skills,
           mcp,
+          askUserTools(),
           appTools({ mcp: { service: this.mcp, project, onChanged }, settings: { host: this.settingsHost, threadId } }),
         );
       },

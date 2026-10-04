@@ -7,6 +7,7 @@ import { parseArgs, styleText } from "node:util";
 import {
   agentTools,
   appTools,
+  askUserTools,
   type ExtraTools,
   loadCatalog,
   McpRegistry,
@@ -20,7 +21,16 @@ import {
   skillsForSession,
   validEffort,
 } from "@rokura/core";
-import { ApprovalPolicy, type CoreEvent, describeProposal, type TurnStatus, toolCallSubject } from "@rokura/protocol";
+import {
+  ApprovalPolicy,
+  type CoreEvent,
+  describeProposal,
+  type PendingAction,
+  type Question,
+  type QuestionAnswer,
+  type TurnStatus,
+  toolCallSubject,
+} from "@rokura/protocol";
 import { LocalSandbox } from "@rokura/sandbox";
 import { describeProposalDetails, describeServer, formatView, MCP_HELP, runMcpCommand } from "./mcp.ts";
 
@@ -172,7 +182,7 @@ const session: Session = new Session({
   loadTools: async () => {
     const [extra, skills] = await Promise.all([mcpTools ?? mcp.forSession(project), skillsForSession(project.dirs)]);
     mcpTools = undefined;
-    return mergeExtraTools(subagents, skills, extra, rokuraTools);
+    return mergeExtraTools(subagents, skills, extra, askUserTools(), rokuraTools);
   },
   onEvent: render,
 });
@@ -241,6 +251,7 @@ function render(e: CoreEvent) {
 
 async function askApproval(e: Extract<CoreEvent, { type: "approval.request" }>) {
   const { action } = e;
+  if (action.kind === "question") return askQuestions(e.requestId, action);
   if (action.kind === "exec") {
     line(`${styleText(["bold", "magentaBright"], "Run command?")} ${action.command}`);
   } else if (action.kind === "mcp") {
@@ -263,6 +274,54 @@ async function askApproval(e: Extract<CoreEvent, { type: "approval.request" }>) 
     decision: approved ? "approve" : "reject",
     note,
   });
+}
+
+/** Asks each question in turn; an empty answer leaves it unanswered, and "/skip" skips them all. */
+async function askQuestions(requestId: string, action: Extract<PendingAction, { kind: "question" }>) {
+  const answers: (QuestionAnswer | null)[] = [];
+  line(dim("Answer each question; leave one empty to pass on it, or type /skip to skip them all."));
+  for (const q of action.questions) {
+    line(styleText(["bold", "magentaBright"], q.prompt));
+    let hint: string;
+    if (q.type === "choice") {
+      q.options?.forEach((o, i) => {
+        const rec = o.label === q.recommended ? styleText("green", " (recommended)") : "";
+        line(`  ${i + 1}. ${o.label}${rec}${o.description ? dim(` - ${o.description}`) : ""}`);
+      });
+      hint = q.multiple ? "Numbers separated by commas, or type your own: " : "A number, or type your own: ";
+    } else if (q.type === "confirm") {
+      const [yes, no] = q.labels ?? ["Yes", "No"];
+      hint = `[y] ${yes} / [n] ${no}: `;
+    } else {
+      hint = q.default ? `(Enter keeps "${q.default}") ` : q.placeholder ? dim(`${q.placeholder} `) : "› ";
+    }
+    const input = (await rl.question(styleText("magentaBright", hint))).trim();
+    atLineStart = true;
+    if (input === "/skip") {
+      await session.handle({
+        type: "approval.respond",
+        requestId,
+        decision: "approve",
+        revised: { ...action, skipped: true },
+      });
+      return;
+    }
+    answers.push(parseAnswer(q, input));
+  }
+  await session.handle({ type: "approval.respond", requestId, decision: "approve", revised: { ...action, answers } });
+}
+
+function parseAnswer(q: Question, input: string): QuestionAnswer | null {
+  if (q.type === "text") return input ? { text: input } : q.default ? { text: q.default } : null;
+  if (!input) return null;
+  if (q.type === "confirm") return /^y/i.test(input) ? { yes: true } : /^n/i.test(input) ? { yes: false } : null;
+  const options = q.options ?? [];
+  const picks = input.split(",").map((s) => Number(s.trim()));
+  if (picks.every((n) => Number.isInteger(n) && n >= 1 && n <= options.length)) {
+    const choices = [...new Set(picks.map((n) => options[n - 1]!.label))];
+    return { choices: q.multiple ? choices : choices.slice(0, 1) };
+  }
+  return { text: input };
 }
 
 function colorDiffLine(l: string): string {

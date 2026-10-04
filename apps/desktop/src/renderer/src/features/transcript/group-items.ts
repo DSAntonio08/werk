@@ -26,6 +26,8 @@ export type Grouped =
   | { kind: "agents"; id: string; calls: ToolItem[] }
   /** A change to Rokura the agent proposed, with the tool call applying it. */
   | { kind: "proposal"; id: string; approval: ApprovalItem; call?: ToolItem }
+  /** Questions the agent asked, standing in for the `ask_user` call; they stay in place once answered. */
+  | { kind: "question"; id: string; approval: ApprovalItem }
   /** The end of a finished turn, where a new thread can branch off with the first `turns` turns. */
   | { kind: "fork-point"; id: string; turns: number };
 
@@ -86,8 +88,11 @@ export function formatDuration(ms: number): string {
  * prominent, and proposals stay as cards that stand in for their tool call.
  */
 function groupActivity(items: Item[]): Grouped[] {
+  // Calls drawn by their approval's card instead of a tool row.
   const proposalCalls = new Set(
-    items.flatMap((i) => (i.kind === "approval" && i.action.kind === "app" && i.callId ? [i.callId] : [])),
+    items.flatMap((i) =>
+      i.kind === "approval" && (i.action.kind === "app" || i.action.kind === "question") && i.callId ? [i.callId] : [],
+    ),
   );
   const calls = new Map(
     items.flatMap((i) => (i.kind === "tool" && proposalCalls.has(i.id) ? [[i.id, i] as const] : [])),
@@ -108,6 +113,10 @@ function groupActivity(items: Item[]): Grouped[] {
         approval: item,
         call: item.callId ? calls.get(item.callId) : undefined,
       });
+      continue;
+    }
+    if (item.kind === "approval" && item.action.kind === "question") {
+      out.push({ kind: "question", id: item.id, approval: item });
       continue;
     }
     const quiet = item.kind === "tool" || (item.kind === "approval" && item.status !== "pending");

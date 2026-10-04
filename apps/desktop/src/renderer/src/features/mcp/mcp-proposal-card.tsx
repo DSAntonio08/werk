@@ -8,9 +8,15 @@ import {
   mcpSecretRefs,
 } from "@rokura/protocol";
 import { CircleAlertIcon } from "lucide-react";
-import { type ReactNode, useId, useState } from "react";
+import { useId, useState } from "react";
 import { CheckIcon, PencilIcon, SpinnerIcon, XIcon } from "@/components/icons";
-import { type ProposalCardProps, ProposalFrame, ProposalNote } from "@/components/proposal-card";
+import {
+  ProposalActions,
+  ProposalBody,
+  type ProposalCardProps,
+  ProposalFrame,
+  ProposalNote,
+} from "@/components/proposal-card";
 import { SettingsCard } from "@/components/settings-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -26,17 +32,6 @@ type McpProposal = Extract<AppProposal, { domain: "mcp" }>;
 type SaveRequest = Extract<McpRequest, { type: "mcp.save" }>;
 
 const commandLine = (c: McpServerConfig) => c.url ?? [c.command, ...(c.args ?? [])].join(" ");
-
-/** The confirm row, set off from what the change is. */
-function DecisionBar({ leading, children }: { leading?: ReactNode; children: ReactNode }) {
-  return (
-    <div className="flex items-center gap-2 border-t border-hairline-soft bg-surface-soft px-3 py-2">
-      {leading}
-      <span className="flex-1" />
-      {children}
-    </div>
-  );
-}
 
 /** Project or everywhere. Same height and corner as the buttons it sits beside. */
 function ScopeSwitch({
@@ -87,8 +82,6 @@ function ScopeSwitch({
     </div>
   );
 }
-
-const proposalShell = "gap-0 overflow-hidden p-0";
 
 /**
  * A change to MCP servers the agent proposed. While it waits, the user can adjust it and enter the secrets it
@@ -200,8 +193,8 @@ function PendingSave({
   const endpoint = commandLine(draft.config);
 
   return (
-    <ProposalFrame className={proposalShell}>
-      <div className="flex flex-col gap-3 px-4 py-3.5">
+    <ProposalFrame>
+      <ProposalBody>
         <div className="flex items-start gap-3">
           <ServerTile server={{ icon, config: draft.config }} />
           <div className="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -262,9 +255,9 @@ function PendingSave({
             <AlertDescription>{error}</AlertDescription>
           </Alert>
         )}
-      </div>
+      </ProposalBody>
 
-      <DecisionBar
+      <ProposalActions
         leading={
           request.projectId && !existing ? (
             <ScopeSwitch value={draft.scope} disabled={busy} onValueChange={(scope) => setDraft({ ...draft, scope })} />
@@ -278,7 +271,7 @@ function PendingSave({
           {busy && <SpinnerIcon size={13} />}
           {existing ? "Save changes" : "Add server"}
         </Button>
-      </DecisionBar>
+      </ProposalActions>
 
       {editing && (
         <ServerDialog
@@ -323,8 +316,8 @@ function PendingChange({
   const endpoint = server ? commandLine(server.config) : undefined;
 
   return (
-    <ProposalFrame className={proposalShell}>
-      <div className="flex items-center gap-3 px-4 py-3.5">
+    <ProposalFrame>
+      <ProposalBody className="flex-row items-center">
         <ServerTile server={server ?? { config: {} }} />
         <div className="flex min-w-0 flex-1 flex-col gap-0.5">
           <span className="truncate type-body-strong text-ink">{describeProposal(proposal)}?</span>
@@ -337,8 +330,8 @@ function PendingChange({
             </span>
           )}
         </div>
-      </div>
-      <DecisionBar>
+      </ProposalBody>
+      <ProposalActions>
         <Button size="sm" variant="outline" onClick={() => void answer(false)} disabled={busy}>
           Cancel
         </Button>
@@ -351,7 +344,7 @@ function PendingChange({
           {busy && <SpinnerIcon size={13} />}
           {action.label}
         </Button>
-      </DecisionBar>
+      </ProposalActions>
     </ProposalFrame>
   );
 }

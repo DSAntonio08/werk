@@ -10,7 +10,13 @@ import { CircleAlertIcon } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { AlertIcon, CheckIcon, KeyIcon, ShieldIcon, SpinnerIcon, XIcon } from "@/components/icons";
 import { ItemDetail, ItemIcon, ItemMain, ItemName, ItemRow, ItemText } from "@/components/item-row";
-import { type ProposalCardProps, ProposalFrame, ProposalNote } from "@/components/proposal-card";
+import {
+  ProposalActions,
+  ProposalBody,
+  type ProposalCardProps,
+  ProposalFrame,
+  ProposalNote,
+} from "@/components/proposal-card";
 import { SettingsCard } from "@/components/settings-group";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Button } from "@/components/ui/button";
@@ -191,8 +197,12 @@ function PendingChange({
 
   return (
     <ProposalFrame>
-      <ItemMain>
-        <Subject tile={tile} name={`${describeProposal(proposal)}?`} detail={detail} />
+      <ProposalBody>
+        <ItemMain>
+          <Subject tile={tile} name={`${describeProposal(proposal)}?`} detail={detail} />
+        </ItemMain>
+      </ProposalBody>
+      <ProposalActions>
         <Button size="sm" variant="outline" onClick={() => void answer(false)} disabled={busy}>
           Cancel
         </Button>
@@ -202,9 +212,10 @@ function PendingChange({
           onClick={() => void answer(true)}
           disabled={busy}
         >
+          {busy && <SpinnerIcon size={13} />}
           {action}
         </Button>
-      </ItemMain>
+      </ProposalActions>
     </ProposalFrame>
   );
 }
@@ -269,48 +280,56 @@ function PendingKey({
           void save();
         }}
       >
-        <ItemMain>
-          <Subject
-            tile={<ProviderAvatar providerId={providerId} name={name} />}
-            name={existing ? `Replace your ${name} API key` : `Add your ${name} API key`}
-            detail={host ? `Sent only to ${host}` : existing ? "The new key replaces the saved one" : undefined}
-          />
-        </ItemMain>
-        <div className="flex items-center gap-3">
-          <label htmlFor="settings-proposal-key" className="sr-only">
-            {name} API key
+        <ProposalBody>
+          <ItemMain>
+            <Subject
+              tile={<ProviderAvatar providerId={providerId} name={name} />}
+              name={existing ? `Replace your ${name} API key` : `Add your ${name} API key`}
+              detail={host ? `Sent only to ${host}` : existing ? "The new key replaces the saved one" : undefined}
+            />
+          </ItemMain>
+          <label
+            htmlFor="settings-proposal-key"
+            className="flex h-9 items-center gap-2.5 rounded-(--radius-control) border border-hairline bg-surface px-3 transition-colors focus-within:border-ring focus-within:ring-3 focus-within:ring-ring/50"
+          >
+            <span className="sr-only">{name} API key</span>
+            <KeyIcon size={13} className="shrink-0 text-muted-ink" />
+            <Input
+              id="settings-proposal-key"
+              type="password"
+              className="h-auto flex-1 rounded-none border-0 bg-transparent px-0 py-0 focus-visible:ring-0 dark:bg-transparent"
+              value={key}
+              onChange={(e) => setKey(e.target.value)}
+              placeholder="Paste your API key"
+              autoComplete="off"
+              spellCheck={false}
+              autoFocus
+              disabled={busy}
+            />
           </label>
-          <KeyIcon size={13} className="shrink-0 text-muted-ink" />
-          <Input
-            id="settings-proposal-key"
-            type="password"
-            className="flex-1"
-            value={key}
-            onChange={(e) => setKey(e.target.value)}
-            placeholder="Paste your API key"
-            autoComplete="off"
-            spellCheck={false}
-            autoFocus
-            disabled={busy}
-          />
-        </div>
-        <p className="type-caption text-muted-ink">
-          It stays on this computer, encrypted with your OS keychain. The agent never sees it.
-        </p>
-        {error && (
-          <Alert variant="destructive">
-            <CircleAlertIcon />
-            <AlertDescription>{error}</AlertDescription>
-          </Alert>
-        )}
-        <div className="flex items-center justify-end gap-2">
+          {error && (
+            <Alert variant="destructive">
+              <CircleAlertIcon />
+              <AlertDescription>{error}</AlertDescription>
+            </Alert>
+          )}
+        </ProposalBody>
+        <ProposalActions
+          leading={
+            <span className="flex min-w-0 items-center gap-1.5 type-caption text-muted-ink [--text-caption-size:11px]">
+              <ShieldIcon size={12} className="shrink-0" />
+              <span className="truncate">Encrypted on this computer. The agent never sees it.</span>
+            </span>
+          }
+        >
           <Button type="button" size="sm" variant="outline" onClick={() => void onAnswer(false)} disabled={busy}>
             Cancel
           </Button>
           <Button type="submit" size="sm" disabled={busy || !key.trim()}>
+            {busy && <SpinnerIcon size={13} />}
             Save key
           </Button>
-        </div>
+        </ProposalActions>
       </form>
     </ProposalFrame>
   );
