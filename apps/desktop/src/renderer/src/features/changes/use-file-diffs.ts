@@ -14,13 +14,18 @@ export function fileStatus(diff: LoadedDiff | undefined): FileStatus | undefined
 }
 
 /** Each changed file's before and after text, loaded once for the review page and the sidebar's tree. */
-export function useFileDiffs(threadId: string | null, changes: FileChange[]): Map<string, LoadedDiff> {
+export function useFileDiffs(
+  threadId: string | null,
+  changes: FileChange[],
+  /** Changes when HEAD moves, e.g. after a commit, so the diffs load again. */
+  version = 0,
+): Map<string, LoadedDiff> {
   const [diffs, setDiffs] = useState<Map<string, LoadedDiff>>(() => new Map());
   const paths = changes.map((c) => c.path).join("\n");
   // Another edit to a file already listed changes its hunks, not its path, and should load it again.
   const edits = changes.reduce((n, c) => n + c.hunks.length, 0);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: `edits` only triggers a reload
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `edits` and `version` only trigger a reload
   useEffect(() => {
     if (!threadId || !paths) return setDiffs(new Map());
     let live = true;
@@ -34,7 +39,7 @@ export function useFileDiffs(threadId: string | null, changes: FileChange[]): Ma
     return () => {
       live = false;
     };
-  }, [threadId, paths, edits]);
+  }, [threadId, paths, edits, version]);
 
   return diffs;
 }

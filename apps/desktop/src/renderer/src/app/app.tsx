@@ -14,6 +14,7 @@ import {
   formatReview,
   type ReviewComment,
   useFileDiffs,
+  useGitState,
 } from "@/features/changes";
 import { Composer, ComposerControls, ComposerDock, useAttachments, useFileDrop } from "@/features/composer";
 import { ContextPage, ContextPanel, ContextToggle, textOf, useThreadContext } from "@/features/context-meter";
@@ -83,7 +84,8 @@ export function App() {
 
   const changes = useMemo(() => fileChanges(transcript.items), [transcript.items]);
   const changesTree = useMemo(() => buildTree(changes), [changes]);
-  const diffs = useFileDiffs(session?.threadId ?? null, changes);
+  const git = useGitState(session?.threadId ?? null, changes, transcript.running);
+  const diffs = useFileDiffs(session?.threadId ?? null, changes, git.version);
   const statuses = useMemo(
     () => new Map([...diffs].flatMap(([path, d]) => (fileStatus(d) ? [[path, fileStatus(d)!] as const] : []))),
     [diffs],
@@ -146,7 +148,14 @@ export function App() {
       }
       above={
         <>
-          <ChangesBar changes={changes} diffs={diffs} onOpen={() => setShowChanges(true)} />
+          <ChangesBar
+            changes={changes}
+            diffs={diffs}
+            git={git}
+            running={transcript.running}
+            onOpen={() => setShowChanges(true)}
+            onAskAgent={(text) => void send(text, [])}
+          />
           {contextOpen && session.contextWindow ? (
             <ContextPanel
               contextTokens={transcript.contextTokens}

@@ -27,6 +27,7 @@ import type {
   AppSettings,
   CatalogProviderSummary,
   FileDiff,
+  GitState,
   ProviderSummary,
   SessionInfo,
   ThreadContext,
@@ -87,6 +88,14 @@ export const invokes = {
   getThreadContext: returns<ThreadContext>()(z.tuple([Id])),
   /** The before and after text of a file a thread changed, given its path as the agent wrote it. */
   getFileDiff: returns<FileDiff>()(z.tuple([Id, z.string().min(1).max(4096)])),
+  /** Whether a thread's changed files (paths as the agent wrote them) are committed and pushed. */
+  getGitState: returns<GitState>()(z.tuple([Id, z.array(z.string().min(1).max(4096)).max(10_000)])),
+  /** Commits just the given changed files of a thread, in each folder's repository, with the message. */
+  commitChanges: returns<GitState>()(
+    z.tuple([Id, z.array(z.string().min(1).max(4096)).min(1).max(10_000), z.string().trim().min(1).max(10_000)]),
+  ),
+  /** Pushes the current branch of every project folder that has unpushed commits. */
+  pushChanges: returns<GitState>()(z.tuple([Id, z.array(z.string().min(1).max(4096)).max(10_000)])),
   /** Any MCP request, as every client sends it; returns the view for the request's project, or the global one. */
   mcp: returns<McpView>()(z.tuple([McpRequest])),
   /** Known servers to add; answers at once, and `mcpChanged` follows when registry results or logos arrive. */

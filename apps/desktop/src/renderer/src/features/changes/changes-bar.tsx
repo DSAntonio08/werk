@@ -1,37 +1,149 @@
-import { ChevronRightIcon, FileDiffIcon } from "lucide-react";
+import {
+  ArrowUpIcon,
+  CheckIcon,
+  ChevronRightIcon,
+  FileDiffIcon,
+  GitCommitHorizontalIcon,
+  LoaderIcon,
+  SparklesIcon,
+} from "lucide-react";
+import { type FormEvent, useState } from "react";
+import { cn } from "@/lib/utils";
 import type { FileChange } from "./file-changes";
 import { type LoadedDiff, totalStats } from "./use-file-diffs";
+import type { GitActions } from "./use-git-state";
 
-/** A strip above the composer summing up the thread's file changes; opens the diff view. */
+const ACTION =
+  "inline-flex h-6 cursor-pointer items-center gap-1 rounded-md px-2 text-muted-ink transition-colors hover:bg-surface-soft hover:text-ink disabled:cursor-not-allowed disabled:opacity-50";
+
+/** The message asking the agent to commit the thread's changes. */
+function commitRequest(changes: FileChange[]): string {
+  const files = changes.map((c) => `- ${c.path}`).join("\n");
+  return `Commit the changes you made in this thread with a clear commit message. Only commit these files:\n${files}`;
+}
+
+/**
+ * A strip above the composer summing up the thread's file changes; opens the diff view, commits the changed
+ * files, and pushes once there are commits to push.
+ */
 export function ChangesBar({
   changes,
   diffs,
+  git,
+  running,
   onOpen,
+  onAskAgent,
 }: {
   changes: FileChange[];
   diffs: Map<string, LoadedDiff>;
+  git: GitActions;
+  /** The agent is working, so its files may still change. */
+  running: boolean;
   onOpen: () => void;
+  /** Sends the agent a message, as if the user typed it. */
+  onAskAgent: (text: string) => void;
 }) {
+  const [message, setMessage] = useState<string | null>(null);
   if (changes.length === 0) return null;
   const { additions, deletions } = totalStats(changes, diffs);
+  const { state, busy } = git;
+  const committed = state !== null && state.uncommitted === 0;
+  const canCommit = state !== null && state.uncommitted > 0 && !running;
+  const canPush = state !== null && state.unpushed > 0 && state.canPush;
+
+  const submit = async (e: FormEvent) => {
+    e.preventDefault();
+    if (message?.trim() && (await git.commit(message.trim()))) setMessage(null);
+  };
+
   return (
     // A tab narrower than the composer, tucked under its top edge: the extra bottom padding and negative margin
     // run beneath the composer, which covers them.
-    <button
-      type="button"
-      onClick={onOpen}
-      className="group mx-5 -mb-[18px] flex cursor-pointer items-center gap-1.5 rounded-t-[10px] border border-hairline bg-surface px-3 pt-2 pb-[18px] text-left type-caption text-ink transition-[background-color] duration-(--duration-fast) ease-(--ease-out) hover:bg-[color-mix(in_oklab,var(--color-surface),var(--color-surface-soft)_35%)]"
-    >
-      <FileDiffIcon size={12} className="shrink-0 text-muted-ink" />
-      <span className="font-medium">
-        {changes.length} {changes.length === 1 ? "file" : "files"} changed
-      </span>
-      <span className="font-mono text-[11px] text-success-ink">+{additions}</span>
-      <span className="font-mono text-[11px] text-error-ink">−{deletions}</span>
-      <span className="ml-auto inline-flex items-center gap-0.5 text-muted-ink transition-colors group-hover:text-ink">
-        Review
-        <ChevronRightIcon size={12} />
-      </span>
-    </button>
+    <div className="mx-5 -mb-[18px] flex flex-col rounded-t-[10px] border border-hairline bg-surface pb-[18px] type-caption text-ink">
+      <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-3">
+        <button
+          type="button"
+          onClick={onOpen}
+          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 text-left"
+        >
+          <FileDiffIcon size={12} className="shrink-0 text-muted-ink" />
+          <span className="font-medium">
+            {changes.length} {changes.length === 1 ? "file" : "files"} changed
+          </span>
+          {committed ? (
+            <span className="inline-flex items-center gap-0.5 text-muted-ink">
+              <CheckIcon size={12} />
+              Committed
+            </span>
+          ) : (
+            <>
+              <span className="font-mono text-[11px] text-success-ink">+{additions}</span>
+              <span className="font-mono text-[11px] text-error-ink">−{deletions}</span>
+            </>
+          )}
+          <span className="ml-auto inline-flex items-center gap-0.5 text-muted-ink transition-colors group-hover:text-ink">
+            Review
+            <ChevronRightIcon size={12} />
+          </span>
+        </button>
+        {((canCommit && message === null) || canPush) && <span className="mx-0.5 h-3.5 w-px bg-hairline" />}
+        {canCommit && message === null && (
+          <button type="button" className={ACTION} disabled={busy !== null} onClick={() => setMessage("")}>
+            <GitCommitHorizontalIcon size={12} />
+            Commit
+          </button>
+        )}
+        {canPush && (
+          <button type="button" className={ACTION} disabled={busy !== null} onClick={() => void git.push()}>
+            {busy === "push" ? <LoaderIcon size={12} className="animate-spin" /> : <ArrowUpIcon size={12} />}
+            Push
+            <span className="text-muted-ink">{state.unpushed}</span>
+          </button>
+        )}
+      </div>
+
+      {message !== null && canCommit && (
+        <form onSubmit={submit} className="flex items-center gap-1.5 border-t border-hairline py-1.5 pr-1.5 pl-3">
+          <input
+            // biome-ignore lint/a11y/noAutofocus: opened by clicking Commit, so typing the message comes next
+            autoFocus
+            value={message}
+            onChange={(e) => setMessage(e.target.value)}
+            onKeyDown={(e) => e.key === "Escape" && setMessage(null)}
+            placeholder="Commit message"
+            aria-label="Commit message"
+            className="min-w-0 flex-1 self-center bg-transparent py-0.5 text-ink outline-none placeholder:text-muted-ink"
+          />
+          <button type="button" className={ACTION} onClick={() => setMessage(null)}>
+            Cancel
+          </button>
+          <button
+            type="button"
+            className={ACTION}
+            disabled={busy !== null}
+            title="Send the agent a message asking it to commit, writing the message itself"
+            onClick={() => {
+              onAskAgent(commitRequest(changes));
+              setMessage(null);
+            }}
+          >
+            <SparklesIcon size={12} />
+            Agent commit {state.uncommitted} {state.uncommitted === 1 ? "file" : "files"}
+          </button>
+          <button
+            type="submit"
+            disabled={!message.trim() || busy !== null}
+            className={cn(ACTION, "bg-ink text-surface hover:bg-ink/85 hover:text-surface")}
+          >
+            {busy === "commit" ? <LoaderIcon size={12} className="animate-spin" /> : <CheckIcon size={12} />}
+            Commit {state.uncommitted} {state.uncommitted === 1 ? "file" : "files"}
+          </button>
+        </form>
+      )}
+
+      {git.error && (
+        <p className="border-t border-hairline px-3 py-1.5 whitespace-pre-wrap text-error-ink">{git.error}</p>
+      )}
+    </div>
   );
 }

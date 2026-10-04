@@ -3,6 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { basename, isAbsolute, relative, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { Attachment } from "@rokura/protocol";
+import type { GitState } from "../../shared/types";
 import type { AppContext } from "../app-context";
 import { attachmentPreview, saveAttachment } from "../attachments";
 import type { Handlers } from "./register";
@@ -20,6 +21,9 @@ type ThreadHandlers = Pick<
   | "attachmentPreview"
   | "getThreadContext"
   | "getFileDiff"
+  | "getGitState"
+  | "commitChanges"
+  | "pushChanges"
 >;
 
 export function threadHandlers(ctx: AppContext): ThreadHandlers {
@@ -121,14 +125,44 @@ export function threadHandlers(ctx: AppContext): ThreadHandlers {
       return { ...context, pricing: ctx.pricing(threadId) };
     },
 
+    async getGitState(threadId, paths) {
+      return gitState(threadFolders(threadId), paths);
+    },
+
+    async commitChanges(threadId, paths, message) {
+      const folders = threadFolders(threadId);
+      const byRoot = groupByRoot(folders, paths);
+      let committed = false;
+      for (const [root, rels] of byRoot) {
+        if (!(await isRepo(root))) continue;
+        // `add -A` stages deletions too; --ignore-errors skips paths git doesn't know and that no longer exist.
+        await git(root, ["add", "-A", "--ignore-errors", "--", ...rels]).catch(() => undefined);
+        const staged = (await git(root, ["diff", "--cached", "--name-only", "--", ...rels])).trim();
+        if (!staged) continue;
+        // A pathspec commits only these files, leaving anything else the user staged alone.
+        await git(root, ["commit", "-m", message, "--", ...staged.split("\n")]);
+        committed = true;
+      }
+      if (!committed) throw new Error("There is nothing to commit.");
+      return gitState(folders, paths);
+    },
+
+    async pushChanges(threadId, paths) {
+      const folders = threadFolders(threadId);
+      for (const f of folders) {
+        if (!(await isRepo(f.path)) || (await unpushed(f.path)) === 0) continue;
+        if (await hasUpstream(f.path)) await git(f.path, ["push"]);
+        else {
+          const remote = (await git(f.path, ["remote"])).split("\n")[0]?.trim();
+          if (!remote) throw new Error(`${f.name} has no remote to push to.`);
+          await git(f.path, ["push", "-u", remote, "HEAD"]);
+        }
+      }
+      return gitState(folders, paths);
+    },
+
     async getFileDiff(threadId, path) {
-      const meta = store.thread(threadId);
-      const project = meta && store.project(meta.projectId);
-      if (!project) throw new Error("Thread not found.");
-      const file = locateFile(
-        project.artifacts.map((a) => ({ name: a.name, path: a.path })),
-        path,
-      );
+      const file = locateFile(threadFolders(threadId), path);
       if (!file) throw new Error(`${path} is outside the project's folders.`);
       const modified = existsSync(file.absolute) ? readFileSync(file.absolute, "utf8") : "";
       const original = await gitHead(file.root, file.absolute);
@@ -140,6 +174,79 @@ export function threadHandlers(ctx: AppContext): ThreadHandlers {
       return attachmentPreview(store.attachmentsDir(threadId), id);
     },
   };
+
+  function threadFolders(threadId: string): Folder[] {
+    const meta = store.thread(threadId);
+    const project = meta && store.project(meta.projectId);
+    if (!project) throw new Error("Thread not found.");
+    return project.artifacts.filter((a) => a.kind === "folder").map((a) => ({ name: a.name, path: a.path }));
+  }
+}
+
+type Folder = { name: string; path: string };
+
+/** git in a folder, with failures carrying git's own message. */
+async function git(cwd: string, args: string[]): Promise<string> {
+  try {
+    const { stdout } = await exec("git", args, { cwd, maxBuffer: 20 * 1024 * 1024 });
+    return stdout;
+  } catch (err) {
+    const e = err as { stderr?: string; message: string };
+    throw new Error(e.stderr?.trim() || e.message);
+  }
+}
+
+const isRepo = (root: string) =>
+  git(root, ["rev-parse", "--is-inside-work-tree"]).then(
+    () => true,
+    () => false,
+  );
+
+const hasUpstream = (root: string) =>
+  git(root, ["rev-parse", "--abbrev-ref", "@{u}"]).then(
+    () => true,
+    () => false,
+  );
+
+/** Commits on HEAD its upstream lacks, or, without one, that no remote branch has. */
+async function unpushed(root: string): Promise<number> {
+  try {
+    const range = (await hasUpstream(root)) ? ["@{u}..HEAD"] : ["HEAD", "--not", "--remotes"];
+    return Number((await git(root, ["rev-list", "--count", ...range])).trim()) || 0;
+  } catch {
+    return 0; // No commits yet.
+  }
+}
+
+/** The thread's paths as git paths, grouped by the folder they are in. */
+function groupByRoot(folders: Folder[], paths: string[]): Map<string, string[]> {
+  const byRoot = new Map<string, string[]>();
+  for (const path of paths) {
+    const file = locateFile(folders, path);
+    if (!file) continue;
+    const rel = relative(file.root, file.absolute).split("\\").join("/");
+    byRoot.set(file.root, [...(byRoot.get(file.root) ?? []), rel]);
+  }
+  return byRoot;
+}
+
+async function gitState(folders: Folder[], paths: string[]): Promise<GitState> {
+  let uncommitted = 0;
+  for (const [root, rels] of groupByRoot(folders, paths)) {
+    if (!(await isRepo(root))) continue;
+    const out = await git(root, ["status", "--porcelain", "--untracked-files=all", "--", ...rels]).catch(() => "");
+    uncommitted += out.split("\n").filter(Boolean).length;
+  }
+  let ahead = 0;
+  let canPush = false;
+  for (const f of folders) {
+    if (!(await isRepo(f.path))) continue;
+    const n = await unpushed(f.path);
+    if (n === 0) continue;
+    ahead += n;
+    if ((await git(f.path, ["remote"]).catch(() => "")).trim()) canPush = true;
+  }
+  return { uncommitted, unpushed: ahead, canPush };
 }
 
 /** Turns can run for minutes, so the IPC call doesn't wait for them; progress arrives as events. */

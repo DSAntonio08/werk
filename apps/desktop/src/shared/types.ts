@@ -95,6 +95,16 @@ export interface FileDiff {
   deletions: number;
 }
 
+/** Where a thread's changed files stand in git, across the project's folders. */
+export interface GitState {
+  /** Changed files that differ from HEAD, so a commit has something to take. */
+  uncommitted: number;
+  /** Commits on the current branches that no remote has yet. */
+  unpushed: number;
+  /** Whether a folder with unpushed commits has a remote to push to. */
+  canPush: boolean;
+}
+
 export interface ThreadContext {
   system: string;
   tools: { name: string; description: string; schema: unknown }[];
