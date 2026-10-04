@@ -191,7 +191,7 @@ export class Session {
   private async modelStep(signal: AbortSignal, usage: Usage): Promise<PendingCall[]> {
     const result = streamText({
       model: this.opts.model,
-      providerOptions: this.opts.providerOptions,
+      providerOptions: withCacheKey(this.opts.providerOptions, this.id),
       system: this.systemPrompt,
       messages: this.opts.readAttachment
         ? await resolveAttachments(this.messages, this.opts.readAttachment)
@@ -226,6 +226,12 @@ export class Session {
               type: "context.updated",
               contextTokens: input + output,
               breakdown: contextBreakdown(this.promptSizes ?? { system: 0, rules: 0 }, this.messages, input, output),
+              step: {
+                inputTokens: input,
+                outputTokens: output,
+                cacheReadTokens: part.totalUsage.inputTokenDetails?.cacheReadTokens ?? 0,
+                cacheWriteTokens: part.totalUsage.inputTokenDetails?.cacheWriteTokens ?? 0,
+              },
             });
           }
           break;
@@ -355,4 +361,12 @@ function failure(message: string): ToolResult {
 function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
   return typeof err === "string" ? err : JSON.stringify(err);
+}
+
+/**
+ * OpenAI caches long prompts by itself, but spreads requests over machines; a per-thread key keeps a thread's calls on the
+ * machine that holds its cache. Options are keyed by provider, so other providers ignore it.
+ */
+function withCacheKey(options: ProviderOptions | undefined, threadId: string): ProviderOptions {
+  return { ...options, openai: { promptCacheKey: threadId, ...options?.openai } };
 }

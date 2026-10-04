@@ -23,7 +23,14 @@ import {
   SettingsUpdate,
 } from "./inputs";
 import type { invokeChannels, pushChannels } from "./ipc-channels";
-import type { AppSettings, CatalogProviderSummary, ProviderSummary, SessionInfo, Workspace } from "./types";
+import type {
+  AppSettings,
+  CatalogProviderSummary,
+  ProviderSummary,
+  SessionInfo,
+  ThreadContext,
+  Workspace,
+} from "./types";
 
 /**
  * The renderer <-> main contract. Each entry is one `ipcRenderer.invoke` call on the channel of
@@ -73,6 +80,8 @@ export const invokes = {
   sendMessage: returns()(z.tuple([MessageInput])),
   /** A small data URL of an attached image in a thread, or null when it can't be shown. */
   attachmentPreview: returns<string | null>()(z.tuple([Id, Attachment.shape.id])),
+  /** The system prompt, tool definitions and messages the model works from in a thread. */
+  getThreadContext: returns<ThreadContext>()(z.tuple([Id])),
   /** Any MCP request, as every client sends it; returns the view for the request's project, or the global one. */
   mcp: returns<McpView>()(z.tuple([McpRequest])),
   /** Known servers to add; answers at once, and `mcpChanged` follows when registry results or logos arrive. */

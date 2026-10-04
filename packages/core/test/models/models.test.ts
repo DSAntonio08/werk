@@ -116,7 +116,9 @@ test("resolveModel maps effort to provider options and explains missing keys", (
   const catalog = snapshotCatalog();
   const claude = configFromCatalog(catalog, "anthropic", "claude-sonnet-5-5")!;
   const resolved = resolveModel({ ...claude, effort: "high" }, { providers: { anthropic: "k" } }, {});
-  assert.deepEqual(resolved.providerOptions, { anthropic: { effort: "high", thinking: { type: "adaptive" } } });
+  assert.deepEqual(resolved.providerOptions, {
+    anthropic: { cacheControl: { type: "ephemeral" }, effort: "high", thinking: { type: "adaptive" } },
+  });
   assert.equal(resolved.label, "Anthropic: Claude Sonnet 5.5");
 
   const gpt = configFromCatalog(catalog, "openai", "gpt-5.5")!;

@@ -14,6 +14,7 @@ export function Titlebar({
   projectSettingsName,
   project,
   threadTitle,
+  showingContext = false,
   onShowSidebar,
   onEditProject,
   onNewThread,
@@ -27,6 +28,8 @@ export function Titlebar({
   projectSettingsName: string | undefined;
   project: Project | undefined;
   threadTitle: string | undefined;
+  /** The thread's context page is open, so the breadcrumb gains a "Context" step. */
+  showingContext?: boolean;
   onShowSidebar: () => void;
   onEditProject: () => void;
   onNewThread: () => void;
@@ -78,7 +81,17 @@ export function Titlebar({
               <BreadcrumbText>{project.name}</BreadcrumbText>
             </button>
             <BreadcrumbSeparator />
-            <BreadcrumbCurrent>{threadTitle ?? "New thread"}</BreadcrumbCurrent>
+            {showingContext ? (
+              <>
+                <span className={BREADCRUMB_ITEM}>
+                  <BreadcrumbText>{threadTitle ?? "New thread"}</BreadcrumbText>
+                </span>
+                <BreadcrumbSeparator />
+                <BreadcrumbCurrent>Context</BreadcrumbCurrent>
+              </>
+            ) : (
+              <BreadcrumbCurrent>{threadTitle ?? "New thread"}</BreadcrumbCurrent>
+            )}
           </Breadcrumb>
         )
       )}

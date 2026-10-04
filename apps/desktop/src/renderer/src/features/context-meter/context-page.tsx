@@ -1,0 +1,620 @@
+import type { StepUsage } from "@rokura/protocol";
+import type { ContextMessage, ModelPricing, ThreadContext } from "@shared/types";
+import { createContext, type ReactNode, type SyntheticEvent, useContext, useMemo, useState } from "react";
+import { CodeBlock, CodePre, languageFor } from "@/components/code-block";
+import { InfoHint } from "@/components/info-hint";
+import { Page, PageBody, PageDescription, PageHeader, PageTitle } from "@/components/page";
+import { EditDiff, editStrings, FileExcerpt } from "@/features/transcript";
+import { cn } from "@/lib/utils";
+import type { Step, Turn } from "./use-thread-context";
+
+type Part = Exclude<ContextMessage["content"], string>[number];
+
+function json(value: unknown): string {
+  return JSON.stringify(value, null, 2) ?? "";
+}
+
+/**
+ * Renders a <details> body only once it has been opened. React renders closed <details> content anyway,
+ * and every step holds the whole conversation with highlighted code, so eager rendering made switching messages slow.
+ */
+function useOpened(initiallyOpen = false) {
+  const [opened, setOpened] = useState(initiallyOpen);
+  const onToggle = (e: SyntheticEvent<HTMLDetailsElement>) => {
+    if (e.currentTarget.open) setOpened(true);
+  };
+  return [opened, onToggle] as const;
+}
+
+/** Character counts measured once per context, so each step's sizes are a subtraction instead of re-serializing. */
+interface Sizes {
+  system: number;
+  tools: number;
+  /** `before[i]` is the characters of messages 0..i-1. */
+  before: number[];
+}
+
+function measure(context: ThreadContext): Sizes {
+  const before = [0];
+  for (const m of context.messages) {
+    before.push(before.at(-1)! + (typeof m.content === "string" ? m.content.length : json(m.content).length));
+  }
+  return { system: context.system.length, tools: json(context.tools).length, before };
+}
+
+const SizesContext = createContext<Sizes>({ system: 0, tools: 0, before: [0] });
+
+/** Everything the model saw for the selected turn: each model call and the context it was sent. */
+export function ContextPage({
+  context,
+  error,
+  turn,
+  usageIndex,
+}: {
+  context: ThreadContext | null;
+  error: string | null;
+  turn: Turn | undefined;
+  /** Index of the selected turn in `context.usage`. */
+  usageIndex: number;
+}) {
+  const sizes = useMemo(() => (context ? measure(context) : null), [context]);
+  const usage = context?.usage[usageIndex];
+  const inputs = useMemo(() => (context ? callInputs(context.messages) : new Map<string, unknown>()), [context]);
+  return (
+    <Page wide>
+      <PageBody>
+        <PageHeader>
+          <PageTitle>Context</PageTitle>
+          <PageDescription>
+            What the model was sent for this message: the system prompt, tools and conversation behind each step.
+          </PageDescription>
+        </PageHeader>
+
+        {error ? (
+          <p className="type-small text-error-ink">{error}</p>
+        ) : !context ? (
+          <p className="type-small text-muted-ink">Loading…</p>
+        ) : !turn ? (
+          <p className="type-small text-muted-ink">No messages yet.</p>
+        ) : (
+          <CallInputs.Provider value={inputs}>
+            <SizesContext.Provider value={sizes!}>
+              <div className="flex min-w-0 flex-col gap-3">
+                <TurnCost threadUsage={context.usage} turnIndex={usageIndex} pricing={context.pricing} />
+                {turn.steps.length === 0 && (
+                  <p className="type-small text-muted-ink">The agent hasn't answered this message yet.</p>
+                )}
+                {turn.steps.map((step, i) => (
+                  <StepView
+                    key={step.reply}
+                    number={i + 1}
+                    step={step}
+                    previous={turn.steps[i - 1]}
+                    turnStart={turn.user}
+                    context={context}
+                    usage={usage?.[i] ?? null}
+                  />
+                ))}
+              </div>
+            </SizesContext.Provider>
+          </CallInputs.Provider>
+        )}
+      </PageBody>
+    </Page>
+  );
+}
+
+/** Rough token count from characters, the same ~4 chars per token the context meter assumes. */
+function tokens(chars: number): number {
+  return Math.round(chars / 4);
+}
+
+function compact(n: number): string {
+  if (n < 1000) return String(n);
+  const k = n / 1000;
+  return `${k >= 100 ? Math.round(k) : Math.round(k * 10) / 10}K`;
+}
+
+const BAR = [
+  { key: "system", label: "System prompt", color: "bg-[#8d8d8d]" },
+  { key: "tools", label: "Tools", color: "bg-[#7a4ea3]" },
+  { key: "history", label: "Earlier messages", color: "bg-[#cbb6ff]" },
+  { key: "fresh", label: "New in this step", color: "bg-[#3d86d9]" },
+] as const;
+
+function StepView({
+  number,
+  step,
+  previous,
+  turnStart,
+  context,
+  usage,
+}: {
+  number: number;
+  step: Step;
+  /** The reply of the step before this one in the turn, if any. */
+  previous: Step | undefined;
+  /** Index of the user message that started the turn. */
+  turnStart: number;
+  context: ThreadContext;
+  usage: StepUsage | null;
+}) {
+  const reply = context.messages[step.reply];
+  // What this call added on top of the one before: the user message for the first step, tool results after that.
+  const freshFrom = previous ? previous.reply + 1 : turnStart;
+  const history = context.messages.slice(0, freshFrom);
+  const fresh = context.messages.slice(freshFrom, step.reply);
+  const chars = useContext(SizesContext);
+  const [opened, onToggle] = useOpened();
+
+  const sizes = {
+    system: tokens(chars.system),
+    tools: tokens(chars.tools),
+    history: tokens(chars.before[freshFrom]!),
+    fresh: tokens(chars.before[step.reply]! - chars.before[freshFrom]!),
+  };
+  const total = sizes.system + sizes.tools + sizes.history + sizes.fresh;
+  const calls = reply && typeof reply.content !== "string" ? reply.content.filter((p) => p.type === "tool-call") : [];
+
+  return (
+    <details className="group rounded-[12px] border border-hairline bg-surface" onToggle={onToggle}>
+      <summary className="flex cursor-pointer list-none flex-col gap-2 px-4 py-3 [&::-webkit-details-marker]:hidden">
+        <div className="flex items-baseline justify-between gap-3">
+          <span className="flex min-w-0 items-baseline gap-2">
+            <span className="text-muted-ink transition-transform group-open:rotate-90">›</span>
+            <span className="type-body-strong text-ink">Step {number}</span>
+            <span className="truncate type-caption text-muted-ink">
+              {calls.length ? `called ${calls.map((c) => String(c.toolName)).join(", ")}` : "answered"}
+            </span>
+          </span>
+          <span className="flex shrink-0 items-baseline gap-2 type-caption text-muted-ink tabular-nums">
+            {usage && <CacheBadge usage={usage} />}
+            {usage && context.pricing && <span>{usd(stepCost(usage, context.pricing).total)} ·</span>}
+            {usage
+              ? `${usage.inputTokens.toLocaleString()} in · ${usage.outputTokens.toLocaleString()} out`
+              : `~${compact(total)} tokens`}
+          </span>
+        </div>
+        <div className="flex h-1.5 gap-px overflow-hidden rounded-(--radius-pill) bg-surface-card" aria-hidden>
+          {BAR.map((b) =>
+            sizes[b.key] > 0 ? (
+              <div
+                key={b.key}
+                className={cn("h-full min-w-0.5", b.color)}
+                style={{ width: `${(sizes[b.key] / Math.max(total, 1)) * 100}%` }}
+                title={`${b.label}: ~${compact(sizes[b.key])}`}
+              />
+            ) : null,
+          )}
+        </div>
+      </summary>
+
+      {opened && (
+        <div className="flex flex-col gap-2 border-hairline-soft border-t p-4">
+          <Collapsible color={BAR[0].color} title="System prompt" meta={`~${compact(sizes.system)}`}>
+            <CodePre>{context.system}</CodePre>
+          </Collapsible>
+          <Collapsible color={BAR[1].color} title="Tools" meta={`${context.tools.length} · ~${compact(sizes.tools)}`}>
+            <div className="flex flex-col gap-1">
+              {context.tools.map((t) => (
+                <ToolDetails key={t.name} tool={t} />
+              ))}
+            </div>
+          </Collapsible>
+          {history.length > 0 && (
+            <Collapsible
+              color={BAR[2].color}
+              title={previous ? "Same as the previous step" : "Earlier conversation"}
+              meta={`${history.length} messages · ~${compact(sizes.history)}`}
+            >
+              <Messages messages={history} />
+            </Collapsible>
+          )}
+          <Collapsible
+            open
+            color={BAR[3].color}
+            title={previous ? "New: tool results" : "New: your message"}
+            meta={`${fresh.length} · ~${compact(sizes.fresh)}`}
+          >
+            <Messages messages={fresh} />
+          </Collapsible>
+          {reply && (
+            <Collapsible open title="Model response">
+              <MessageView message={reply} />
+            </Collapsible>
+          )}
+        </div>
+      )}
+    </details>
+  );
+}
+
+function Collapsible({
+  title,
+  meta,
+  color,
+  open,
+  children,
+}: {
+  title: string;
+  meta?: string;
+  color?: string;
+  open?: boolean;
+  children: ReactNode;
+}) {
+  const [opened, onToggle] = useOpened(open);
+  return (
+    <details open={open} onToggle={onToggle} className="group/c rounded-(--radius-control) border border-hairline-soft">
+      <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2 type-small [&::-webkit-details-marker]:hidden">
+        <span className="text-muted-ink transition-transform group-open/c:rotate-90">›</span>
+        {color && <span className={cn("size-2.5 shrink-0 rounded-[3px]", color)} />}
+        <span className="text-ink">{title}</span>
+        {meta && <span className="ml-auto type-caption text-muted-ink tabular-nums">{meta}</span>}
+      </summary>
+      {opened && <div className="px-3 pb-3">{children}</div>}
+    </details>
+  );
+}
+
+function ToolDetails({ tool }: { tool: ThreadContext["tools"][number] }) {
+  const [opened, onToggle] = useOpened();
+  return (
+    <details onToggle={onToggle} className="rounded-(--radius-control) border border-hairline-soft px-3 py-1.5">
+      <summary className="cursor-pointer type-small text-ink">{tool.name}</summary>
+      {opened && (
+        <>
+          <p className="my-2 type-caption whitespace-pre-wrap text-body">{tool.description}</p>
+          <CodePre>{json(tool.schema)}</CodePre>
+        </>
+      )}
+    </details>
+  );
+}
+
+function Messages({ messages }: { messages: ContextMessage[] }) {
+  return (
+    <div className="flex flex-col gap-2">
+      {messages.map((m, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: messages have no ids and never reorder
+        <MessageView key={i} message={m} />
+      ))}
+    </div>
+  );
+}
+
+/** Tool call inputs by call id, so a tool result can say what it was for (e.g. the file it read). */
+const CallInputs = createContext<Map<string, unknown>>(new Map());
+
+function callInputs(messages: ContextMessage[]): Map<string, unknown> {
+  const map = new Map<string, unknown>();
+  for (const m of messages) {
+    if (typeof m.content === "string") continue;
+    for (const p of m.content) if (p.type === "tool-call") map.set(String(p.toolCallId), p.input);
+  }
+  return map;
+}
+
+/** The most telling argument of a call in one line, e.g. a path or command; else the arguments compactly. */
+function argSummary(input: unknown): string {
+  if (!input || typeof input !== "object") return input === undefined ? "" : String(input);
+  const o = input as Record<string, unknown>;
+  for (const key of ["path", "command", "pattern", "query", "name", "id", "url"]) {
+    if (typeof o[key] === "string" && o[key]) return o[key] as string;
+  }
+  const text = JSON.stringify(input);
+  return text === "{}" ? "" : text;
+}
+
+function resultText(output: unknown): string {
+  const o = output as { value?: unknown; reason?: unknown } | undefined;
+  if (o && typeof o.value === "string") return o.value;
+  if (o && typeof o.reason === "string") return o.reason;
+  return json(output);
+}
+
+function MessageView({ message }: { message: ContextMessage }) {
+  const parts: Part[] =
+    typeof message.content === "string" ? [{ type: "text", text: message.content }] : message.content;
+  const shown = parts.filter((p) => !((p.type === "text" || p.type === "reasoning") && !String(p.text ?? "").trim()));
+  return (
+    <div className="flex flex-col gap-1">
+      {shown.map((part, i) => (
+        // biome-ignore lint/suspicious/noArrayIndexKey: parts have no ids and never reorder
+        <PartView key={i} role={message.role} part={part} />
+      ))}
+    </div>
+  );
+}
+
+/** One line that opens to show the full content. */
+function Row({
+  icon,
+  title,
+  detail,
+  meta,
+  children,
+}: {
+  icon: string;
+  title: string;
+  detail?: string;
+  meta?: string;
+  children: ReactNode;
+}) {
+  const [opened, onToggle] = useOpened();
+  return (
+    <details onToggle={onToggle} className="group/r rounded-(--radius-xs)">
+      <summary className="flex cursor-pointer list-none items-center gap-2 rounded-(--radius-xs) px-1.5 py-1 type-small hover:bg-surface-soft [&::-webkit-details-marker]:hidden">
+        <span className="w-3 shrink-0 text-center text-muted-ink">{icon}</span>
+        <span className="shrink-0 text-ink">{title}</span>
+        {detail && <span className="min-w-0 truncate font-mono type-caption text-muted-ink">{detail}</span>}
+        {meta && <span className="ml-auto shrink-0 type-caption text-muted-soft tabular-nums">{meta}</span>}
+      </summary>
+      {opened && <div className="py-1.5 pl-6">{children}</div>}
+    </details>
+  );
+}
+
+function PartView({ role, part }: { role: ContextMessage["role"]; part: Part }) {
+  const inputs = useContext(CallInputs);
+  switch (part.type) {
+    case "text":
+    case "reasoning": {
+      const text = String(part.text ?? "");
+      const who =
+        part.type === "reasoning" ? "Thinking" : role === "user" ? "You" : role === "assistant" ? "Agent" : role;
+      return (
+        <Row icon={role === "user" ? "›" : "✦"} title={who} detail={text.replace(/\s+/g, " ").slice(0, 200)}>
+          <p className="m-0 type-small whitespace-pre-wrap text-body">{text}</p>
+        </Row>
+      );
+    }
+    case "tool-call":
+      return (
+        <Row icon="→" title={String(part.toolName)} detail={argSummary(part.input)}>
+          <ToolBody tool={String(part.toolName)} input={part.input} output="" fallback={json(part.input)} />
+        </Row>
+      );
+    case "tool-result": {
+      const text = resultText(part.output);
+      const lines = text.split("\n").length;
+      return (
+        <Row
+          icon="←"
+          title={String(part.toolName)}
+          detail={argSummary(inputs.get(String(part.toolCallId)))}
+          meta={`${lines} ${lines === 1 ? "line" : "lines"} · ~${compact(tokens(text.length))}`}
+        >
+          <ToolBody
+            tool={String(part.toolName)}
+            input={inputs.get(String(part.toolCallId))}
+            output={text}
+            fallback={text}
+          />
+        </Row>
+      );
+    }
+    default:
+      return (
+        <Row icon="·" title={part.type}>
+          <CodePre>{json(part)}</CodePre>
+        </Row>
+      );
+  }
+}
+
+/** A tool's content the way the transcript shows it: edits as a diff, reads and writes as highlighted code. */
+function ToolBody({
+  tool,
+  input,
+  output,
+  fallback,
+}: {
+  tool: string;
+  input: unknown;
+  output: string;
+  fallback: string;
+}) {
+  const edit = tool === "edit_file" ? editStrings(input) : null;
+  if (edit) return <EditDiff input={edit} output={output} />;
+  if (tool === "read_file" && output) return <FileExcerpt output={output} path={argSummary(input)} />;
+  const o = input as { path?: unknown; content?: unknown } | undefined;
+  if (tool === "write_file" && typeof o?.content === "string") {
+    return (
+      <div>
+        <CodeBlock code={o.content} language={languageFor(String(o.path ?? ""))} startingLineNumber={1} />
+        {output && <p className="mt-1.5 type-caption text-muted-ink">{output}</p>}
+      </div>
+    );
+  }
+  return <CodePre>{fallback}</CodePre>;
+}
+
+function cacheParts(u: StepUsage) {
+  return {
+    cacheReadTokens: u.cacheReadTokens,
+    cacheWriteTokens: u.cacheWriteTokens,
+    uncached: Math.max(u.inputTokens - u.cacheReadTokens - u.cacheWriteTokens, 0),
+  };
+}
+
+function cachedShare(u: StepUsage): number {
+  return u.inputTokens > 0 ? Math.round((u.cacheReadTokens / u.inputTokens) * 100) : 0;
+}
+
+/** A quiet label for the step: reads get a soft green, a first write is just "cached for next time", nothing otherwise. */
+function CacheBadge({ usage }: { usage: StepUsage }) {
+  const pct = cachedShare(usage);
+  if (pct > 0) {
+    return (
+      <span className="rounded-(--radius-pill) bg-success-soft px-1.5 py-px font-medium text-success-ink">
+        {pct}% from cache
+      </span>
+    );
+  }
+  if (usage.cacheWriteTokens > 0) return <span>saved to cache</span>;
+  return null;
+}
+
+interface Cost {
+  input: number;
+  cacheRead: number;
+  cacheWrite: number;
+  output: number;
+  total: number;
+  /** Cache prices weren't listed, so cached tokens are priced as regular input. */
+  estimated: boolean;
+}
+
+/** A model call's cost in USD, from per-million-token prices. */
+function stepCost(u: StepUsage, p: ModelPricing): Cost {
+  const { cacheReadTokens: read, cacheWriteTokens: write, uncached } = cacheParts(u);
+  const cost = {
+    input: (uncached * p.input) / 1e6,
+    cacheRead: (read * (p.cacheRead ?? p.input)) / 1e6,
+    cacheWrite: (write * (p.cacheWrite ?? p.input)) / 1e6,
+    output: (u.outputTokens * p.output) / 1e6,
+  };
+  return {
+    ...cost,
+    total: cost.input + cost.cacheRead + cost.cacheWrite + cost.output,
+    estimated: (read > 0 && p.cacheRead === undefined) || (write > 0 && p.cacheWrite === undefined),
+  };
+}
+
+/** Dollars at a precision that still shows small amounts: $0.0001, $0.083, $2.28. */
+function usd(n: number): string {
+  if (n === 0) return "$0";
+  if (n < 0.0001) return "<$0.0001";
+  if (n < 0.01) return `$${n.toFixed(4)}`;
+  return `$${n.toFixed(n < 1 ? 3 : 2)}`;
+}
+
+/** Per-million rates without trailing zeros, e.g. $0.5 or $15. */
+function rate(n: number): string {
+  return `$${Number(n.toFixed(4))}`;
+}
+
+const COST = [
+  { key: "input", label: "Input", color: "bg-[#c9c4bb]" },
+  { key: "cacheRead", label: "Cache reads", color: "bg-[#3c8f55]" },
+  { key: "cacheWrite", label: "Cache writes", color: "bg-[#d98a3d]" },
+  { key: "output", label: "Output", color: "bg-[#3d86d9]" },
+] as const;
+
+/** The model's list prices, shown on hover. */
+function Rates({ pricing }: { pricing: ModelPricing }) {
+  const rows = [
+    ["Input", pricing.input],
+    ["Cache reads", pricing.cacheRead],
+    ["Cache writes", pricing.cacheWrite],
+    ["Output", pricing.output],
+  ] as const;
+  return (
+    <div className="flex flex-col gap-1 py-0.5">
+      <span className="font-medium">{pricing.modelName} · per 1M tokens</span>
+      <div className="grid grid-cols-[auto_auto] gap-x-4 gap-y-0.5 tabular-nums">
+        {rows.map(([label, value]) => (
+          <span key={label} className="contents">
+            <span className="opacity-70">{label}</span>
+            <span className="text-right">{value === undefined ? "not listed" : rate(value)}</span>
+          </span>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function sumCosts(usage: (StepUsage | null)[], pricing: ModelPricing) {
+  const costs = usage.filter((u): u is StepUsage => u !== null).map((u) => stepCost(u, pricing));
+  const parts = Object.fromEntries(COST.map((c) => [c.key, costs.reduce((n, x) => n + x[c.key], 0)])) as Record<
+    (typeof COST)[number]["key"],
+    number
+  >;
+  return {
+    calls: costs.length,
+    parts,
+    total: costs.reduce((n, c) => n + c.total, 0),
+    estimated: costs.some((c) => c.estimated),
+  };
+}
+
+const ESTIMATE_NOTE = "Estimate: cache prices aren't listed, so cached tokens are counted at the input rate";
+
+function Figure({ label, value, strong }: { label: string; value: ReturnType<typeof sumCosts>; strong?: boolean }) {
+  return (
+    <div className="flex flex-col gap-0.5" title={value.estimated ? ESTIMATE_NOTE : undefined}>
+      <span className="type-caption text-muted-ink">{label}</span>
+      <span className={cn("tabular-nums", strong ? "type-body-strong text-ink" : "type-body text-body")}>
+        {value.estimated ? "~" : ""}
+        {usd(value.total)}
+      </span>
+    </div>
+  );
+}
+
+/** What this message cost, what the thread had cost by the end of it, and the thread's total so far. */
+function TurnCost({
+  threadUsage,
+  turnIndex,
+  pricing,
+}: {
+  /** Usage of every turn in the thread, in order. */
+  threadUsage: (StepUsage | null)[][];
+  /** Index of the selected turn in `threadUsage`. */
+  turnIndex: number;
+  pricing: ModelPricing | null;
+}) {
+  const turnUsage = threadUsage[turnIndex] ?? [];
+  if (!turnUsage.some((u) => u !== null)) {
+    return (
+      <p className="type-caption text-muted-ink">
+        Cost isn't available for this message; usage is recorded for messages sent from now on.
+      </p>
+    );
+  }
+  if (!pricing) {
+    return (
+      <p className="type-caption text-muted-ink">Cost isn't available: the catalog has no prices for this model.</p>
+    );
+  }
+  const message = sumCosts(turnUsage, pricing);
+  const upTo = sumCosts(threadUsage.slice(0, turnIndex + 1).flat(), pricing);
+  const thread = sumCosts(threadUsage.flat(), pricing);
+  const isLast = turnIndex >= threadUsage.length - 1;
+  const shown = COST.filter((c) => message.parts[c.key] > 0);
+  return (
+    <section className="flex flex-col gap-3 rounded-[12px] border border-hairline bg-surface px-4 py-3">
+      <div className="flex items-center gap-1">
+        <span className="type-body-strong text-ink">Cost</span>
+        <InfoHint size={13}>
+          <Rates pricing={pricing} />
+        </InfoHint>
+      </div>
+      <div className="grid grid-cols-3 gap-4">
+        <Figure label="This message" value={message} strong />
+        {/* On the latest message, the running total is the thread total, so skip the repeat. */}
+        {!isLast && <Figure label="Thread up to here" value={upTo} />}
+        <Figure label="Thread total" value={thread} />
+      </div>
+      <div className="flex flex-col gap-1.5">
+        <div className="flex h-1 gap-px overflow-hidden rounded-(--radius-pill) bg-surface-card opacity-70" aria-hidden>
+          {shown.map((c) => (
+            <div
+              key={c.key}
+              className={cn("h-full min-w-0.5", c.color)}
+              style={{ width: `${(message.parts[c.key] / Math.max(message.total, Number.EPSILON)) * 100}%` }}
+            />
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-x-3 type-caption text-muted-ink tabular-nums">
+          {shown.map((c) => (
+            <span key={c.key} className="inline-flex items-center gap-1.5">
+              <span className={cn("size-1.5 rounded-full opacity-70", c.color)} />
+              {c.label} {usd(message.parts[c.key])}
+            </span>
+          ))}
+        </div>
+      </div>
+    </section>
+  );
+}

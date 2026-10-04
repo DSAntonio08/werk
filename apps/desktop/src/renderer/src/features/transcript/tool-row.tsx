@@ -62,10 +62,46 @@ export function ToolRow({ item }: { item: Extract<Item, { kind: "tool" }> }) {
         <FileExcerpt output={item.output} path={toolCallSubject(item.input) ?? ""} />
       ) : item.tool === "list_files" && item.status === "ok" ? (
         <FileTree className={RESULT_MARGIN} output={item.output} />
+      ) : item.tool === "edit_file" && item.status === "ok" && editStrings(item.input) ? (
+        <EditDiff input={editStrings(item.input)!} output={item.output} />
       ) : (
         <CodePre className={RESULT_MARGIN}>{item.output || JSON.stringify(item.input, null, 2)}</CodePre>
       )}
     </details>
+  );
+}
+
+export function editStrings(input: unknown): { oldString: string; newString: string } | null {
+  if (!input || typeof input !== "object") return null;
+  const { old_string, new_string } = input as Record<string, unknown>;
+  if (typeof old_string !== "string" || typeof new_string !== "string") return null;
+  return { oldString: old_string, newString: new_string };
+}
+
+/** The removed and added text of an edit_file call, shown as -/+ lines. */
+export function EditDiff({ input, output }: { input: { oldString: string; newString: string }; output: string }) {
+  const rows = [
+    ...input.oldString.split("\n").map((text) => ({ sign: "-", text })),
+    ...(input.newString === "" ? [] : input.newString.split("\n").map((text) => ({ sign: "+", text }))),
+  ];
+  return (
+    <div>
+      <CodePre className={cn(RESULT_MARGIN, "px-0 whitespace-pre")}>
+        {rows.map((row, i) => (
+          <div
+            // biome-ignore lint/suspicious/noArrayIndexKey: static list of lines
+            key={i}
+            className={cn(
+              "px-3.5",
+              row.sign === "-" ? "bg-error-soft text-error-ink" : "bg-success-soft text-success-ink",
+            )}
+          >
+            {row.sign} {row.text}
+          </div>
+        ))}
+      </CodePre>
+      {output && <p className={cn(RESULT_MARGIN, "type-caption text-muted-ink")}>{output}</p>}
+    </div>
   );
 }
 

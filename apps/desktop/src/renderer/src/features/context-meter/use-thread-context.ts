@@ -1,0 +1,56 @@
+import type { ContextMessage, ThreadContext } from "@shared/types";
+import { useEffect, useMemo, useState } from "react";
+
+export interface Step {
+  /** Index in `messages` of the assistant message this model call produced. */
+  reply: number;
+}
+
+export interface Turn {
+  /** Index in `messages` of the user message that started the turn. */
+  user: number;
+  steps: Step[];
+}
+
+/** Each user message starts a turn; each assistant message after it is one model call. */
+export function turnsOf(messages: ContextMessage[]): Turn[] {
+  const turns: Turn[] = [];
+  messages.forEach((m, i) => {
+    if (m.role === "user") turns.push({ user: i, steps: [] });
+    else if (m.role === "assistant") turns.at(-1)?.steps.push({ reply: i });
+  });
+  return turns;
+}
+
+export function textOf(message: ContextMessage): string {
+  if (typeof message.content === "string") return message.content;
+  return message.content.map((p) => (p.type === "text" ? String(p.text ?? "") : `[${p.type}]`)).join(" ");
+}
+
+/** Loads what the model was sent in a thread, and which turn is being looked at. Idle while `threadId` is null. */
+export function useThreadContext(threadId: string | null) {
+  const [context, setContext] = useState<ThreadContext | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [selected, setSelected] = useState(0);
+
+  useEffect(() => {
+    setContext(null);
+    setError(null);
+    if (!threadId) return;
+    let live = true;
+    window.rokura.getThreadContext(threadId).then(
+      (c) => {
+        if (!live) return;
+        setContext(c);
+        setSelected(Math.max(turnsOf(c.messages).length - 1, 0));
+      },
+      (err: Error) => live && setError(err.message),
+    );
+    return () => {
+      live = false;
+    };
+  }, [threadId]);
+
+  const turns = useMemo(() => (context ? turnsOf(context.messages) : []), [context]);
+  return { context, error, turns, selected, setSelected };
+}

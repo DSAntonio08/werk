@@ -14,6 +14,7 @@ type ThreadHandlers = Pick<
   | "send"
   | "sendMessage"
   | "attachmentPreview"
+  | "getThreadContext"
 >;
 
 export function threadHandlers(ctx: AppContext): ThreadHandlers {
@@ -84,6 +85,15 @@ export function threadHandlers(ctx: AppContext): ThreadHandlers {
       }
       if (created) ctx.activate(store.activeProjectId, threadId);
       run(session.handle({ type: "session.message", text, attachments: saved }));
+    },
+
+    async getThreadContext(threadId) {
+      const meta = store.thread(threadId);
+      if (!meta) throw new Error("Thread not found.");
+      const context = await ctx.threads.context(threadId);
+      const model = ctx.settings.modelFor(meta.modelId);
+      const cost = model && ctx.catalog[model.providerId]?.models.find((m) => m.id === model.modelId)?.cost;
+      return { ...context, pricing: model && cost ? { modelName: model.name, ...cost } : null };
     },
 
     attachmentPreview(threadId, id) {

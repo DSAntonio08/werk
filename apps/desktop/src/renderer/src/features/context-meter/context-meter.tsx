@@ -71,11 +71,13 @@ export function ContextPanel({
   contextWindow,
   breakdown,
   onNewChat,
+  onShowDetails,
 }: {
   contextTokens: number;
   contextWindow: number;
   breakdown: ContextBreakdown | null;
   onNewChat: () => void;
+  onShowDetails: () => void;
 }) {
   const { percent, level } = usage(contextTokens, contextWindow);
   const rows = slices(contextTokens, breakdown);
@@ -141,6 +143,12 @@ export function ContextPanel({
           ))}
         </ul>
       )}
+
+      <div>
+        <Button size="sm" variant="outline" onClick={onShowDetails}>
+          View details
+        </Button>
+      </div>
 
       {level !== "ok" && (
         <div className="flex flex-col items-start gap-2 border-hairline-soft border-t pt-3 type-caption text-body">

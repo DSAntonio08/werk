@@ -38,6 +38,15 @@ export const ContextBreakdown = z.object({
 export type ContextBreakdown = z.infer<typeof ContextBreakdown>;
 
 /** A file the user attached to a message. The host stores its bytes; messages and history only carry this. */
+/** One model call's token use. `inputTokens` includes the cached ones: read from the cache, or written to it for later calls. */
+export const StepUsage = z.object({
+  inputTokens: z.number().int().nonnegative(),
+  outputTokens: z.number().int().nonnegative(),
+  cacheReadTokens: z.number().int().nonnegative(),
+  cacheWriteTokens: z.number().int().nonnegative(),
+});
+export type StepUsage = z.infer<typeof StepUsage>;
+
 export const Attachment = z.object({
   /** Names the stored file, so it can't contain path separators. */
   id: z.string().regex(/^[\w-]{1,100}(\.[\w]{1,10})?$/),
@@ -110,6 +119,8 @@ export const CoreEvent = z.discriminatedUnion("type", [
     type: z.literal("context.updated"),
     contextTokens: z.number().int().nonnegative(),
     breakdown: ContextBreakdown.optional(),
+    /** What this model call used, as the provider reported it, including how much of the prompt came from its cache. */
+    step: StepUsage.optional(),
   }),
   z.object({
     ...base,

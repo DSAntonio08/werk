@@ -34,8 +34,8 @@ export interface CatalogModel {
   maxOutput: number;
   /** Null when the model has no reasoning control Rokura can drive. */
   reasoning: ReasoningControl | null;
-  /** USD per million tokens. */
-  cost?: { input: number; output: number };
+  /** USD per million tokens. Cache prices are absent when the catalog doesn't list them. */
+  cost?: { input: number; output: number; cacheRead?: number; cacheWrite?: number };
   releaseDate: string;
   /** What the model reads besides text, e.g. "image" or "pdf". Empty when unknown. */
   input: string[];
@@ -115,7 +115,7 @@ interface RawModel {
   release_date?: string;
   modalities?: { input?: string[]; output?: string[] };
   limit?: { context?: number; output?: number };
-  cost?: { input?: number; output?: number };
+  cost?: { input?: number; output?: number; cache_read?: number; cache_write?: number };
 }
 
 interface RawProvider {
@@ -183,7 +183,12 @@ export function parseCatalog(raw: unknown): Catalog {
       const maxOutput = num(m.limit?.output);
       const cost =
         m.cost && typeof m.cost.input === "number" && typeof m.cost.output === "number"
-          ? { input: m.cost.input, output: m.cost.output }
+          ? {
+              input: m.cost.input,
+              output: m.cost.output,
+              ...(typeof m.cost.cache_read === "number" ? { cacheRead: m.cost.cache_read } : {}),
+              ...(typeof m.cost.cache_write === "number" ? { cacheWrite: m.cost.cache_write } : {}),
+            }
           : undefined;
       models.push({
         id,

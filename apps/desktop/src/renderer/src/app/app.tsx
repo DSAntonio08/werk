@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { PaperclipIcon } from "@/components/icons";
 import { Alert, AlertDescription } from "@/components/ui/alert";
 import { Composer, ComposerControls, ComposerDock, useAttachments, useFileDrop } from "@/features/composer";
-import { ContextPanel, ContextToggle } from "@/features/context-meter";
+import { ContextPage, ContextPanel, ContextToggle, textOf, useThreadContext } from "@/features/context-meter";
 import { NewThread, StartError, Welcome } from "@/features/home";
 import { McpIconsContext, useMcpIcons } from "@/features/mcp";
 import { ProjectPage, type ProjectTabId } from "@/features/projects";
@@ -15,11 +15,20 @@ import { Titlebar } from "./titlebar";
 import { useAppState } from "./use-app-state";
 import { useProjectEditor } from "./use-project-editor";
 
+const CONTEXT_KEY = "rokura.contextPage";
+
 export function App() {
   const [showSettings, setShowSettings] = useState(false);
   const [settingsTab, setSettingsTab] = useState<SettingsTabId>("models");
   const [editor, setEditor] = useProjectEditor();
   const [contextOpen, setContextOpen] = useState(false);
+  const [showContext, setShowContextState] = useState(() => localStorage.getItem(CONTEXT_KEY) === "1");
+  // Remembered so a refresh stays on the context page, like the project pages.
+  const setShowContext = (open: boolean) => {
+    if (open) localStorage.setItem(CONTEXT_KEY, "1");
+    else localStorage.removeItem(CONTEXT_KEY);
+    setShowContextState(open);
+  };
   const [sidebarOpen, toggleSidebar] = useSidebarOpen();
   const attachments = useAttachments();
   const drop = useFileDrop(attachments.add);
@@ -32,11 +41,14 @@ export function App() {
       // A session refresh (settings, a running turn) stays on this page. Opening another thread leaves it.
       if (!navigated) return;
       setShowSettings(false);
+      setShowContext(false);
       setEditor(undefined);
       attachments.clear();
     },
   });
   const mcpIcons = useMcpIcons(session?.projectId ?? undefined);
+  const contextThread = showContext && !showSettings && editor === undefined ? (session?.threadId ?? null) : null;
+  const threadContext = useThreadContext(contextThread);
 
   useEffect(() => {
     if (!workspace || !editor?.projectId) return;
@@ -55,7 +67,8 @@ export function App() {
   const project = workspace.projects.find((p) => p.id === session.projectId);
   const thread = workspace.threads.find((t) => t.id === session.threadId);
   const ready = Boolean(project && !session.error);
-  const showingProjectPage = editingProject !== undefined || showSettings;
+  const showingContextPage = showContext && Boolean(session.threadId) && !showSettings && editingProject === undefined;
+  const showingProjectPage = editingProject !== undefined || showSettings || showingContextPage;
   const canAttach = ready && !showingProjectPage;
   // Settings overlays the current view, so closing it returns to where the user was.
   const openSettings = () => setShowSettings(true);
@@ -97,6 +110,10 @@ export function App() {
             contextWindow={session.contextWindow}
             breakdown={transcript.contextBreakdown}
             onNewChat={newThread}
+            onShowDetails={() => {
+              setContextOpen(false);
+              setShowContext(true);
+            }}
           />
         ) : null
       }
@@ -135,6 +152,21 @@ export function App() {
           projectName={editingProject?.name ?? ""}
           onProjectTab={selectProjectTab}
           onCloseProject={closeProject}
+          contextView={
+            showingContextPage
+              ? {
+                  turns: threadContext.turns.map((t) => ({
+                    text: threadContext.context?.messages[t.user]
+                      ? textOf(threadContext.context.messages[t.user]!)
+                      : "",
+                    steps: t.steps.length,
+                  })),
+                  selected: threadContext.selected,
+                  onSelect: threadContext.setSelected,
+                  onClose: () => setShowContext(false),
+                }
+              : null
+          }
         />
       </div>
 
@@ -159,6 +191,7 @@ export function App() {
           projectSettingsName={editingProject?.name}
           project={project}
           threadTitle={thread?.title}
+          showingContext={showingContextPage}
           onShowSidebar={toggleSidebar}
           onEditProject={editProject}
           onNewThread={newThread}
@@ -184,6 +217,16 @@ export function App() {
                 update: async (id, update) => void setSettings(await window.rokura.updateModel(id, update)),
                 remove: async (id) => void setSettings(await window.rokura.removeModel(id)),
               }}
+            />
+          ) : showingContextPage ? (
+            <ContextPage
+              context={threadContext.context}
+              error={threadContext.error}
+              turn={threadContext.turns[threadContext.selected]}
+              usageIndex={
+                // Usage is recorded per started turn; align from the end in case early turns predate it.
+                threadContext.selected + ((threadContext.context?.usage.length ?? 0) - threadContext.turns.length)
+              }
             />
           ) : showingProjectPage ? (
             <ProjectPage

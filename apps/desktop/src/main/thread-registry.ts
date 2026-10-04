@@ -1,6 +1,6 @@
-import { type ExtraTools, estimateContextBreakdown, Session } from "@rokura/core";
+import { type ExtraTools, estimateContextBreakdown, requestPreamble, Session } from "@rokura/core";
 import type { CoreEvent } from "@rokura/protocol";
-import type { ThreadStatus } from "../shared/types";
+import type { ThreadContext, ThreadStatus } from "../shared/types";
 import { attachmentReader } from "./attachments";
 import type { Runtime } from "./runtime";
 import type { SettingsStore } from "./stores/settings-store";
@@ -67,6 +67,23 @@ export class ThreadRegistry {
       onEvent: (event) => this.onSessionEvent(threadId, event),
     });
     return t.session;
+  }
+
+  /** What the model is sent in this thread: the current system prompt and tools, and the conversation so far. */
+  async context(threadId: string): Promise<Omit<ThreadContext, "pricing">> {
+    const t = this.get(threadId);
+    const meta = this.deps.store.thread(threadId);
+    if (!meta) throw new Error("Thread not found.");
+    const { sandbox } = this.deps.runtime(meta.projectId, threadId);
+    const extra = await this.deps.extraTools(meta.projectId, threadId);
+    const preamble = await requestPreamble(sandbox, this.deps.settings.policy, extra);
+    const messages = t.session ? t.session.history : t.history;
+    const usage: ThreadContext["usage"] = [];
+    for (const e of t.events) {
+      if (e.type === "turn.started") usage.push([]);
+      else if (e.type === "context.updated") usage.at(-1)?.push(e.step ?? null);
+    }
+    return { ...preamble, messages: structuredClone([...messages]) as ThreadContext["messages"], usage };
   }
 
   /** Rebuilds sessions with current settings, after their turn if one is running. */

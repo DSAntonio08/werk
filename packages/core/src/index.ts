@@ -3,6 +3,7 @@ export { type AppToolsOptions, appTools } from "./app/app-tools.ts";
 export type { McpAppToolOptions } from "./app/mcp-tool.ts";
 export type { SettingsAppToolOptions, SettingsHost } from "./app/settings-tool.ts";
 export { estimateContextBreakdown } from "./context/context-breakdown.ts";
+export { type RequestPreamble, requestPreamble } from "./context/request-context.ts";
 export { McpRegistry, type McpRegistryOptions } from "./mcp/catalog.ts";
 export { globalMcpFile, PROJECT_MCP_FILE, rokuraHome } from "./mcp/config.ts";
 export type { AuthStore } from "./mcp/oauth.ts";

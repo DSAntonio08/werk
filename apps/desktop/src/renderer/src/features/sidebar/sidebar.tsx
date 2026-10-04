@@ -63,6 +63,7 @@ export function Sidebar({
   projectName,
   onProjectTab,
   onCloseProject,
+  contextView,
 }: {
   workspace: Workspace;
   creatingProject: boolean;
@@ -79,6 +80,13 @@ export function Sidebar({
   projectName: string;
   onProjectTab: (tab: ProjectTabId) => void;
   onCloseProject: () => void;
+  /** Non-null while the context details page is open; the sidebar then lists the thread's user messages. */
+  contextView: {
+    turns: { text: string; steps: number }[];
+    selected: number;
+    onSelect: (index: number) => void;
+    onClose: () => void;
+  } | null;
 }) {
   const [collapsed, setCollapsed] = useState(loadCollapsed);
   const toggle = (id: string) => {
@@ -87,6 +95,42 @@ export function Sidebar({
     setCollapsed(next);
     localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...next]));
   };
+
+  if (contextView) {
+    return (
+      <SidebarFrame>
+        <SidebarTop>
+          <HideSidebarButton onClick={onCollapse} />
+        </SidebarTop>
+        <div className="shrink-0 px-2 pb-2">
+          <SidebarNav onClick={contextView.onClose}>
+            <ChevronLeftIcon size={14} />
+            Back to chat
+          </SidebarNav>
+        </div>
+        <SidebarScroll>
+          <SidebarSection>Messages</SidebarSection>
+          <div className="flex flex-col gap-0.5">
+            {contextView.turns.map((t, i) => (
+              <SidebarNav
+                // biome-ignore lint/suspicious/noArrayIndexKey: turns have no ids and never reorder
+                key={i}
+                active={contextView.selected === i}
+                onClick={() => contextView.onSelect(i)}
+                aria-current={contextView.selected === i ? "page" : undefined}
+                className="h-auto flex-col items-start gap-0 py-1.5"
+              >
+                <span className="line-clamp-2 w-full whitespace-normal">{t.text || "(empty message)"}</span>
+                <SidebarMeta className="text-left">
+                  {t.steps} {t.steps === 1 ? "step" : "steps"}
+                </SidebarMeta>
+              </SidebarNav>
+            ))}
+          </div>
+        </SidebarScroll>
+      </SidebarFrame>
+    );
+  }
 
   if (settingsTab) {
     return (

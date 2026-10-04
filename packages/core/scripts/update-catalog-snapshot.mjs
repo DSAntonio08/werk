@@ -30,7 +30,12 @@ for (const id of PRESETS) {
           release_date: m.release_date,
           modalities: { input: m.modalities?.input, output: m.modalities?.output },
           limit: { context: m.limit?.context, output: m.limit?.output },
-          cost: { input: m.cost?.input, output: m.cost?.output },
+          cost: {
+            input: m.cost?.input,
+            output: m.cost?.output,
+            cache_read: m.cost?.cache_read,
+            cache_write: m.cost?.cache_write,
+          },
         },
       ]),
     ),

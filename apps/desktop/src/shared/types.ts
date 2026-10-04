@@ -1,4 +1,4 @@
-import type { AdapterId, CoreEvent, ModelReasoning, SettingsView } from "@rokura/protocol";
+import type { AdapterId, CoreEvent, ModelReasoning, SettingsView, StepUsage } from "@rokura/protocol";
 
 export type { CredentialSummary, ModelKeySource, ModelReasoning, ModelSummary } from "@rokura/protocol";
 
@@ -73,6 +73,32 @@ export interface Workspace {
   activeProjectId: string | null;
   /** Null while a project is selected but its next thread hasn't started yet. */
   activeThreadId: string | null;
+}
+
+/** A message in the conversation as the model receives it. Content is a string or a list of typed parts. */
+export interface ContextMessage {
+  role: "user" | "assistant" | "tool" | "system";
+  content: string | { type: string; [key: string]: unknown }[];
+}
+
+/** Everything the model was sent for a thread: the preamble every request starts with, then the conversation. */
+export interface ThreadContext {
+  system: string;
+  tools: { name: string; description: string; schema: unknown }[];
+  messages: ContextMessage[];
+  /** Per turn, in order, the provider-reported usage of each model call; null for calls made before it was recorded. */
+  usage: (StepUsage | null)[][];
+  /** Prices of the model the thread runs on now, or null when they aren't known (e.g. a custom model). */
+  pricing: ModelPricing | null;
+}
+
+/** USD per million tokens. Cache prices are absent when the catalog doesn't list them. */
+export interface ModelPricing {
+  modelName: string;
+  input: number;
+  output: number;
+  cacheRead?: number;
+  cacheWrite?: number;
 }
 
 /** The agent context for the active project and thread. */
