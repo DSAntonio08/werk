@@ -50,8 +50,9 @@ const components: Components = {
     return <CodeBlock className={BLOCK} code={text.replace(/\n$/, "")} language={languageFor(tag)} />;
   },
   p: styled("p", BLOCK),
-  ul: styled("ul", LIST),
-  ol: styled("ol", LIST),
+  // Tailwind's preflight strips list markers, so they're set here; task lists keep their checkboxes instead.
+  ul: styled("ul", cn(LIST, "list-disc [li>&]:list-[circle] [&.contains-task-list]:list-none")),
+  ol: styled("ol", cn(LIST, "list-decimal")),
   li: styled("li", "my-[3px] marker:text-muted-ink"),
   blockquote: styled("blockquote", cn(BLOCK, "border-l-3 border-hairline pl-3 text-body")),
   hr: styled("hr", "my-4 border-t border-hairline"),
