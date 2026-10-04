@@ -40,12 +40,11 @@ export function ChangesBar({
   onAskAgent: (message: { text: string; intent: MessageIntent }) => void;
 }) {
   const [message, setMessage] = useState<string | null>(null);
-  if (changes.length === 0) return null;
-  const { additions, deletions } = totalStats(changes, diffs);
   const { state, busy } = git;
-  const committed = state !== null && state.uncommitted === 0;
-  const canCommit = state !== null && state.uncommitted > 0 && !running;
   const canPush = state !== null && state.unpushed > 0 && state.canPush;
+  if (changes.length === 0 && !canPush) return null;
+  const { additions, deletions } = totalStats(changes, diffs);
+  const canCommit = state !== null && state.uncommitted > 0 && !running;
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();
@@ -57,32 +56,33 @@ export function ChangesBar({
     // run beneath the composer, which covers them.
     <div className="mx-5 -mb-[18px] flex flex-col rounded-t-[10px] border border-hairline bg-surface pb-[18px] type-caption text-ink">
       <div className="flex items-center gap-1.5 py-1 pr-1.5 pl-3">
-        <button
-          type="button"
-          onClick={onOpen}
-          className="group flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 text-left"
-        >
-          <FileDiffIcon size={12} className="shrink-0 text-muted-ink" />
-          <span className="font-medium">
-            {changes.length} {changes.length === 1 ? "file" : "files"} changed
-          </span>
-          {committed ? (
-            <span className="inline-flex items-center gap-0.5 text-muted-ink">
-              <CheckIcon size={12} />
-              Committed
+        {changes.length > 0 ? (
+          <button
+            type="button"
+            onClick={onOpen}
+            className="group flex min-w-0 flex-1 cursor-pointer items-center gap-1.5 py-1 text-left"
+          >
+            <FileDiffIcon size={12} className="shrink-0 text-muted-ink" />
+            <span className="font-medium">
+              {changes.length} {changes.length === 1 ? "file" : "files"} changed
             </span>
-          ) : (
-            <>
-              <span className="font-mono text-[11px] text-success-ink">+{additions}</span>
-              <span className="font-mono text-[11px] text-error-ink">−{deletions}</span>
-            </>
-          )}
-          <span className="ml-auto inline-flex items-center gap-0.5 text-muted-ink transition-colors group-hover:text-ink">
-            Review
-            <ChevronRightIcon size={12} />
+            <span className="font-mono text-[11px] text-success-ink">+{additions}</span>
+            <span className="font-mono text-[11px] text-error-ink">−{deletions}</span>
+            <span className="ml-auto inline-flex items-center gap-0.5 text-muted-ink transition-colors group-hover:text-ink">
+              Review
+              <ChevronRightIcon size={12} />
+            </span>
+          </button>
+        ) : (
+          // Everything is committed; all that's left is pushing it.
+          <span className="flex min-w-0 flex-1 items-center gap-1.5 py-1 text-muted-ink">
+            <CheckIcon size={12} className="shrink-0" />
+            {state?.unpushed} {state?.unpushed === 1 ? "commit" : "commits"} to push
           </span>
-        </button>
-        {((canCommit && message === null) || canPush) && <span className="mx-0.5 h-3.5 w-px bg-hairline" />}
+        )}
+        {changes.length > 0 && ((canCommit && message === null) || canPush) && (
+          <span className="mx-0.5 h-3.5 w-px bg-hairline" />
+        )}
         {canCommit && message === null && (
           <button type="button" className={ACTION} disabled={busy !== null} onClick={() => setMessage("")}>
             <GitCommitHorizontalIcon size={12} />

@@ -99,6 +99,11 @@ export interface FileDiff {
 export interface GitState {
   /** Changed files that differ from HEAD, so a commit has something to take. */
   uncommitted: number;
+  /**
+   * The thread's paths, as the agent wrote them, that differ from HEAD: what the changes bar and review show.
+   * Paths outside a git repository are always listed, having no commit to compare with.
+   */
+  uncommittedPaths: string[];
   /** Commits on the current branches that no remote has yet. */
   unpushed: number;
   /** Whether a folder with unpushed commits has a remote to push to. */

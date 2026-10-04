@@ -231,11 +231,27 @@ function groupByRoot(folders: Folder[], paths: string[]): Map<string, string[]> 
 }
 
 async function gitState(folders: Folder[], paths: string[]): Promise<GitState> {
+  const repos = new Map<string, boolean>();
+  const uncommittedPaths = (
+    await Promise.all(
+      paths.map(async (path) => {
+        const file = locateFile(folders, path);
+        if (!file) return null;
+        if (!repos.has(file.root)) repos.set(file.root, await isRepo(file.root));
+        // Outside git there is no commit to compare with, so the change stays listed.
+        if (!repos.get(file.root)) return path;
+        const rel = relative(file.root, file.absolute).split("\\").join("/");
+        const out = await git(file.root, ["status", "--porcelain", "--untracked-files=all", "--", rel]).catch(
+          () => "x",
+        );
+        return out.trim() ? path : null;
+      }),
+    )
+  ).filter((p): p is string => p !== null);
   let uncommitted = 0;
-  for (const [root, rels] of groupByRoot(folders, paths)) {
-    if (!(await isRepo(root))) continue;
-    const out = await git(root, ["status", "--porcelain", "--untracked-files=all", "--", ...rels]).catch(() => "");
-    uncommitted += out.split("\n").filter(Boolean).length;
+  for (const p of uncommittedPaths) {
+    const file = locateFile(folders, p);
+    if (file && repos.get(file.root)) uncommitted++;
   }
   let ahead = 0;
   let canPush = false;
@@ -246,7 +262,7 @@ async function gitState(folders: Folder[], paths: string[]): Promise<GitState> {
     ahead += n;
     if ((await git(f.path, ["remote"]).catch(() => "")).trim()) canPush = true;
   }
-  return { uncommitted, unpushed: ahead, canPush };
+  return { uncommitted, uncommittedPaths, unpushed: ahead, canPush };
 }
 
 /** Turns can run for minutes, so the IPC call doesn't wait for them; progress arrives as events. */

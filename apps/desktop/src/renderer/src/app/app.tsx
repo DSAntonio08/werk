@@ -82,9 +82,15 @@ export function App() {
   const contextThread = showContext && !showSettings && editor === undefined ? (session?.threadId ?? null) : null;
   const threadContext = useThreadContext(contextThread);
 
-  const changes = useMemo(() => fileChanges(transcript.items), [transcript.items]);
+  const allChanges = useMemo(() => fileChanges(transcript.items), [transcript.items]);
+  const git = useGitState(session?.threadId ?? null, allChanges, transcript.running);
+  // Only what changed since the last commit: committed files drop out, and come back when edited again.
+  const changes = useMemo(() => {
+    if (!git.state) return allChanges;
+    const pending = new Set(git.state.uncommittedPaths);
+    return allChanges.filter((c) => pending.has(c.path));
+  }, [allChanges, git.state]);
   const changesTree = useMemo(() => buildTree(changes), [changes]);
-  const git = useGitState(session?.threadId ?? null, changes, transcript.running);
   const diffs = useFileDiffs(session?.threadId ?? null, changes, git.version);
   const statuses = useMemo(
     () => new Map([...diffs].flatMap(([path, d]) => (fileStatus(d) ? [[path, fileStatus(d)!] as const] : []))),
