@@ -1504,7 +1504,11 @@ export class Session {
    * The request for a model call: the system prompt (in a message, so the harness can give it its own cache point), the
    * conversation as the model sees it, and the tools.
    */
-  private async request(step: number, retryHint?: string) {
+  private async request(
+    step: number,
+    retryHint?: string,
+    partialAssistant?: string,
+  ) {
     const harness = this.harness;
     const workspaceKey = workspaceKeyOf(this.messages);
     const call: CallInfo = {
@@ -1536,6 +1540,13 @@ export class Session {
 
       messages = fitted.messages;
       this.lastSent = fitted.sent;
+    }
+
+    if (partialAssistant) {
+      messages = [
+        ...messages,
+        {role: ROLE.assistant, content: partialAssistant},
+      ];
     }
 
     if (retryHint) {
@@ -1687,7 +1698,7 @@ export class Session {
         budget: this.budget,
         promptSizes: this.promptSizes,
         emit: event => this.emit(event),
-        request: (s, hint) => this.request(s, hint),
+        request: (s, hint, partial) => this.request(s, hint, partial),
         currentDeferred: () => this.currentDeferred(),
         dropThinking: from => this.dropThinking(from),
         lowerImageLimits: err => this.lowerImageLimits(err),
