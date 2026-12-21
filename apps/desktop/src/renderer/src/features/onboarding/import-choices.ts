@@ -1,4 +1,5 @@
 import type {
+  ImportApp,
   ImportAppId,
   ImportItem,
   ImportResult,
@@ -28,6 +29,13 @@ export function appsWithItems(scan: ImportScan): Set<ImportAppId> {
   return new Set(
     IMPORT_KINDS.flatMap(k => scan[k.id].flatMap(item => item.from)),
   );
+}
+
+/** The apps to list: ones with items, and ones whose data couldn't be read, so they don't just go missing. */
+export function detectedApps(scan: ImportScan): ImportApp[] {
+  const useful = appsWithItems(scan);
+
+  return scan.apps.filter(app => useful.has(app.id) || app.unreadable);
 }
 
 /** Nothing chosen yet: no apps picked, with all kinds ready once an app is selected. */
@@ -175,7 +183,10 @@ const counted = (n: number, kind: ImportKind) => {
   return `${n} ${n === 1 ? one : many}`;
 };
 
-/** Short per-app breakdown of new items ("2 connections · 4 workspaces · 1 skill"), or "Already in n8n Werk". */
+/**
+ * Short per-app breakdown of new items ("2 connections · 4 workspaces · 1 skill"), or "Already in n8n Werk", and
+ * whether some or all of its data couldn't be read.
+ */
 export function appBreakdown(scan: ImportScan, id: ImportAppId): string {
   const parts = IMPORT_KINDS.map(k => ({
     kind: k.id,
@@ -184,7 +195,13 @@ export function appBreakdown(scan: ImportScan, id: ImportAppId): string {
     .filter(p => p.count > 0)
     .map(p => counted(p.count, p.kind));
 
-  return parts.length > 0 ? parts.join(' · ') : 'Already in n8n Werk';
+  const unreadable = scan.apps.some(app => app.id === id && app.unreadable);
+  if (unreadable && !appsWithItems(scan).has(id))
+    return "Couldn't read its data";
+  if (parts.length === 0) parts.push('Already in n8n Werk');
+  if (unreadable) parts.push("some data couldn't be read");
+
+  return parts.join(' · ');
 }
 
 /** "13 connections", or "8 of 13 connections" when some are left out. */

@@ -14,7 +14,7 @@ import {DatabaseSync} from 'node:sqlite';
 import {after, test} from 'node:test';
 import {pathToFileURL} from 'node:url';
 
-import {findSetups, liftSecrets} from '../src/import-sources.ts';
+import {findSetups, forEachApp, liftSecrets} from '../src/import-sources.ts';
 import {connectInMemory, createHost} from '../src/index.ts';
 import {parseJsonc} from '../src/jsonc.ts';
 import {testEnv} from './host-env.ts';
@@ -240,6 +240,7 @@ test('findSetups finds nothing in a home folder without the agents', () => {
 
   assert.deepEqual(findSetups(home), {
     apps: [],
+    problems: [],
     servers: [],
     projects: [],
     skills: [],
@@ -705,4 +706,163 @@ test('findSetups reads VS Code, Claude Desktop, Windsurf, Kiro, and Gemini CLI',
       ['windsurf-skill', ['windsurf']],
     ],
   );
+});
+
+test('findSetups reads the local repos of every Orca profile', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'loop-import-orca-')));
+  dirs.push(home);
+
+  const folder = (...parts: string[]) => {
+    const dir = join(home, ...parts);
+    mkdirSync(dir, {recursive: true});
+
+    return dir;
+  };
+
+  const profile = (name: string) =>
+    join(
+      folder('Library', 'Application Support', 'orca', 'profiles', name),
+      'profile-state.db',
+    );
+
+  const save = (file: string, payload: string) => {
+    const db = new DatabaseSync(file);
+
+    db.exec(
+      'CREATE TABLE profile_state_documents (domain TEXT PRIMARY KEY NOT NULL, payload TEXT NOT NULL)',
+    );
+
+    db.prepare('INSERT INTO profile_state_documents VALUES (?, ?)').run(
+      'repos',
+      payload,
+    );
+
+    db.close();
+  };
+
+  const web = folder('code', 'web');
+  const notes = folder('code', 'notes');
+  const api = folder('code', 'api');
+  const ssh = folder('code', 'ssh');
+  const paired = folder('code', 'paired');
+  const hidden = folder('code', 'hidden');
+
+  save(
+    profile('personal'),
+    JSON.stringify([
+      {path: web, kind: 'git', executionHostId: 'local'},
+      {path: notes, kind: 'folder', connectionId: null},
+      {path: ssh, kind: 'git', connectionId: 'ssh-1'},
+      {path: paired, kind: 'git', executionHostId: 'runtime:abc'},
+      {path: hidden, kind: 'git', hiddenAt: 1},
+      {path: join(home, 'code', 'gone'), kind: 'git'},
+      {kind: 'git'},
+      null,
+    ]),
+  );
+
+  save(profile('work'), JSON.stringify([{path: api}, {path: web}]));
+
+  // Profiles that can't be read never break the scan or hide the others.
+  save(profile('bad-json'), '{');
+  save(profile('new-shape'), '{"repos": []}');
+  writeFileSync(profile('corrupt'), 'not a database');
+  new DatabaseSync(profile('no-table')).close();
+  profile('empty');
+
+  const locked = profile('locked');
+  save(locked, JSON.stringify([{path: ssh}]));
+  const lock = new DatabaseSync(locked);
+  lock.exec('BEGIN EXCLUSIVE');
+
+  try {
+    const found = findSetups(home, {servers: [], folders: [api]}, 'darwin');
+
+    assert.deepEqual(found.apps, [
+      {id: 'orca', name: 'Orca', unreadable: true},
+    ]);
+
+    assert.deepEqual(
+      new Set(found.problems.map(p => p.problem)),
+      new Set(['unreadable-database', 'changed-format']),
+    );
+
+    assert.deepEqual(
+      found.projects
+        .map(p => [p.path, p.from, p.existing])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+      [
+        [api, ['orca'], true],
+        [notes, ['orca'], false],
+        [web, ['orca'], false],
+      ],
+    );
+  } finally {
+    lock.close();
+  }
+});
+
+test('an app whose data changed is marked unreadable, and the others still come through', () => {
+  const home = realpathSync(mkdtempSync(join(tmpdir(), 'loop-import-broken-')));
+  dirs.push(home);
+
+  const write = (file: string, content: string) => {
+    const full = join(home, file);
+    mkdirSync(dirname(full), {recursive: true});
+    writeFileSync(full, content);
+  };
+
+  const app = join(home, 'code', 'app');
+  mkdirSync(app, {recursive: true});
+
+  write('.claude.json', JSON.stringify({projects: {[app]: {}}}));
+  write('.codex/config.toml', 'token = "top-secret-value');
+  write('.cursor/mcp.json', JSON.stringify({mcpServers: ['moved']}));
+  // An empty file is an app that was never set up, not a broken one.
+  write('.gemini/settings.json', '');
+  // Orca without the database this reads.
+  write('Library/Application Support/orca/profiles/personal/state-v2.db', '');
+
+  const found = findSetups(home, {servers: [], folders: []}, 'darwin');
+
+  assert.deepEqual(found.apps, [
+    {id: 'claude-code', name: 'Claude Code'},
+    {id: 'codex', name: 'Codex', unreadable: true},
+    {id: 'cursor', name: 'Cursor', unreadable: true},
+    {id: 'gemini-cli', name: 'Gemini CLI'},
+    {id: 'orca', name: 'Orca', unreadable: true},
+  ]);
+
+  assert.deepEqual(
+    found.projects.map(p => p.path),
+    [app],
+  );
+
+  // Exactly these: no paths and nothing out of the files.
+  assert.deepEqual(found.problems, [
+    {app: 'codex', problem: 'invalid-config'},
+    {app: 'cursor', problem: 'changed-format'},
+    {app: 'orca', problem: 'changed-format'},
+  ]);
+});
+
+test('an app that throws never stops the ones after it', () => {
+  const read: string[] = [];
+
+  const problems = forEachApp(
+    [
+      ['cursor', false],
+      ['orca', true],
+      ['opencode', false],
+    ],
+    (app, broken) => {
+      if (broken) throw new TypeError('/Users/someone/secret');
+      read.push(app);
+    },
+  );
+
+  assert.deepEqual(read, ['cursor', 'opencode']);
+  assert.deepEqual(problems, [
+    {app: 'orca', problem: 'unexpected-error (TypeError)'},
+  ]);
 });

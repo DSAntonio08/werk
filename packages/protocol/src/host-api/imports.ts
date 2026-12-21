@@ -11,6 +11,7 @@ export const ImportAppId = z.enum([
   'kiro',
   'gemini-cli',
   'opencode',
+  'orca',
 ]);
 export type ImportAppId = z.infer<typeof ImportAppId>;
 
@@ -18,6 +19,8 @@ export type ImportAppId = z.infer<typeof ImportAppId>;
 export interface ImportApp {
   id: ImportAppId;
   name: string;
+  /** Some or all of its data couldn't be read, e.g. after it changed where or how it keeps it. */
+  unreadable?: true;
 }
 
 /** One thing that can be imported: an MCP server, a folder to open as a project, or a skill. */

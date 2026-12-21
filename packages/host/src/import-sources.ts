@@ -10,7 +10,7 @@ import {
   McpServerConfig,
   McpServerName,
 } from '@n8n-werk/protocol';
-import type {ImportApp, ImportAppId} from '@n8n-werk/protocol/host-api/imports';
+import {type ImportApp, ImportAppId} from '@n8n-werk/protocol/host-api/imports';
 import {parse as parseToml} from 'smol-toml';
 
 import {parseJsonc} from './jsonc';
@@ -44,8 +44,19 @@ interface FoundSkill {
   existing: boolean;
 }
 
+/** Why an installed app's data couldn't be read. Fixed words only: never a path or anything from its files. */
+type ImportProblem =
+  | 'invalid-config'
+  | 'unreadable-database'
+  | 'changed-format'
+  | `unexpected-error (${string})`;
+
+type Report = (problem: ImportProblem) => void;
+
 export interface FoundSetup {
   apps: ImportApp[];
+  /** What couldn't be read, for the log. Those apps are also marked `unreadable`. */
+  problems: {app: ImportAppId; problem: ImportProblem}[];
   servers: FoundServer[];
   projects: FoundProject[];
   skills: FoundSkill[];
@@ -91,21 +102,41 @@ function read(file: string): string | undefined {
   }
 }
 
-/** An object from a file a person may have edited by hand; undefined when missing or broken. */
+/** An object from a file a person may have edited by hand; undefined when missing, empty or broken (which is reported). */
 function readObject(
   file: string,
   parse: (text: string) => unknown = JSON.parse,
+  report?: Report,
 ): Json | undefined {
   const text = read(file);
-  if (text === undefined) return undefined;
+
+  if (text === undefined) {
+    if (exists(file)) report?.('invalid-config');
+
+    return undefined;
+  }
+
+  if (!text.trim()) return undefined;
 
   try {
     const value = parse(text);
-
-    return isObject(value) ? value : undefined;
+    if (isObject(value)) return value;
   } catch {
-    return undefined;
+    // Reported below, without the parser's message: it can quote the file.
   }
+
+  report?.('invalid-config');
+
+  return undefined;
+}
+
+/** An object under `key` in an app's config; empty when it isn't set, reported when it is something else. */
+function section(config: Json | undefined, key: string, report: Report): Json {
+  const value = config?.[key];
+  if (isObject(value)) return value;
+  if (value !== undefined && value !== null) report('changed-format');
+
+  return {};
 }
 
 const strings = (v: unknown): Record<string, string> | undefined => {
@@ -318,7 +349,11 @@ function appUserData(
 }
 
 /** Merges MCP server maps from VS Code's user config, `~/.vscode/mcp.json`, Cline, and Roo Code. */
-function readVscodeServers(home: string, vscodeData: string): Json {
+function readVscodeServers(
+  home: string,
+  vscodeData: string,
+  report: Report,
+): Json {
   const sources: Array<[string, 'servers' | 'mcpServers']> = [
     [path.join(vscodeData, 'User', 'mcp.json'), 'servers'],
     [path.join(home, '.vscode', 'mcp.json'), 'servers'],
@@ -350,8 +385,7 @@ function readVscodeServers(home: string, vscodeData: string): Json {
   const merged: Json = {};
 
   for (const [file, key] of sources) {
-    const map = readObject(file, parseJsonc)?.[key];
-    if (!isObject(map)) continue;
+    const map = section(readObject(file, parseJsonc, report), key, report);
 
     for (const [name, entry] of Object.entries(map)) {
       if (!Object.hasOwn(merged, name)) merged[name] = entry;
@@ -380,11 +414,45 @@ function loadSqlite(): SqliteModule | undefined {
   }
 }
 
+/** What `query` reads from another app's SQLite database; undefined when it is missing, or can't be read (which is reported). */
+function readSqlite<T>(
+  file: string,
+  query: (db: DatabaseSync) => T,
+  report: Report,
+): T | undefined {
+  if (!exists(file)) return undefined;
+  const sqlite = loadSqlite();
+
+  if (!sqlite) {
+    report('unreadable-database');
+
+    return undefined;
+  }
+
+  let db: DatabaseSync | undefined;
+
+  try {
+    db = new sqlite.DatabaseSync(file, {readOnly: true, timeout: 500});
+
+    return query(db);
+  } catch {
+    report('unreadable-database');
+
+    return undefined;
+  } finally {
+    try {
+      db?.close();
+    } catch {
+      // Ignore close errors.
+    }
+  }
+}
+
 /**
  * The project folders opencode knows about: rows in its SQLite databases (`opencode.db`, or channel databases such as
  * `opencode-beta.db`), and legacy per-project JSON files under `storage/project` from older versions.
  */
-function opencodeProjects(dataDir: string): string[] {
+function opencodeProjects(dataDir: string, report: Report): string[] {
   const folders: string[] = [];
   let entries: string[];
 
@@ -394,43 +462,35 @@ function opencodeProjects(dataDir: string): string[] {
     return folders;
   }
 
-  const sqlite = loadSqlite();
+  for (const entry of entries) {
+    if (!/^opencode(?:-[^.]+)?\.db$/.test(entry)) continue;
 
-  if (sqlite) {
-    for (const entry of entries) {
-      if (!/^opencode(?:-[^.]+)?\.db$/.test(entry)) continue;
-      let db: DatabaseSync | undefined;
-
-      try {
-        db = new sqlite.DatabaseSync(path.join(dataDir, entry), {
-          readOnly: true,
-          timeout: 500,
-        });
-
+    const rows = readSqlite(
+      path.join(dataDir, entry),
+      db => {
         const columns = new Set(
           (
             db.prepare('PRAGMA table_info(project)').all() as {name?: unknown}[]
           ).map(c => c.name),
         );
 
-        if (!columns.has('worktree')) continue;
+        if (!columns.has('worktree')) {
+          report('changed-format');
+
+          return [];
+        }
 
         const sql = columns.has('time_archived')
           ? 'SELECT worktree FROM project WHERE time_archived IS NULL'
           : 'SELECT worktree FROM project';
 
-        for (const row of db.prepare(sql).all() as {worktree?: unknown}[])
-          if (typeof row.worktree === 'string') folders.push(row.worktree);
-      } catch {
-        // Missing table, locked or corrupt database: skip it rather than breaking the scan.
-      } finally {
-        try {
-          db?.close();
-        } catch {
-          // Ignore close errors.
-        }
-      }
-    }
+        return db.prepare(sql).all() as {worktree?: unknown}[];
+      },
+      report,
+    );
+
+    for (const row of rows ?? [])
+      if (typeof row.worktree === 'string') folders.push(row.worktree);
   }
 
   // Older opencode versions stored one JSON file per project under `storage/project`.
@@ -452,6 +512,69 @@ function opencodeProjects(dataDir: string): string[] {
   return folders;
 }
 
+/**
+ * The repos and folders added to Orca on this computer, from each profile's state database. Ones on another machine
+ * (SSH or a paired Orca) and ones hidden from its sidebar are left out.
+ */
+function orcaProjects(profilesDir: string, report: Report): string[] {
+  let profiles: string[];
+
+  try {
+    profiles = readdirSync(profilesDir);
+  } catch {
+    return [];
+  }
+
+  const databases = profiles
+    .map(profile => path.join(profilesDir, profile, 'profile-state.db'))
+    .filter(file => exists(file));
+
+  // Profiles without the database: a version of Orca that keeps its state somewhere else.
+  if (profiles.some(p => !p.startsWith('.')) && databases.length === 0)
+    report('changed-format');
+
+  return databases.flatMap(file => {
+    const repos = readSqlite(
+      file,
+      db => {
+        const row = db
+          .prepare(
+            "SELECT payload FROM profile_state_documents WHERE domain = 'repos'",
+          )
+          .get() as {payload?: unknown} | undefined;
+
+        return typeof row?.payload === 'string'
+          ? (JSON.parse(row.payload) as unknown)
+          : null;
+      },
+      report,
+    );
+
+    // Already reported.
+    if (repos === undefined) return [];
+
+    if (
+      !Array.isArray(repos) ||
+      (repos.length > 0 &&
+        !repos.some(r => isObject(r) && typeof r.path === 'string'))
+    ) {
+      report('changed-format');
+
+      return [];
+    }
+
+    return repos.flatMap((repo: unknown) =>
+      isObject(repo) &&
+      typeof repo.path === 'string' &&
+      !repo.connectionId &&
+      (!repo.executionHostId || repo.executionHostId === 'local') &&
+      !repo.hiddenAt
+        ? [repo.path]
+        : [],
+    );
+  });
+}
+
 const APP_NAMES: Record<ImportAppId, string> = {
   'claude-code': 'Claude Code',
   'claude-desktop': 'Claude Desktop',
@@ -462,198 +585,226 @@ const APP_NAMES: Record<ImportAppId, string> = {
   kiro: 'Kiro',
   'gemini-cli': 'Gemini CLI',
   opencode: 'opencode',
+  orca: 'Orca',
 };
 
-function readStandardServers(file: string): Json {
-  const servers = readObject(file)?.mcpServers;
-
-  return isObject(servers) ? servers : {};
+function readStandardServers(file: string, report: Report): Json {
+  return section(readObject(file, JSON.parse, report), 'mcpServers', report);
 }
 
-function readVscodeFork(
+/** Reads one app's setup; undefined when it isn't installed. */
+type Reader = (report: Report) => AppSetup | undefined;
+
+function vscodeForkReader(
   home: string,
   platform: NodeJS.Platform,
   opts: {
-    id: ImportAppId;
     product: string;
     configDir: string;
     mcpFile: string;
     requireConfigDir?: boolean;
   },
-): [ImportAppId, AppSetup] | undefined {
-  const userData = appUserData(home, platform, opts.product);
-  const installed = opts.requireConfigDir
-    ? exists(opts.configDir)
-    : exists(opts.configDir) || exists(userData);
+): Reader {
+  return report => {
+    const userData = appUserData(home, platform, opts.product);
+    const installed = opts.requireConfigDir
+      ? exists(opts.configDir)
+      : exists(opts.configDir) || exists(userData);
 
-  if (!installed) return undefined;
+    if (!installed) return undefined;
 
-  return [
-    opts.id,
-    {
-      servers: readStandardServers(opts.mcpFile),
+    return {
+      servers: readStandardServers(opts.mcpFile, report),
       dialect: 'standard',
       projects: vscodeWorkspaces(
         path.join(userData, 'User', 'workspaceStorage'),
       ),
       skillDirs: [path.join(opts.configDir, 'skills')],
-    },
+    };
+  };
+}
+
+/** How each agent's setup is read, in the order shown. */
+function appReaders(
+  home: string,
+  platform: NodeJS.Platform,
+): [ImportAppId, Reader][] {
+  const at = (...parts: string[]) => path.join(home, ...parts);
+
+  return [
+    [
+      'claude-code',
+      // One file for its user-wide servers and the folders it was run in.
+      report => {
+        const claude = readObject(at('.claude.json'), JSON.parse, report);
+        if (!exists(at('.claude.json')) && !exists(at('.claude')))
+          return undefined;
+
+        return {
+          servers: section(claude, 'mcpServers', report),
+          dialect: 'standard',
+          projects: Object.keys(section(claude, 'projects', report)),
+          skillDirs: [at('.claude', 'skills')],
+        };
+      },
+    ],
+    [
+      'claude-desktop',
+      // Its official user-wide MCP server config.
+      report => {
+        const config = path.join(
+          appUserData(home, platform, 'Claude'),
+          'claude_desktop_config.json',
+        );
+
+        if (!exists(config)) return undefined;
+
+        return {
+          servers: readStandardServers(config, report),
+          dialect: 'standard',
+          projects: [],
+          skillDirs: [],
+        };
+      },
+    ],
+    [
+      'codex',
+      // CLI and desktop app alike.
+      report => {
+        if (!exists(at('.codex'))) return undefined;
+        const config = readObject(
+          at('.codex', 'config.toml'),
+          parseToml,
+          report,
+        );
+
+        return {
+          servers: section(config, 'mcp_servers', report),
+          dialect: 'codex',
+          projects: Object.keys(section(config, 'projects', report)),
+          skillDirs: [at('.codex', 'skills')],
+        };
+      },
+    ],
+    [
+      'cursor',
+      vscodeForkReader(home, platform, {
+        product: 'Cursor',
+        configDir: at('.cursor'),
+        mcpFile: at('.cursor', 'mcp.json'),
+        requireConfigDir: true,
+      }),
+    ],
+    [
+      'vscode',
+      report => {
+        const data = appUserData(home, platform, 'Code');
+        if (!exists(data) && !exists(at('.vscode'))) return undefined;
+
+        return {
+          servers: readVscodeServers(home, data, report),
+          dialect: 'standard',
+          projects: vscodeWorkspaces(
+            path.join(data, 'User', 'workspaceStorage'),
+          ),
+          skillDirs: [at('.vscode', 'skills')],
+        };
+      },
+    ],
+    [
+      'windsurf',
+      vscodeForkReader(home, platform, {
+        product: 'Windsurf',
+        configDir: at('.codeium', 'windsurf'),
+        mcpFile: at('.codeium', 'windsurf', 'mcp_config.json'),
+      }),
+    ],
+    [
+      'kiro',
+      vscodeForkReader(home, platform, {
+        product: 'Kiro',
+        configDir: at('.kiro'),
+        mcpFile: at('.kiro', 'settings', 'mcp.json'),
+      }),
+    ],
+    [
+      'gemini-cli',
+      report => {
+        const settings = at('.gemini', 'settings.json');
+        const skills = at('.gemini', 'skills');
+        if (!exists(settings) && !exists(skills)) return undefined;
+
+        return {
+          servers: readStandardServers(settings, report),
+          dialect: 'standard',
+          projects: [],
+          skillDirs: [skills],
+        };
+      },
+    ],
+    [
+      'opencode',
+      report => {
+        const dir = at('.config', 'opencode');
+        const data = at('.local', 'share', 'opencode');
+        if (!exists(dir) && !exists(data)) return undefined;
+
+        const config = ['opencode.json', 'opencode.jsonc', 'config.json']
+          .map(file => readObject(path.join(dir, file), parseJsonc, report))
+          .find(Boolean);
+
+        return {
+          servers: section(config, 'mcp', report),
+          dialect: 'opencode',
+          projects: opencodeProjects(data, report),
+          skillDirs: [path.join(dir, 'skills'), path.join(dir, 'skill')],
+        };
+      },
+    ],
+    [
+      'orca',
+      // Only repos: the agents Orca runs have their own files, and servers added in Orca itself sit in a separate store.
+      report => {
+        const profiles = path.join(
+          appUserData(home, platform, 'orca'),
+          'profiles',
+        );
+
+        if (!exists(profiles)) return undefined;
+
+        return {
+          servers: {},
+          dialect: 'standard',
+          projects: orcaProjects(profiles, report),
+          skillDirs: [],
+        };
+      },
+    ],
   ];
 }
 
-function readEditorApps(
-  home: string,
-  platform: NodeJS.Platform,
-): [ImportAppId, AppSetup][] {
-  const at = (...parts: string[]) => path.join(home, ...parts);
-  const apps: [ImportAppId, AppSetup][] = [];
+/**
+ * Runs `work` for each app on its own, so one that throws never costs the others theirs. Comes back with what was
+ * reported or thrown, each problem once per app.
+ */
+export function forEachApp<T>(
+  apps: readonly (readonly [ImportAppId, T])[],
+  work: (app: ImportAppId, value: T, report: Report) => void,
+): FoundSetup['problems'] {
+  return apps.flatMap(([app, value]) => {
+    const problems = new Set<ImportProblem>();
 
-  const cursor = readVscodeFork(home, platform, {
-    id: 'cursor',
-    product: 'Cursor',
-    configDir: at('.cursor'),
-    mcpFile: at('.cursor', 'mcp.json'),
-    requireConfigDir: true,
+    try {
+      work(app, value, problem => problems.add(problem));
+    } catch (err) {
+      // Only the kind of error: its message can quote the app's files.
+      problems.add(
+        `unexpected-error (${err instanceof Error ? err.name : typeof err})`,
+      );
+    }
+
+    return [...problems].map(problem => ({app, problem}));
   });
-
-  if (cursor) apps.push(cursor);
-
-  const vscodeData = appUserData(home, platform, 'Code');
-
-  if (exists(vscodeData) || exists(at('.vscode'))) {
-    apps.push([
-      'vscode',
-      {
-        servers: readVscodeServers(home, vscodeData),
-        dialect: 'standard',
-        projects: vscodeWorkspaces(
-          path.join(vscodeData, 'User', 'workspaceStorage'),
-        ),
-        skillDirs: [at('.vscode', 'skills')],
-      },
-    ]);
-  }
-
-  const windsurf = readVscodeFork(home, platform, {
-    id: 'windsurf',
-    product: 'Windsurf',
-    configDir: at('.codeium', 'windsurf'),
-    mcpFile: at('.codeium', 'windsurf', 'mcp_config.json'),
-  });
-
-  if (windsurf) apps.push(windsurf);
-
-  const kiro = readVscodeFork(home, platform, {
-    id: 'kiro',
-    product: 'Kiro',
-    configDir: at('.kiro'),
-    mcpFile: at('.kiro', 'settings', 'mcp.json'),
-  });
-
-  if (kiro) apps.push(kiro);
-
-  return apps;
-}
-
-/** Each agent's setup when it is installed, in the order shown. */
-function readApps(
-  home: string,
-  platform: NodeJS.Platform,
-): [ImportAppId, AppSetup][] {
-  const apps: [ImportAppId, AppSetup][] = [];
-  const at = (...parts: string[]) => path.join(home, ...parts);
-
-  // Claude Code: one file for its user-wide servers and the folders it was run in.
-  const claude = readObject(at('.claude.json'));
-
-  if (claude || exists(at('.claude')))
-    apps.push([
-      'claude-code',
-      {
-        servers: isObject(claude?.mcpServers) ? claude.mcpServers : {},
-        dialect: 'standard',
-        projects: isObject(claude?.projects)
-          ? Object.keys(claude.projects)
-          : [],
-        skillDirs: [at('.claude', 'skills')],
-      },
-    ]);
-
-  // Claude Desktop: official user-wide MCP server config.
-  const claudeDesktopConfig = path.join(
-    appUserData(home, platform, 'Claude'),
-    'claude_desktop_config.json',
-  );
-
-  if (exists(claudeDesktopConfig)) {
-    apps.push([
-      'claude-desktop',
-      {
-        servers: readStandardServers(claudeDesktopConfig),
-        dialect: 'standard',
-        projects: [],
-        skillDirs: [],
-      },
-    ]);
-  }
-
-  // Codex, CLI and desktop app alike.
-  if (exists(at('.codex'))) {
-    const config = readObject(at('.codex', 'config.toml'), parseToml);
-
-    apps.push([
-      'codex',
-      {
-        servers: isObject(config?.mcp_servers) ? config.mcp_servers : {},
-        dialect: 'codex',
-        projects: isObject(config?.projects)
-          ? Object.keys(config.projects)
-          : [],
-        skillDirs: [at('.codex', 'skills')],
-      },
-    ]);
-  }
-
-  apps.push(...readEditorApps(home, platform));
-
-  const geminiSettings = at('.gemini', 'settings.json');
-  const geminiSkills = at('.gemini', 'skills');
-
-  if (exists(geminiSettings) || exists(geminiSkills)) {
-    apps.push([
-      'gemini-cli',
-      {
-        servers: readStandardServers(geminiSettings),
-        dialect: 'standard',
-        projects: [],
-        skillDirs: [geminiSkills],
-      },
-    ]);
-  }
-
-  const opencode = at('.config', 'opencode');
-  const opencodeData = at('.local', 'share', 'opencode');
-
-  if (exists(opencode) || exists(opencodeData)) {
-    const config = ['opencode.json', 'opencode.jsonc', 'config.json']
-      .map(file => readObject(path.join(opencode, file), parseJsonc))
-      .find(Boolean);
-
-    apps.push([
-      'opencode',
-      {
-        servers: isObject(config?.mcp) ? config.mcp : {},
-        dialect: 'opencode',
-        projects: opencodeProjects(opencodeData),
-        skillDirs: [
-          path.join(opencode, 'skills'),
-          path.join(opencode, 'skill'),
-        ],
-      },
-    ]);
-  }
-
-  return apps;
 }
 
 /** A folder as the file system spells it, so two spellings of one folder compare equal; undefined when it isn't one. */
@@ -870,7 +1021,6 @@ export function findSetups(
   platform: NodeJS.Platform = process.platform,
 ): FoundSetup {
   const realHome = realFolder(home) ?? home;
-  const apps = readApps(home, platform);
 
   const haveServers = new Set(existing.servers.map(n => n.toLowerCase()));
   const haveFolders = new Set<string>();
@@ -889,54 +1039,65 @@ export function findSetups(
   const skills = new Map<string, FoundSkill>();
   const globalSkills = path.join(home, '.agents', 'skills');
 
-  for (const [app, setup] of apps) {
-    for (const [rawName, entry] of Object.entries(setup.servers)) {
-      const name = serverName(rawName);
-      const config = toConfig(entry, setup.dialect, home);
-      if (!name || !config) continue;
-      const key = name.toLowerCase();
-      const found = servers.get(key);
+  const installed = new Set<ImportAppId>();
 
-      if (found) found.from.push(app);
-      else
-        servers.set(key, {
-          name,
-          config,
-          from: [app],
-          existing: haveServers.has(key),
-        });
-    }
+  const problems = forEachApp(
+    appReaders(home, platform),
+    (app, reader, report) => {
+      const setup = reader(report);
+      if (!setup) return;
+      installed.add(app);
 
-    for (const folder of setup.projects)
-      collectProject(projects, folder, app, realHome, haveFolders);
+      for (const [rawName, entry] of Object.entries(setup.servers)) {
+        const name = serverName(rawName);
+        const config = toConfig(entry, setup.dialect, home);
+        if (!name || !config) continue;
+        const key = name.toLowerCase();
+        const found = servers.get(key);
 
-    for (const dir of setup.skillDirs) {
-      let entries: string[];
-
-      try {
-        entries = readdirSync(dir);
-      } catch {
-        continue;
-      }
-
-      for (const entry of entries) {
-        if (entry.startsWith('.')) continue;
-        const skill = read(path.join(dir, entry, 'SKILL.md'));
-        if (skill === undefined || 'error' in parseSkill(skill, entry))
-          continue;
-        const found = skills.get(entry);
-
-        if (!found)
-          skills.set(entry, {
-            name: entry,
-            dir: path.join(dir, entry),
+        if (found) found.from.push(app);
+        else
+          servers.set(key, {
+            name,
+            config,
             from: [app],
-            existing: Boolean(exists(path.join(globalSkills, entry))),
+            existing: haveServers.has(key),
           });
-        else if (!found.from.includes(app)) found.from.push(app);
       }
-    }
-  }
+
+      for (const folder of setup.projects)
+        collectProject(projects, folder, app, realHome, haveFolders);
+
+      for (const dir of setup.skillDirs) {
+        let entries: string[];
+
+        try {
+          entries = readdirSync(dir);
+        } catch {
+          continue;
+        }
+
+        for (const entry of entries) {
+          if (entry.startsWith('.')) continue;
+          const skill = read(path.join(dir, entry, 'SKILL.md'));
+          if (skill === undefined || 'error' in parseSkill(skill, entry))
+            continue;
+          const found = skills.get(entry);
+
+          if (!found)
+            skills.set(entry, {
+              name: entry,
+              dir: path.join(dir, entry),
+              from: [app],
+              existing: Boolean(exists(path.join(globalSkills, entry))),
+            });
+          else if (!found.from.includes(app)) found.from.push(app);
+        }
+      }
+    },
+  );
+
+  const unreadable = new Set(problems.map(p => p.app));
 
   // A non-repo folder holding other projects (a `~/Projects` someone opened once) is a container, not a project.
   const folders = [...projects.keys()];
@@ -945,7 +1106,14 @@ export function findSetups(
   );
 
   return {
-    apps: apps.map(([id]) => ({id, name: APP_NAMES[id]})),
+    apps: ImportAppId.options
+      .filter(id => installed.has(id) || unreadable.has(id))
+      .map(id => ({
+        id,
+        name: APP_NAMES[id],
+        ...(unreadable.has(id) && {unreadable: true as const}),
+      })),
+    problems,
     servers: [...servers.values()].sort(byName),
     // Most recently active repos first, then ones most agents know, then name.
     projects: leaves

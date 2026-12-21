@@ -73,6 +73,9 @@ export function importHandlers(
         return {apps: [], connections: [], projects: [], skills: []};
       const found = scan(ctx);
 
+      for (const {app, problem} of found.problems)
+        console.warn(`[import] couldn't read all of ${app}'s data: ${problem}`);
+
       const item = (
         id: string,
         name: string,

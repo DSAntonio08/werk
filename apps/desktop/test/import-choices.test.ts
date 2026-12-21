@@ -8,6 +8,7 @@ import {
   appBreakdown,
   appsWithItems,
   chosenItems,
+  detectedApps,
   defaultSkippedProjects,
   nextSkippedProjects,
   emptyChoices,
@@ -255,4 +256,28 @@ test('nextSkippedProjects keeps explicit choices and caps newly exposed projects
     '/p/b7',
     '/p/b8',
   ]);
+});
+
+test('an app whose data could not be read is listed and says so', () => {
+  const partly: ImportScan = {
+    ...scan,
+    apps: [
+      {id: 'claude-code', name: 'Claude Code', unreadable: true},
+      {id: 'opencode', name: 'opencode'},
+      {id: 'orca', name: 'Orca', unreadable: true},
+    ],
+  };
+
+  assert.deepEqual(
+    detectedApps(partly).map(a => a.id),
+    ['claude-code', 'orca'],
+  );
+
+  assert.equal(appBreakdown(partly, 'orca'), "Couldn't read its data");
+  assert.equal(
+    appBreakdown(partly, 'claude-code'),
+    "1 connection · 1 workspace · some data couldn't be read",
+  );
+
+  assert.ok(!allChosen(partly).apps.has('orca'));
 });
