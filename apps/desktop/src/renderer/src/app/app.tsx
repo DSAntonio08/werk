@@ -144,6 +144,7 @@ import {
 import {
   ModRightSidebar,
   ModUiContext,
+  useModNotices,
   useMods,
   useModUi,
 } from '@/features/mods';
@@ -1818,6 +1819,11 @@ export function App() {
   };
 
   useUpdateNotice(local, () => openSettings('updates'));
+  useModNotices(modsOn, modId => {
+    mods.selectMod(modId);
+    openSettings('mods');
+  });
+
   // A server's name on its sign-in card opens it here.
   const openMcpSettings = () => openSettings('mcp');
 
