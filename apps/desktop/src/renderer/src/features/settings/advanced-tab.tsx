@@ -104,10 +104,14 @@ function ResetDialog({
             <dt className="font-medium text-ink">Kept</dt>
             <dd className="text-pretty text-muted-ink">
               Your project folders and their branches, and anything saved to
-              your cloud account.
+              your cloud account. If you’re signed in, you’ll be signed out.
             </dd>
           </div>
         </dl>
+        <p className="text-pretty type-small text-muted-ink">
+          You can use the app right away. Freeing up disk space may take a few
+          more minutes in the background.
+        </p>
         {worktrees.length > 0 && <WorktreeWarning worktrees={worktrees} />}
         {error && (
           <p role="alert" className="type-small text-destructive">
