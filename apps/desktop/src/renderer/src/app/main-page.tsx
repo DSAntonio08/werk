@@ -13,6 +13,7 @@ import type {
   ThreadSummary,
   Workspace,
 } from '@n8n-werk/protocol/host-api/types';
+import {Network} from 'lucide-react';
 import {
   type ComponentProps,
   type ReactNode,
@@ -31,6 +32,7 @@ import {ChangesPage, type ReviewMode} from '@/features/changes';
 import type {ReviewMenuProps} from '@/features/changes/changes-page';
 import {ConflictsPage} from '@/features/conflicts';
 import {ContextPage, type useThreadContext} from '@/features/context-meter';
+import {useFeatureFlag} from '@/features/feature-flags';
 import {
   CloudSetup,
   InlineModelConnect,
@@ -61,6 +63,8 @@ import {type KeyFix, KeyFixContext} from '@/features/transcript/key-fix';
 import {StartedThreadsWaiting} from '@/features/transcript/started-waiting';
 import {isAuthError} from '@/features/transcript/transcript-reducer';
 import {UsagePage, type useUsage} from '@/features/usage';
+import {GroupPage} from '@/features/workspace-groups/page';
+import {useGroupPage} from '@/features/workspace-groups/state';
 import {deferred} from '@/lib/deferred';
 import {host, local as localApi} from '@/lib/host';
 import {resolveConflictsRequest} from '@/lib/places';
@@ -237,6 +241,9 @@ interface Props {
 /** The page in the main card: a page over the thread, one of the thread's pages, or the conversation itself. */
 export function MainPage(props: Props): ReactNode {
   const {kind, workspace, settings, setSettings, session, nav, project} = props;
+  const projectsOn = useFeatureFlag('projects');
+  const rawGroupPage = useGroupPage(project?.id);
+  const groupPage = projectsOn ? rawGroupPage : null;
   const error = session.error;
   const {scroller} = props;
 
@@ -497,6 +504,17 @@ export function MainPage(props: Props): ReactNode {
     }
 
     case 'overview':
+      if (project && groupPage)
+        return (
+          <GroupPage
+            todos={props.todos}
+            key={project.id}
+            project={project}
+            workspace={workspace}
+            create={groupPage.create}
+          />
+        );
+
       return (
         project && (
           <OverviewPage
@@ -525,6 +543,7 @@ export function MainPage(props: Props): ReactNode {
               threads={workspace.threads.filter(
                 t =>
                   t.projectId === project.id &&
+                  !t.orchestratorGroupId &&
                   !t.automationId &&
                   !t.reviewOf &&
                   !t.privateTo,
@@ -648,7 +667,9 @@ export function MainPage(props: Props): ReactNode {
             threads={workspace.threads.filter(t =>
               worktreeId
                 ? t.worktreeId === worktreeId
-                : !t.worktreeId && (t.placement ?? 'local') === placement,
+                : !t.orchestratorGroupId &&
+                  !t.worktreeId &&
+                  (t.placement ?? 'local') === placement,
             )}
             onOpenThread={id => void host.openThread(id)}
             onOpenMcpSettings={() => nav.openSettings('mcp')}
@@ -790,6 +811,7 @@ function Transcript({
   queued,
   place,
   botWaitingMap,
+  hasItems,
   opening,
   hasEarlierEvents,
   loadingEarlierEvents,
@@ -803,6 +825,28 @@ function Transcript({
 
   const frozen = Boolean(readOnly || archived);
   const cantSend = Boolean(frozen || (!bot && place.conflicts.active));
+
+  if (thread?.orchestratorGroupId && !hasItems && !opening) {
+    const project = workspace.projects.find(p => p.id === thread.projectId);
+    const group = project?.groups?.find(
+      g => g.id === thread.orchestratorGroupId,
+    );
+
+    return (
+      <div className="flex min-h-0 flex-1 flex-col items-center justify-center px-6 text-center select-none">
+        <div className="mb-3 flex size-10 items-center justify-center rounded-xl border border-hairline-soft bg-surface text-muted-ink">
+          <Network size={18} />
+        </div>
+        <h2 className="type-section-title font-medium text-ink">
+          {group ? group.name + ' orchestrator' : thread.title}
+        </h2>
+        <p className="mt-1.5 max-w-md type-small text-muted-ink">
+          Coordinate work across this project. Ask for a plan, delegate tasks to
+          parallel worktree threads, or review progress in the panel.
+        </p>
+      </div>
+    );
+  }
 
   return (
     <McpIconsContext.Provider value={mcpIcons}>
@@ -823,7 +867,10 @@ function Transcript({
           }}
           // A bot keeps one conversation, so it can't be forked into a second; read-only local threads can't mutate.
           onFork={
-            session.threadId && !bot && !readOnly
+            session.threadId &&
+            !bot &&
+            !thread?.orchestratorGroupId &&
+            !readOnly
               ? turns => void fork(turns)
               : undefined
           }

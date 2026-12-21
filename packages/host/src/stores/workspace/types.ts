@@ -8,6 +8,7 @@ import type {ThreadBoardState} from '@n8n-werk/protocol/host-api/board';
 import type {ImportedFrom} from '@n8n-werk/protocol/host-api/thread-bundle';
 import type {
   Project,
+  ProjectActivity,
   ThreadIssueLink,
   ThreadTopic,
 } from '@n8n-werk/protocol/host-api/types';
@@ -39,7 +40,9 @@ export interface StoredCloud {
 export interface ThreadMeta {
   id: string;
   projectId: string;
-  /** The worktree the thread works in; null for Local, the project's own folders. */
+  /** A coordinator belongs to a named project, never a checkout. */
+  orchestratorGroupId?: string;
+  /** Null for Local or a coordinator without a checkout. */
   worktreeId: string | null;
   /** Where it runs: this computer, or a cloud machine. */
   placement: 'local' | 'cloud';
@@ -62,6 +65,8 @@ export interface ThreadMeta {
   archivedAt?: number;
   /** A turn finished while the user wasn't looking at the thread, and they haven't opened it since. */
   unread?: boolean;
+  /** Start sequence invalidates both cached and in-flight outcomes, including after a rewind. */
+  catchUp?: {turn: number; outcome?: ProjectActivity['outcome']};
   /** Its turn was cut off because the app quit or crashed while it ran, and the user hasn't opened it since. */
   interrupted?: boolean;
   /**
@@ -114,6 +119,8 @@ export interface ThreadMeta {
   topicsCheckedTurns?: number;
   /** The Linear issue it works on, and where that link came from (see issues/issue-link.ts). */
   issue?: ThreadIssueLink;
+  /** One-shot Linear actions already considered, even if skipped or unsuccessful. */
+  linearProgress?: {started?: boolean; review?: boolean};
 }
 
 /**
@@ -128,6 +135,7 @@ export type StoredThreadMeta = Omit<ThreadMeta, 'worktreeId' | 'placement'> & {
 /** What a thread keeps of its own when it's made: the settings it runs with, and who started it if not the user. */
 export type ThreadRunOptions = Pick<
   ThreadMeta,
+  | 'orchestratorGroupId'
   | 'automationId'
   | 'startedBy'
   | 'fromBot'

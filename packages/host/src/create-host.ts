@@ -33,12 +33,17 @@ import {terminalHandlers} from './handlers/terminal-handlers';
 import {themeHandlers} from './handlers/theme-handlers';
 import {threadHandlers} from './handlers/thread-handlers';
 import {threadRoutineHandlers} from './handlers/thread-routine-handlers';
-import {todoHandlers} from './handlers/todo-handlers';
+import {projectTaskStarter, todoHandlers} from './handlers/todo-handlers';
 import {usageHandlers} from './handlers/usage-handlers';
 import {viewStateHandlers} from './handlers/view-state-handlers';
 import {voiceHandlers} from './handlers/voice-handlers';
 import {worktreeHandlers} from './handlers/worktree-handlers';
 import {hostId} from './host-id';
+import {ticketPlan, validateProjectTicket} from './issues/issue-service';
+import {projectLinear} from './issues/linear-cache';
+import {projectCatchUpHandlers} from './issues/project-catch-up';
+import {projectLauncher} from './issues/project-launch';
+import {requireProjects} from './issues/projects-flag';
 import {startCredentialCheck} from './settings-apply';
 import {SettingsStore} from './stores/settings-store';
 import {WorkspaceStore} from './stores/workspace-store';
@@ -50,6 +55,26 @@ import {worktreeService} from './worktrees/worktree-service';
 function hostHandlers(ctx: AppContext) {
   const worktrees = worktreeService(ctx);
   const threads = threadHandlers(ctx, worktrees);
+
+  const projectTicketPlan: Handlers['projectTicketPlan'] = (
+    projectId,
+    groupId,
+    mode,
+  ) => {
+    requireProjects(ctx);
+
+    return projectLinear(ctx, projectId, groupId, mode);
+  };
+
+  const validate: Handlers['validateProjectTicket'] = (
+    projectId,
+    groupId,
+    id,
+  ) => {
+    requireProjects(ctx);
+
+    return validateProjectTicket(ctx, projectId, groupId, id);
+  };
 
   return {
     ...settingsHandlers(ctx),
@@ -110,12 +135,21 @@ function hostHandlers(ctx: AppContext) {
     ...viewStateHandlers(ctx),
     ...worktreeHandlers(ctx, worktrees),
     ...issueHandlers(ctx),
+    ...projectCatchUpHandlers(ctx),
+    projectTicketPlan,
+    validateProjectTicket: validate,
+    launchProjectTickets: projectLauncher(
+      ctx,
+      worktrees,
+      (projectId, groupId, ids) => ticketPlan(ctx, projectId, groupId, ids),
+    ),
     ...cloudHandlers(ctx),
     ...botHandlers(ctx),
     ...modHandlers(ctx),
     ...threadRoutineHandlers(ctx),
     ...boardHandlers(ctx),
     ...todoHandlers(ctx),
+    startProjectTask: projectTaskStarter(ctx, worktrees),
     ...linkPreviewHandlers(ctx),
     ...checksHandlers(ctx),
     ...portsHandlers(ctx),
