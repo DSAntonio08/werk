@@ -1410,6 +1410,12 @@ export const invokes = {
   fullDiskAccessStatus: returns<boolean>()(none),
   /** macOS only: opens System Settings to Privacy & Security > Full Disk Access. */
   openFullDiskAccessSettings: returns()(none),
+  /** The worktrees with work that a factory reset would delete. */
+  factoryResetWorktrees: returns<FactoryResetWorktree[]>()(none),
+  /** Deletes all of the app's data on this computer and restarts it. */
+  factoryReset: returns()(none),
+  /** Whether this launch follows a factory reset, so setup shows even with an API key in the environment; true once. */
+  takeFactoryReset: returns<boolean>()(none),
   /** When this computer is kept from sleeping, and whether it is right now. */
   keepAwake: returns<KeepAwakeState>()(none),
   /** Chooses when this computer is kept from sleeping (and whether to keep the screen on); saved on this computer only. */
@@ -1838,6 +1844,13 @@ export interface UpdateState {
 }
 
 /** When the desktop app keeps this computer from sleeping (`KeepAwakeMode`), and whether it's doing so now. */
+export interface FactoryResetWorktree {
+  /** Its repository and branch, e.g. "relay/retry-webhooks". */
+  name: string;
+  /** Files with uncommitted changes; null when git couldn't say. */
+  files: number | null;
+}
+
 export interface KeepAwakeState {
   mode: KeepAwakeMode;
   /** Also keep the screen from turning off and locking while awake. */

@@ -613,6 +613,10 @@ export function App() {
   } = useAppState({
     onSettingsLoaded: s => {
       if (s.models.every(m => m.keySource === 'missing')) setOnboarding(true);
+      // After a factory reset, setup shows even when a key in the environment already connects a model.
+      void local
+        ?.takeFactoryReset()
+        .then(reset => reset && setOnboarding(true));
     },
     onSessionShown: (info, navigated, replaced) => {
       // The thread the app opens on doesn't count as navigated to, and comes back as it was left all the same.
