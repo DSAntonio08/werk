@@ -515,3 +515,53 @@ test('OAuthProvider exposes CIMD clientMetadataUrl on both Werk and Loop cloud o
     'https://n8n-werk-804240560056.europe-west1.run.app/oauth/mcp/client-metadata.json',
   );
 });
+
+test('signing out of GitHub revokes the access at GitHub too, and says so when it could not', async t => {
+  const {auth, service} = setup({
+    oauthBrokerUrl: 'https://broker.example/oauth/mcp',
+  });
+
+  const signIn = () =>
+    auth.set(
+      clientAuthKey('github'),
+      JSON.stringify({
+        tokens: {access_token: 'a', refresh_token: 'r', token_type: 'bearer'},
+        redirectUrl: 'http://127.0.0.1:33418/oauth/callback',
+      }),
+    );
+
+  let status = 204;
+  const seen: {url: string; body: string}[] = [];
+
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (input: string | URL | Request, init?: RequestInit) => {
+      seen.push({url: String(input), body: String(init?.body)});
+
+      return new Response(null, {status});
+    },
+  );
+
+  signIn();
+  assert.equal(service.signInClientOf('github'), 'github');
+  assert.equal(service.signInClientOf('missing'), undefined);
+  await service.handle({type: 'mcp.signOut', name: 'github'});
+  assert.deepEqual(seen, [
+    {
+      url: 'https://broker.example/oauth/mcp/github/revoke',
+      body: 'access_token=a&refresh_token=r',
+    },
+  ]);
+
+  assert.equal(signedIn(service).github, false);
+
+  status = 502;
+  signIn();
+  await assert.rejects(
+    service.handle({type: 'mcp.signOut', name: 'github'}),
+    /couldn't be revoked/,
+  );
+
+  assert.equal(signedIn(service).github, false);
+});

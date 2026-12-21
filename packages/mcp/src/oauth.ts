@@ -326,6 +326,42 @@ export const isSignedIn = (store: AuthStore, key: string) => {
   }
 };
 
+export const savedTokens = (
+  store: AuthStore,
+  key: string,
+): OAuthTokens | undefined => loadSaved(store, key).tokens;
+
+const REVOKE_TIMEOUT_MS = 15_000;
+
+/**
+ * Revokes the user's GitHub authorization through the token broker, since GitHub wants the client secret for it.
+ * Returns whether GitHub access is gone; never throws.
+ */
+export async function revokeGithubSignIn(
+  tokenProxy: NonNullable<PresetClient['tokenProxy']>,
+  tokens: OAuthTokens,
+): Promise<boolean> {
+  try {
+    const res = await fetch(
+      tokenProxy.proxyUrl.replace(/\/token$/, '/revoke'),
+      {
+        method: 'POST',
+        body: new URLSearchParams({
+          access_token: tokens.access_token,
+          ...(tokens.refresh_token
+            ? {refresh_token: tokens.refresh_token}
+            : {}),
+        }),
+        signal: AbortSignal.timeout(REVOKE_TIMEOUT_MS),
+      },
+    );
+
+    return res.status === 204;
+  } catch {
+    return false;
+  }
+}
+
 const normalizedUrl = (raw: string): string | undefined => {
   try {
     const u = new URL(raw);

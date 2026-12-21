@@ -71,6 +71,7 @@ import {fullAccessGate} from './full-access-gate';
 import {GitLocks} from './git/git-locks';
 import {GitQueue, type GitPlace} from './git/git-queue';
 import {localThreadRepos} from './git/thread-repos';
+import {createGithubWriteGate} from './github-write-gate';
 import {readThemes, themesDir} from './handlers/theme-handlers';
 import type {MemoryWatch} from './memory-watch';
 import type {MemoryCallLog} from './memory-watch/call-log';
@@ -682,12 +683,17 @@ export class AppContext {
         };
       },
       middleware: (projectId, threadId) => {
+        const owner = () => botForThread(this, projectId, threadId);
         const list = [
           autoGate(this, projectId, threadId),
           fullAccessGate(this, threadId),
+          createGithubWriteGate({
+            isBot: () => Boolean(owner()),
+            isGithub: server =>
+              this.mcpService?.signInClientOf(server) === 'github',
+          }),
         ];
 
-        const owner = () => botForThread(this, projectId, threadId);
         if (owner()) list.push(botGate(this, owner));
         else if (this.follows) list.push(this.follows.replyGate(threadId));
 

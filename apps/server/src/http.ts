@@ -105,7 +105,7 @@ export interface HttpOptions {
   publicUrl?: string;
 }
 
-const MCP_OAUTH_TOKEN_RE = /^\/oauth\/mcp\/([a-z0-9_-]+)\/token$/;
+const MCP_OAUTH_TOKEN_RE = /^\/oauth\/mcp\/([a-z0-9_-]+)\/(token|revoke)$/;
 
 const TYPES: Record<string, string> = {
   '.html': 'text/html; charset=utf-8',
@@ -540,7 +540,12 @@ export function createHttpServer({
           ? mcpCallback(req, res)
           : tokenProxyMatch
             ? mcpOAuthProxy
-              ? mcpOAuthProxy.handle(req, res, tokenProxyMatch[1]!)
+              ? mcpOAuthProxy.handle(
+                  req,
+                  res,
+                  tokenProxyMatch[1]!,
+                  tokenProxyMatch[2] as 'token' | 'revoke',
+                )
               : Promise.resolve(
                   send(res, 503, {
                     error: 'temporarily_unavailable',

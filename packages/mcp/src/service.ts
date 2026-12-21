@@ -74,6 +74,8 @@ import {
   type OAuthCallbackReservation,
   OAuthCallbackServer,
   OAuthProvider,
+  revokeGithubSignIn,
+  savedTokens,
   savedRedirect,
   singleFlightRefreshFetch,
   tokenProxyFetch,
@@ -427,6 +429,7 @@ export class McpService {
 
       case 'mcp.signOut': {
         const url = this.planFor(req.name).launch?.config.url;
+        const tokens = url ? savedTokens(this.auth, signInKey(url)) : undefined;
 
         if (url) {
           this.auth.set(signInKey(url), null);
@@ -434,6 +437,19 @@ export class McpService {
         }
 
         await this.manager.close(this.key(req.name));
+
+        const proxy =
+          url && tokens && signInClientFor(url) === 'github'
+            ? presetClient(this.auth, 'github', this.brokerUrl)?.tokenProxy
+            : undefined;
+
+        if (proxy && tokens && !(await revokeGithubSignIn(proxy, tokens))) {
+          await this.sync(this.autoStart);
+          throw new Error(
+            "Signed out here, but GitHub access couldn't be revoked. Remove n8n Werk at https://github.com/settings/apps/authorizations.",
+          );
+        }
+
         break;
       }
 
@@ -834,6 +850,15 @@ export class McpService {
     if (this.ownsCallback) this.callback.close();
 
     return this.manager.closeAll();
+  }
+
+  /** Whose sign-in the server uses, told by its URL rather than the name the user gave it. */
+  signInClientOf(name: string) {
+    const key = this.key(name);
+    const url = this.plan(this.file()).find(p => p.key === key)?.launch?.config
+      .url;
+
+    return url ? signInClientFor(url) : undefined;
   }
 
   private planFor(name: string): Plan {
