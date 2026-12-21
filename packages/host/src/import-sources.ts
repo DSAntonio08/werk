@@ -72,7 +72,8 @@ export interface Existing {
 
 /** What one agent has, as its files give it. */
 interface AppSetup {
-  servers: Record<string, unknown>;
+  /** Its server maps, by name; several when it keeps them in more than one file. */
+  servers: Json[];
   /** How its server entries are written. */
   dialect: Dialect;
   projects: string[];
@@ -102,13 +103,22 @@ function read(file: string): string | undefined {
   }
 }
 
+/** Strict JSON first, as some of these files are megabytes; comments and trailing commas only when that fails. */
+function parseJson(text: string): unknown {
+  try {
+    return JSON.parse(text);
+  } catch {
+    return parseJsonc(text);
+  }
+}
+
 /** An object from a file a person may have edited by hand; undefined when missing, empty or broken (which is reported). */
 function readObject(
   file: string,
-  parse: (text: string) => unknown = JSON.parse,
   report?: Report,
+  parse: (text: string) => unknown = parseJson,
 ): Json | undefined {
-  const text = read(file);
+  const text = read(file)?.replace(/^\uFEFF/, '');
 
   if (text === undefined) {
     if (exists(file)) report?.('invalid-config');
@@ -241,6 +251,77 @@ function serverName(name: string): string | undefined {
   return McpServerName.safeParse(clean).success ? clean : undefined;
 }
 
+/** Where a server connects to: its URL, also when it's reached through `mcp-remote`, or the command that starts it. */
+function target({url, command, args = []}: McpServerConfig): string {
+  const bridge = args.findIndex(a => /^mcp-remote(?:@|$)/.test(a));
+  const remote =
+    bridge >= 0 && args.length === bridge + 2 ? args[bridge + 1] : undefined;
+
+  const address = url ?? remote;
+
+  return address
+    ? address.replace(/\/+$/, '')
+    : JSON.stringify([command, ...args]);
+}
+
+/** Whether two entries are one server: the same target, and no variable or header set differently, e.g. another account. */
+function sameServer(a: McpServerConfig, b: McpServerConfig): boolean {
+  const agree = (
+    x: Record<string, string> = {},
+    y: Record<string, string> = {},
+  ) => Object.entries(x).every(([k, v]) => !Object.hasOwn(y, k) || y[k] === v);
+
+  return (
+    target(a) === target(b) &&
+    agree(a.env, b.env) &&
+    agree(a.headers, b.headers)
+  );
+}
+
+/**
+ * Adds one app's server to those found. One that another app has too is listed once; a different one of the same name
+ * is listed beside it under a name of its own ("linear-codex"), so neither is lost.
+ */
+function collectServer(
+  servers: Map<string, FoundServer[]>,
+  rawName: string,
+  config: McpServerConfig,
+  app: ImportAppId,
+  haveServers: ReadonlySet<string>,
+): void {
+  // A name with nothing n8n Werk accepts in it, e.g. one in Japanese.
+  const name = serverName(rawName) ?? 'connection';
+  const group = servers.get(name.toLowerCase()) ?? [];
+  servers.set(name.toLowerCase(), group);
+  const same = group.find(s => sameServer(s.config, config));
+
+  if (same) {
+    if (!same.from.includes(app)) same.from.push(app);
+
+    return;
+  }
+
+  const taken = new Set(
+    [...servers.values()].flat().map(s => s.name.toLowerCase()),
+  );
+
+  const withSuffix = (suffix: string) =>
+    `${name.slice(0, 40 - suffix.length)}${suffix}`;
+
+  let free = name;
+  if (group.length > 0 && !group.some(s => s.from.includes(app)))
+    free = withSuffix(`-${app}`);
+  for (let n = 2; taken.has(free.toLowerCase()); n++)
+    free = withSuffix(`-${n}`);
+
+  group.push({
+    name: free,
+    config,
+    from: [app],
+    existing: haveServers.has(free.toLowerCase()),
+  });
+}
+
 /** `LANG_TRACER_TOKEN` from "lang-tracer token": a name a secret can have. */
 export function secretName(words: string): string {
   const name = words
@@ -255,17 +336,40 @@ export function secretName(words: string): string {
 const SECRET_WORDS = /key|token|secret|password|passwd|credential|auth|cookie/i;
 /** "Bearer abc": the scheme stays in the config, only what follows it is secret. */
 const SCHEME = /^(Bearer|Basic|Token)\s+(?=\S)/i;
+/** A flag, header or query parameter that holds a secret: stricter than SECRET_WORDS, as "--author" is common here. */
+const SECRET_PARAM =
+  /(?:key|token|secret|password|passwd|credentials?|authorization|cookie|(?:^|[-_])pat)$/i;
+
+/** "--max-token 4096", "--use-token true": a setting, whatever the flag is called. */
+const PLAIN_VALUE = /^(?:\d{1,8}|true|false)$/i;
 
 /**
- * A server's config with the secrets in its `env` and `headers` taken out: each becomes a `${NAME}` placeholder, and
- * the values come back by name to save apart from the config. A value is a secret when its variable or header is named
- * like one, or it looks like a credential. What is already a placeholder stays.
+ * A server's config with its secrets taken out: each becomes a `${NAME}` placeholder, and the values come back by name
+ * to save apart from the config. In `env` and `headers` a value is a secret when its variable or header is named like
+ * one, or it looks like a credential; in `args` and `url`, when its flag or query parameter is, it's a URL's password, or it
+ * looks like a credential. What is already a placeholder stays.
  */
 export function liftSecrets(
   server: string,
   config: McpServerConfig,
 ): {config: McpServerConfig; secrets: Record<string, string>} {
   const secrets: Record<string, string> = {};
+
+  /** Takes a value out under `name`, or the next free one, and returns its placeholder. */
+  const take = (wanted: string, secret: string): string => {
+    let name = wanted;
+
+    // Two values that would share a name, e.g. headers differing only in punctuation.
+    for (
+      let n = 2;
+      Object.hasOwn(secrets, name) && secrets[name] !== secret;
+      n++
+    )
+      name = `${wanted.slice(0, 96)}_${n}`;
+    secrets[name] = secret;
+
+    return `\${${name}}`;
+  };
 
   const lift = (
     values: Record<string, string> | undefined,
@@ -284,26 +388,76 @@ export function liftSecrets(
         )
           return [key, value];
 
-        let name = nameFor(key);
-        // Two values that would share a name, e.g. headers differing only in punctuation.
-        while (Object.hasOwn(secrets, name) && secrets[name] !== secret)
-          name = `${name}_2`.slice(0, 100);
-        secrets[name] = secret;
-
-        return [key, `${scheme}\${${name}}`];
+        return [key, scheme + take(nameFor(key), secret)];
       }),
     );
+
+  const paramName = (param: string) =>
+    secretName(`${server}_${/authorization$/i.test(param) ? 'token' : param}`);
+
+  /** Secrets in a URL's query and its password, kept as they're encoded there. */
+  const liftUrl = (text: string) =>
+    text
+      .replaceAll(
+        /([?&]([\w.-]+)=)([^&#\s]+)/g,
+        (all, before: string, param: string, value: string) =>
+          SECRET_PARAM.test(param) && !PLAIN_VALUE.test(value)
+            ? before + take(paramName(param), value)
+            : all,
+      )
+      .replaceAll(
+        /(:\/\/[^\s/:@?#]*:)([^\s/@?#]+)(?=@)/g,
+        (_, before: string, password: string) =>
+          before + take(paramName('password'), password),
+      );
+
+  const liftArg = (arg: string, previous: string | undefined) => {
+    if (arg.includes('${')) return arg;
+
+    // ["--api-key", "abc"]
+    const flag = /^--?([\w.-]+)$/.exec(previous ?? '')?.[1];
+
+    if (
+      flag &&
+      SECRET_PARAM.test(flag) &&
+      arg.trim() &&
+      !arg.startsWith('-') &&
+      !PLAIN_VALUE.test(arg)
+    )
+      return take(paramName(flag), arg);
+
+    // "--api-key=abc", "API_KEY=abc" and "Authorization: Bearer abc"
+    const pair =
+      /^(-{0,2}([\w.-]+)\s*[=:]\s*(?:(?:Bearer|Basic|Token)\s+)?)(\S[\s\S]*)$/i.exec(
+        arg,
+      );
+
+    if (pair && SECRET_PARAM.test(pair[2]!) && !PLAIN_VALUE.test(pair[3]!))
+      return pair[1]! + take(paramName(pair[2]!), pair[3]!);
+
+    const lifted = liftUrl(arg);
+    if (lifted !== arg) return lifted;
+
+    return findSecrets(arg).length > 0 ? take(paramName('arg'), arg) : arg;
+  };
 
   const env = lift(config.env, key =>
     McpSecretName.safeParse(key).success ? key : secretName(`${server}_${key}`),
   );
 
-  const headers = lift(config.headers, key =>
-    secretName(`${server}_${/^authorization$/i.test(key) ? 'token' : key}`),
-  );
+  const headers = lift(config.headers, paramName);
+  const args = config.args?.map((arg, i, all) => liftArg(arg, all[i - 1]));
+  const url =
+    config.url && !config.url.includes('${') ? liftUrl(config.url) : config.url;
 
   return {
-    config: {...config, ...(env && {env}), ...(headers && {headers})},
+    config: {
+      ...config,
+      ...(args && {args}),
+      ...(url && {url}),
+      ...(env && {env}),
+      ...(headers && {headers}),
+    },
     secrets,
   };
 }
@@ -348,12 +502,12 @@ function appUserData(
   return path.join(home, '.config', product);
 }
 
-/** Merges MCP server maps from VS Code's user config, `~/.vscode/mcp.json`, Cline, and Roo Code. */
+/** The MCP server maps from VS Code's user config, `~/.vscode/mcp.json`, Cline, and Roo Code. */
 function readVscodeServers(
   home: string,
   vscodeData: string,
   report: Report,
-): Json {
+): Json[] {
   const sources: Array<[string, 'servers' | 'mcpServers']> = [
     [path.join(vscodeData, 'User', 'mcp.json'), 'servers'],
     [path.join(home, '.vscode', 'mcp.json'), 'servers'],
@@ -382,17 +536,9 @@ function readVscodeServers(
     ],
   ];
 
-  const merged: Json = {};
-
-  for (const [file, key] of sources) {
-    const map = section(readObject(file, parseJsonc, report), key, report);
-
-    for (const [name, entry] of Object.entries(map)) {
-      if (!Object.hasOwn(merged, name)) merged[name] = entry;
-    }
-  }
-
-  return merged;
+  return sources.map(([file, key]) =>
+    section(readObject(file, report), key, report),
+  );
 }
 
 interface SqliteModule {
@@ -589,7 +735,7 @@ const APP_NAMES: Record<ImportAppId, string> = {
 };
 
 function readStandardServers(file: string, report: Report): Json {
-  return section(readObject(file, JSON.parse, report), 'mcpServers', report);
+  return section(readObject(file, report), 'mcpServers', report);
 }
 
 /** Reads one app's setup; undefined when it isn't installed. */
@@ -614,7 +760,7 @@ function vscodeForkReader(
     if (!installed) return undefined;
 
     return {
-      servers: readStandardServers(opts.mcpFile, report),
+      servers: [readStandardServers(opts.mcpFile, report)],
       dialect: 'standard',
       projects: vscodeWorkspaces(
         path.join(userData, 'User', 'workspaceStorage'),
@@ -636,12 +782,12 @@ function appReaders(
       'claude-code',
       // One file for its user-wide servers and the folders it was run in.
       report => {
-        const claude = readObject(at('.claude.json'), JSON.parse, report);
+        const claude = readObject(at('.claude.json'), report);
         if (!exists(at('.claude.json')) && !exists(at('.claude')))
           return undefined;
 
         return {
-          servers: section(claude, 'mcpServers', report),
+          servers: [section(claude, 'mcpServers', report)],
           dialect: 'standard',
           projects: Object.keys(section(claude, 'projects', report)),
           skillDirs: [at('.claude', 'skills')],
@@ -660,7 +806,7 @@ function appReaders(
         if (!exists(config)) return undefined;
 
         return {
-          servers: readStandardServers(config, report),
+          servers: [readStandardServers(config, report)],
           dialect: 'standard',
           projects: [],
           skillDirs: [],
@@ -674,12 +820,12 @@ function appReaders(
         if (!exists(at('.codex'))) return undefined;
         const config = readObject(
           at('.codex', 'config.toml'),
-          parseToml,
           report,
+          parseToml,
         );
 
         return {
-          servers: section(config, 'mcp_servers', report),
+          servers: [section(config, 'mcp_servers', report)],
           dialect: 'codex',
           projects: Object.keys(section(config, 'projects', report)),
           skillDirs: [at('.codex', 'skills')],
@@ -735,7 +881,7 @@ function appReaders(
         if (!exists(settings) && !exists(skills)) return undefined;
 
         return {
-          servers: readStandardServers(settings, report),
+          servers: [readStandardServers(settings, report)],
           dialect: 'standard',
           projects: [],
           skillDirs: [skills],
@@ -750,11 +896,11 @@ function appReaders(
         if (!exists(dir) && !exists(data)) return undefined;
 
         const config = ['opencode.json', 'opencode.jsonc', 'config.json']
-          .map(file => readObject(path.join(dir, file), parseJsonc, report))
+          .map(file => readObject(path.join(dir, file), report))
           .find(Boolean);
 
         return {
-          servers: section(config, 'mcp', report),
+          servers: [section(config, 'mcp', report)],
           dialect: 'opencode',
           projects: opencodeProjects(data, report),
           skillDirs: [path.join(dir, 'skills'), path.join(dir, 'skill')],
@@ -773,7 +919,7 @@ function appReaders(
         if (!exists(profiles)) return undefined;
 
         return {
-          servers: {},
+          servers: [],
           dialect: 'standard',
           projects: orcaProjects(profiles, report),
           skillDirs: [],
@@ -1012,8 +1158,8 @@ const byName = (a: {name: string}, b: {name: string}) =>
   a.name.localeCompare(b.name, undefined, {sensitivity: 'base'});
 
 /**
- * What Claude Code, Codex, Cursor and opencode have set up under `home`, with what n8n Werk already has marked
- * `existing`. It only reads. Something several agents have is listed once, with the config of the first that has it.
+ * What the other agents have set up under `home`, with what n8n Werk already has marked `existing`. It only reads.
+ * Something several agents have is listed once, with the config of the first that has it.
  */
 export function findSetups(
   home: string,
@@ -1034,7 +1180,7 @@ export function findSetups(
     }
   }
 
-  const servers = new Map<string, FoundServer>();
+  const servers = new Map<string, FoundServer[]>();
   const projects = new Map<string, ScannedProject>();
   const skills = new Map<string, FoundSkill>();
   const globalSkills = path.join(home, '.agents', 'skills');
@@ -1048,21 +1194,9 @@ export function findSetups(
       if (!setup) return;
       installed.add(app);
 
-      for (const [rawName, entry] of Object.entries(setup.servers)) {
-        const name = serverName(rawName);
+      for (const [rawName, entry] of setup.servers.flatMap(Object.entries)) {
         const config = toConfig(entry, setup.dialect, home);
-        if (!name || !config) continue;
-        const key = name.toLowerCase();
-        const found = servers.get(key);
-
-        if (found) found.from.push(app);
-        else
-          servers.set(key, {
-            name,
-            config,
-            from: [app],
-            existing: haveServers.has(key),
-          });
+        if (config) collectServer(servers, rawName, config, app, haveServers);
       }
 
       for (const folder of setup.projects)
@@ -1097,7 +1231,16 @@ export function findSetups(
     },
   );
 
-  const unreadable = new Set(problems.map(p => p.app));
+  const unreadable = new Map<ImportAppId, ImportApp['unreadable']>();
+
+  // A mistake in a settings file is one the user can fix, so it's told apart, unless there is more wrong.
+  for (const {app, problem} of problems)
+    unreadable.set(
+      app,
+      problem === 'invalid-config' && unreadable.get(app) !== 'data'
+        ? 'settings'
+        : 'data',
+    );
 
   // A non-repo folder holding other projects (a `~/Projects` someone opened once) is a container, not a project.
   const folders = [...projects.keys()];
@@ -1111,10 +1254,10 @@ export function findSetups(
       .map(id => ({
         id,
         name: APP_NAMES[id],
-        ...(unreadable.has(id) && {unreadable: true as const}),
+        ...(unreadable.has(id) && {unreadable: unreadable.get(id)}),
       })),
     problems,
-    servers: [...servers.values()].sort(byName),
+    servers: [...servers.values()].flat().sort(byName),
     // Most recently active repos first, then ones most agents know, then name.
     projects: leaves
       .sort(compareProjects)

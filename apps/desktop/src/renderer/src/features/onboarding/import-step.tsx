@@ -29,20 +29,22 @@ import {McpLogo} from '@/features/mcp/mcp-icons';
 import {McpIconsContext, useMcpIcons} from '@/features/mcp/use-mcp-icons';
 import {local} from '@/lib/host';
 import {ipcErrorMessage} from '@/lib/ipc-error';
-import {notify} from '@/lib/notify';
+import {showNotice} from '@/lib/notify';
 import {cn} from '@/lib/utils';
 
 import {
   appBreakdown,
   appsWithItems,
+  appsWithNewItems,
   chosenItems,
   detectedApps,
   nextSkippedProjects,
   emptyChoices,
+  folderHints,
   formatRelativeActivity,
   IMPORT_KINDS,
   type ImportKind,
-  importSummary,
+  importNotice,
   kindPreview,
   newItems,
   shownItems,
@@ -79,7 +81,7 @@ const APP_ICONS: Partial<Record<ImportAppId, SimpleIcon>> = {
 };
 
 /** An app's logo in one colour, matching the surrounding text colour. */
-export function AppLogo({app}: {app: ImportAppId}) {
+function AppLogo({app}: {app: ImportAppId}) {
   const icon = APP_ICONS[app];
   if (icon)
     return (
@@ -191,6 +193,10 @@ function CheckBox({
   );
 }
 
+/** Scrolls a list into view as it opens; it would otherwise open below the edge. */
+const reveal = (list: HTMLElement | null) =>
+  list?.scrollIntoView({block: 'nearest'});
+
 /** What an import asked for, from which apps, and what came of it. */
 export interface FinishedImport {
   apps: ImportAppId[];
@@ -226,8 +232,9 @@ export function ImportPicker({
   const [importing, setImporting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const useful = appsWithItems(scan);
+  const useful = appsWithNewItems(scan);
   const apps = detectedApps(scan);
+  const hints = folderHints(scan.projects);
   const visibleApps = showAllApps ? apps : apps.slice(0, MAX_VISIBLE_APPS);
 
   const hiddenApps = apps.length - visibleApps.length;
@@ -369,19 +376,22 @@ export function ImportPicker({
       const api = local();
       if (!api) return;
       const result = await api.runImport(selection);
-      const summary = importSummary(result);
-
-      // Notices are one line each, so the follow-up is its own.
-      if (summary) notify(summary);
-      if (result.connections > 0)
-        notify('Some connections ask you to sign in on first use', 'info');
-      if (result.problems.length > 0)
-        notify(
-          `Couldn't import ${result.problems.length === 1 ? result.problems[0] : `${result.problems.length} items`}`,
-          'warning',
-        );
+      const notice = importNotice(result);
+      // Longer than usual when there is something to read or do.
+      if (notice)
+        showNotice({
+          ...notice,
+          duration: notice.lines.length > 0 ? 10_000 : undefined,
+        });
       await onImported({apps: [...choices.apps].sort(), selection, result});
     });
+
+  let hint = 'Select a tool above to preview what will be imported.';
+  if (useful.size === 0)
+    hint =
+      appsWithItems(scan).size > 0
+        ? 'Everything found is already in n8n Werk.'
+        : 'Nothing found that can be imported.';
 
   let primaryLabel = onSkip ? 'Continue' : 'Import';
   if (totalSelected > 0)
@@ -390,217 +400,235 @@ export function ImportPicker({
   return (
     <McpIconsContext.Provider value={mcpIcons}>
       <div className="flex flex-col">
-        <div className="flex items-center justify-between text-[12px]">
-          <span className="font-medium text-muted-soft">
-            Detected tools ({apps.length})
-          </span>
-          {useful.size > 1 && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={toggleAllApps}
-              className="cursor-pointer text-muted-soft transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {allSelected ? 'Clear all' : 'Select all'}
-            </button>
-          )}
-        </div>
-        <div
-          role="group"
-          aria-label="Apps to import from"
-          className="mt-2 overflow-hidden rounded-xl border border-hairline-soft bg-surface/50"
-        >
-          <div className="divide-y divide-hairline-soft">
-            {/* Apps with nothing to bring aren't shown, unless that's because their data couldn't be read. */}
-            {visibleApps.map(app => {
-              const on = choices.apps.has(app.id);
-              const breakdown = appBreakdown(scan, app.id);
-
-              return (
-                <button
-                  key={app.id}
-                  type="button"
-                  aria-pressed={on}
-                  disabled={busy || !useful.has(app.id)}
-                  onClick={() => toggleApp(app.id)}
-                  className={cn(
-                    'flex w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50',
-                    on ? 'bg-ink/[0.04]' : 'hover:bg-surface-hover/60',
-                  )}
-                >
-                  <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-hairline-soft bg-canvas text-ink">
-                    <AppLogo app={app.id} />
-                  </span>
-                  <span className="flex min-w-0 flex-1 flex-col">
-                    <span className="text-[13px] leading-snug font-medium text-ink">
-                      {app.name}
-                    </span>
-                    <span className="truncate text-[11.5px] text-muted-soft">
-                      {breakdown}
-                    </span>
-                  </span>
-                  {useful.has(app.id) && (
-                    <CheckBox state={on ? 'checked' : 'unchecked'} />
-                  )}
-                </button>
-              );
-            })}
-          </div>
-          {apps.length > MAX_VISIBLE_APPS && (
-            <button
-              type="button"
-              disabled={busy}
-              onClick={() => setShowAllApps(v => !v)}
-              className="flex w-full cursor-pointer items-center justify-center border-t border-hairline-soft py-2 text-[12px] font-medium text-muted-soft transition-colors hover:bg-surface-hover/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
-            >
-              {showMoreLabel}
-            </button>
-          )}
-        </div>
-
-        <div className="mt-4 flex items-center justify-between text-[12px]">
-          <span className="font-medium text-muted-soft">
-            What will be imported
-          </span>
-          {kinds.length > 0 && (
-            <span className="text-muted-soft tabular-nums">
-              {totalSelected} {totalSelected === 1 ? 'item' : 'items'}
+        {/* Scrolls on its own, so the button below stays in view however much is open. */}
+        <div className="max-h-[max(220px,calc(100dvh-340px))] overflow-y-auto overscroll-contain">
+          <div className="flex items-center justify-between text-[12px]">
+            <span className="font-medium text-muted-soft">
+              Detected tools ({apps.length})
             </span>
-          )}
-        </div>
-        <div className="mt-2 divide-y divide-hairline-soft overflow-hidden rounded-xl border border-hairline-soft bg-surface/50">
-          {kinds.length === 0 && (
-            <p className="px-3.5 py-5 text-center text-[13px] text-muted-soft">
-              Select a tool above to preview what will be imported.
-            </p>
-          )}
-          {kinds.map(k => {
-            const Icon = ICONS[k.id];
-            const items = shownItems(scan, k.id, choices.apps);
-            const fresh = newItems(items);
-            const chosen = choices.kinds[k.id]
-              ? chosenItems(scan, k.id, choices)
-              : [];
+            {useful.size > 1 && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={toggleAllApps}
+                className="cursor-pointer text-muted-soft transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {allSelected ? 'Clear all' : 'Select all'}
+              </button>
+            )}
+          </div>
+          <div
+            role="group"
+            aria-label="Apps to import from"
+            className="mt-2 overflow-hidden rounded-xl border border-hairline-soft bg-surface/50"
+          >
+            <div className="divide-y divide-hairline-soft">
+              {/* Apps with nothing to bring aren't shown, unless that's because their data couldn't be read. */}
+              {visibleApps.map(app => {
+                const on = choices.apps.has(app.id);
+                const breakdown = appBreakdown(scan, app.id);
 
-            const isOpen = openKind === k.id;
-            let checkState: CheckState = 'indeterminate';
-            if (chosen.length === 0) checkState = 'unchecked';
-            else if (chosen.length === fresh.length) checkState = 'checked';
-
-            return (
-              <div key={k.id}>
-                <div className="flex items-center gap-3 px-3.5 py-2 transition-colors hover:bg-surface-hover/50">
+                return (
                   <button
+                    key={app.id}
                     type="button"
-                    disabled={busy}
-                    aria-expanded={isOpen}
-                    onClick={() => setOpenKind(isOpen ? null : k.id)}
-                    className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    aria-pressed={on}
+                    disabled={busy || !useful.has(app.id)}
+                    onClick={() => toggleApp(app.id)}
+                    className={cn(
+                      'flex w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50',
+                      on ? 'bg-ink/[0.04]' : 'hover:bg-surface-hover/60',
+                    )}
                   >
-                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-hairline-soft bg-canvas text-muted-ink">
-                      <Icon className="size-3.5" />
+                    <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-hairline-soft bg-canvas text-ink">
+                      <AppLogo app={app.id} />
                     </span>
                     <span className="flex min-w-0 flex-1 flex-col">
-                      <span className="flex items-center gap-2">
-                        <span className="text-[13px] leading-snug font-medium text-ink">
-                          {KIND_LABELS[k.id]}
+                      <span className="text-[13px] leading-snug font-medium text-ink">
+                        {app.name}
+                      </span>
+                      <span className="truncate text-[11.5px] text-muted-soft">
+                        {breakdown}
+                      </span>
+                    </span>
+                    {useful.has(app.id) && (
+                      <CheckBox state={on ? 'checked' : 'unchecked'} />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            {apps.length > MAX_VISIBLE_APPS && (
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => setShowAllApps(v => !v)}
+                className="flex w-full cursor-pointer items-center justify-center border-t border-hairline-soft py-2 text-[12px] font-medium text-muted-soft transition-colors hover:bg-surface-hover/50 hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
+              >
+                {showMoreLabel}
+              </button>
+            )}
+          </div>
+
+          <div className="mt-4 flex items-center justify-between text-[12px]">
+            <span className="font-medium text-muted-soft">
+              What will be imported
+            </span>
+            {kinds.length > 0 && (
+              <span className="text-muted-soft tabular-nums">
+                {totalSelected} {totalSelected === 1 ? 'item' : 'items'}
+              </span>
+            )}
+          </div>
+          <div className="mt-2 divide-y divide-hairline-soft overflow-hidden rounded-xl border border-hairline-soft bg-surface/50">
+            {kinds.length === 0 && (
+              <p className="px-3.5 py-5 text-center text-[13px] text-muted-soft">
+                {hint}
+              </p>
+            )}
+            {kinds.map(k => {
+              const Icon = ICONS[k.id];
+              const items = shownItems(scan, k.id, choices.apps);
+              const fresh = newItems(items);
+              const chosen = choices.kinds[k.id]
+                ? chosenItems(scan, k.id, choices)
+                : [];
+
+              const isOpen = openKind === k.id;
+              let checkState: CheckState = 'indeterminate';
+              if (chosen.length === 0) checkState = 'unchecked';
+              else if (chosen.length === fresh.length) checkState = 'checked';
+
+              return (
+                <div key={k.id}>
+                  <div className="flex items-center gap-3 px-3.5 py-2 transition-colors hover:bg-surface-hover/50">
+                    <button
+                      type="button"
+                      disabled={busy}
+                      aria-expanded={isOpen}
+                      onClick={() => setOpenKind(isOpen ? null : k.id)}
+                      className="flex min-w-0 flex-1 cursor-pointer items-center gap-3 text-left focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50"
+                    >
+                      <span className="flex size-7 shrink-0 items-center justify-center rounded-md border border-hairline-soft bg-canvas text-muted-ink">
+                        <Icon className="size-3.5" />
+                      </span>
+                      <span className="flex min-w-0 flex-1 flex-col">
+                        <span className="flex items-center gap-2">
+                          <span className="text-[13px] leading-snug font-medium text-ink">
+                            {KIND_LABELS[k.id]}
+                          </span>
+                          {fresh.length > 0 && (
+                            <span className="rounded bg-ink/[0.06] px-1.5 py-0.5 text-[11px] font-medium text-muted-ink tabular-nums">
+                              {chosen.length === fresh.length
+                                ? fresh.length
+                                : `${chosen.length} / ${fresh.length}`}
+                            </span>
+                          )}
                         </span>
-                        {fresh.length > 0 && (
-                          <span className="rounded bg-ink/[0.06] px-1.5 py-0.5 text-[11px] font-medium text-muted-ink tabular-nums">
-                            {chosen.length === fresh.length
-                              ? fresh.length
-                              : `${chosen.length} / ${fresh.length}`}
+                        {!isOpen && (
+                          <span className="truncate text-[11.5px] text-muted-soft">
+                            {kindPreview(
+                              chosen.map(i =>
+                                hints.has(i.id)
+                                  ? `${hints.get(i.id)}/${i.name}`
+                                  : i.name,
+                              ),
+                              fresh.length,
+                              items.length - fresh.length,
+                            )}
                           </span>
                         )}
                       </span>
-                      {!isOpen && (
-                        <span className="truncate text-[11.5px] text-muted-soft">
-                          {kindPreview(
-                            chosen.map(i => i.name),
-                            fresh.length,
-                            items.length - fresh.length,
-                          )}
-                        </span>
-                      )}
-                    </span>
-                    <ChevronDownIcon
-                      className={cn(
-                        'size-4 shrink-0 text-muted-soft transition-transform duration-150',
-                        isOpen && 'rotate-180 text-ink',
-                      )}
+                      <ChevronDownIcon
+                        className={cn(
+                          'size-4 shrink-0 text-muted-soft transition-transform duration-150',
+                          isOpen && 'rotate-180 text-ink',
+                        )}
+                      />
+                    </button>
+                    <CheckBox
+                      state={checkState}
+                      disabled={busy || fresh.length === 0}
+                      ariaLabel={`Toggle all ${k.many}`}
+                      onClick={() => toggleKindAll(k.id)}
                     />
-                  </button>
-                  <CheckBox
-                    state={checkState}
-                    disabled={busy || fresh.length === 0}
-                    ariaLabel={`Toggle all ${k.many}`}
-                    onClick={() => toggleKindAll(k.id)}
-                  />
-                </div>
-                {isOpen && (
-                  <div className="max-h-[156px] divide-y divide-hairline-soft/60 overflow-y-auto border-t border-hairline-soft bg-canvas/40">
-                    {items.map(item => {
-                      const checked =
-                        !item.existing &&
-                        choices.kinds[k.id] &&
-                        !choices.skipped[k.id].has(item.id);
-
-                      const activity =
-                        k.id === 'projects' && !item.existing
-                          ? formatRelativeActivity(item.lastActiveAt)
-                          : undefined;
-
-                      return (
-                        <button
-                          key={item.id}
-                          type="button"
-                          disabled={busy || item.existing}
-                          onClick={() => toggleItem(k.id, item.id)}
-                          title={item.path}
-                          className={cn(
-                            'flex w-full items-center gap-3 px-3.5 py-2 text-left text-[12.5px] transition-colors',
-                            item.existing
-                              ? 'cursor-default opacity-60'
-                              : 'cursor-pointer hover:bg-surface-hover/40',
-                          )}
-                        >
-                          <span className="flex size-7 shrink-0 items-center justify-center text-muted-soft">
-                            {k.id === 'connections' && (
-                              <McpLogo server={item.name} size={14} />
-                            )}
-                            {k.id === 'projects' && (
-                              <FolderIcon className="size-3.5" />
-                            )}
-                            {k.id === 'skills' && (
-                              <SparklesIcon className="size-3.5" />
-                            )}
-                          </span>
-                          <span className="min-w-0 flex-1 truncate font-medium text-ink">
-                            {item.name}
-                          </span>
-                          {activity && (
-                            <span className="shrink-0 text-[11px] text-muted-soft tabular-nums">
-                              {activity}
-                            </span>
-                          )}
-                          {item.existing ? (
-                            <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-soft">
-                              Added
-                              <CheckIcon className="size-3.5" />
-                            </span>
-                          ) : (
-                            <CheckBox
-                              state={checked ? 'checked' : 'unchecked'}
-                            />
-                          )}
-                        </button>
-                      );
-                    })}
                   </div>
-                )}
-              </div>
-            );
-          })}
+                  {isOpen && (
+                    <div
+                      ref={reveal}
+                      className="max-h-[156px] divide-y divide-hairline-soft/60 overflow-y-auto border-t border-hairline-soft bg-canvas/40"
+                    >
+                      {items.map(item => {
+                        const checked =
+                          !item.existing &&
+                          choices.kinds[k.id] &&
+                          !choices.skipped[k.id].has(item.id);
+
+                        const activity =
+                          k.id === 'projects' && !item.existing
+                            ? formatRelativeActivity(item.lastActiveAt)
+                            : undefined;
+
+                        return (
+                          <button
+                            key={item.id}
+                            type="button"
+                            disabled={busy || item.existing}
+                            aria-pressed={item.existing ? undefined : checked}
+                            onClick={() => toggleItem(k.id, item.id)}
+                            title={item.path}
+                            className={cn(
+                              'flex w-full items-center gap-3 px-3.5 py-2 text-left text-[12.5px] transition-colors',
+                              item.existing
+                                ? 'cursor-default opacity-60'
+                                : 'cursor-pointer hover:bg-surface-hover/40',
+                            )}
+                          >
+                            <span className="flex size-7 shrink-0 items-center justify-center text-muted-soft">
+                              {k.id === 'connections' && (
+                                <McpLogo server={item.name} size={14} />
+                              )}
+                              {k.id === 'projects' && (
+                                <FolderIcon className="size-3.5" />
+                              )}
+                              {k.id === 'skills' && (
+                                <SparklesIcon className="size-3.5" />
+                              )}
+                            </span>
+                            <span className="flex min-w-0 flex-1 items-baseline gap-2">
+                              <span className="truncate font-medium text-ink">
+                                {item.name}
+                              </span>
+                              {hints.has(item.id) && (
+                                <span className="min-w-0 truncate text-[11.5px] text-muted-soft">
+                                  {hints.get(item.id)}
+                                </span>
+                              )}
+                            </span>
+                            {activity && (
+                              <span className="shrink-0 text-[11px] text-muted-soft tabular-nums">
+                                {activity}
+                              </span>
+                            )}
+                            {item.existing ? (
+                              <span className="flex shrink-0 items-center gap-1 text-[11px] text-muted-soft">
+                                Added
+                                <CheckIcon className="size-3.5" />
+                              </span>
+                            ) : (
+                              <CheckBox
+                                state={checked ? 'checked' : 'unchecked'}
+                              />
+                            )}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {error && (

@@ -31,6 +31,13 @@ export function appsWithItems(scan: ImportScan): Set<ImportAppId> {
   );
 }
 
+/** The apps with something n8n Werk doesn't have yet: the ones that can be picked. */
+export function appsWithNewItems(scan: ImportScan): Set<ImportAppId> {
+  return new Set(
+    IMPORT_KINDS.flatMap(k => newItems(scan[k.id]).flatMap(item => item.from)),
+  );
+}
+
 /** The apps to list: ones with items, and ones whose data couldn't be read, so they don't just go missing. */
 export function detectedApps(scan: ImportScan): ImportApp[] {
   const useful = appsWithItems(scan);
@@ -48,19 +55,7 @@ export function emptyChoices(): ImportChoices {
 }
 
 /** Maximum workspaces pre-selected automatically when toggling apps; the rest stay unchecked until picked. */
-export const DEFAULT_PROJECT_LIMIT = 5;
-
-/**
- * Project ids left unchecked by default when the chosen apps have more than `limit` new workspaces, keeping only the
- * top `limit` (already ordered by recency and app count).
- */
-export function defaultSkippedProjects(
-  scan: ImportScan,
-  apps: ReadonlySet<ImportAppId>,
-  limit = DEFAULT_PROJECT_LIMIT,
-): Set<string> {
-  return nextSkippedProjects(scan, apps, new Set(), new Set(), limit);
-}
+const DEFAULT_PROJECT_LIMIT = 5;
 
 /**
  * Computes the skipped project ids when the chosen apps change: preserves explicit user choices in
@@ -121,15 +116,6 @@ export function formatRelativeActivity(
   return `${Math.floor(days / 365)}y ago`;
 }
 
-/** Everything a scan found, chosen. */
-export function allChosen(scan: ImportScan): ImportChoices {
-  return {
-    apps: appsWithItems(scan),
-    kinds: {connections: true, projects: true, skills: true},
-    skipped: {connections: new Set(), projects: new Set(), skills: new Set()},
-  };
-}
-
 /** A kind's items found in at least one of the chosen apps: the new ones, then the ones n8n Werk already has. */
 export function shownItems(
   scan: ImportScan,
@@ -185,7 +171,7 @@ const counted = (n: number, kind: ImportKind) => {
 
 /**
  * Short per-app breakdown of new items ("2 connections · 4 workspaces · 1 skill"), or "Already in n8n Werk", and
- * whether some or all of its data couldn't be read.
+ * what of it couldn't be read.
  */
 export function appBreakdown(scan: ImportScan, id: ImportAppId): string {
   const parts = IMPORT_KINDS.map(k => ({
@@ -195,24 +181,53 @@ export function appBreakdown(scan: ImportScan, id: ImportAppId): string {
     .filter(p => p.count > 0)
     .map(p => counted(p.count, p.kind));
 
-  const unreadable = scan.apps.some(app => app.id === id && app.unreadable);
+  const unreadable = scan.apps.find(app => app.id === id)?.unreadable;
   if (unreadable && !appsWithItems(scan).has(id))
-    return "Couldn't read its data";
+    return unreadable === 'settings'
+      ? "Couldn't read its settings file. Check it for mistakes"
+      : "Couldn't read its data";
   if (parts.length === 0) parts.push('Already in n8n Werk');
-  if (unreadable) parts.push("some data couldn't be read");
+  if (unreadable === 'settings')
+    parts.push('check its settings file for mistakes');
+  else if (unreadable) parts.push("some data couldn't be read");
 
   return parts.join(' · ');
 }
 
-/** "13 connections", or "8 of 13 connections" when some are left out. */
-export function kindTitle(
-  kind: ImportKind,
-  chosen: number,
-  total: number,
-): string {
-  return chosen === total
-    ? counted(total, kind)
-    : `${chosen} of ${counted(total, kind)}`;
+/**
+ * The parent folders that tell workspaces of the same name apart ("client-a" for `client-a/web`), by id: as few as it
+ * takes, and none for a name that's the only one.
+ */
+export function folderHints(items: readonly ImportItem[]): Map<string, string> {
+  const hints = new Map<string, string>();
+  const byName = new Map<string, ImportItem[]>();
+
+  for (const item of items) {
+    const name = item.name.toLowerCase();
+    byName.set(name, [...(byName.get(name) ?? []), item]);
+  }
+
+  for (const group of byName.values()) {
+    if (group.length < 2) continue;
+
+    const parents = group.map(item =>
+      (item.path ?? '').split(/[\\/]/).filter(Boolean).slice(0, -1),
+    );
+
+    const deepest = Math.max(...parents.map(p => p.length));
+    let labels: string[] = [];
+
+    for (let depth = 1; depth <= deepest; depth++) {
+      labels = parents.map(p => p.slice(-depth).join('/'));
+      if (new Set(labels).size === group.length) break;
+    }
+
+    group.forEach((item, i) => {
+      if (labels[i]) hints.set(item.id, labels[i]);
+    });
+  }
+
+  return hints;
 }
 
 /** "linear, notion, slack and 10 more": a few names so the list is recognizable. */
@@ -238,7 +253,7 @@ export function kindPreview(
 }
 
 /** "Imported 13 connections, 11 projects and 1 skill.", or undefined when nothing was. */
-export function importSummary(result: ImportResult): string | undefined {
+function importSummary(result: ImportResult): string | undefined {
   const parts = IMPORT_KINDS.filter(k => result[k.id] > 0).map(k =>
     counted(result[k.id], k.id),
   );
@@ -251,4 +266,35 @@ export function importSummary(result: ImportResult): string | undefined {
       : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
 
   return `Imported ${list}.`;
+}
+
+/** Failed items named in full in the notice; the rest are counted. */
+const SHOWN_PROBLEMS = 3;
+
+/** What to tell the user once an import is done, all in one notice; undefined when there was nothing to do. */
+export function importNotice(
+  result: ImportResult,
+): {tone: 'done' | 'warning'; title: string; lines: string[]} | undefined {
+  const {problems, signIns} = result;
+  const summary = importSummary(result);
+  if (!summary && problems.length === 0) return undefined;
+
+  const lines = problems
+    .slice(0, SHOWN_PROBLEMS)
+    .map(p => `Couldn't import ${p.name}: ${p.reason}.`);
+
+  if (problems.length > SHOWN_PROBLEMS)
+    lines.push(
+      `${problems.length - SHOWN_PROBLEMS} more couldn't be imported.`,
+    );
+  if (signIns > 0)
+    lines.push(
+      `${counted(signIns, 'connections')} may ask you to sign in on first use.`,
+    );
+
+  return {
+    tone: problems.length > 0 ? 'warning' : 'done',
+    title: summary ?? 'Nothing was imported',
+    lines,
+  };
 }
