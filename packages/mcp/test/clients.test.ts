@@ -296,9 +296,15 @@ test("an imported client isn't registered, and the Google sign-in asks for every
   );
 
   const scopes = opened?.searchParams.get('scope')?.split(' ') ?? [];
-  assert.ok(scopes.includes('https://www.googleapis.com/auth/drive'));
-  assert.ok(scopes.includes('https://www.googleapis.com/auth/calendar'));
-  assert.ok(scopes.includes('https://www.googleapis.com/auth/gmail.modify'));
+  // Exact, so a broader scope can't slip in: Google reviews every one of these.
+  assert.deepEqual(scopes, [
+    'https://www.googleapis.com/auth/gmail.modify',
+    'https://www.googleapis.com/auth/gmail.settings.basic',
+    'https://www.googleapis.com/auth/drive',
+    'https://www.googleapis.com/auth/calendar.events',
+    'https://www.googleapis.com/auth/calendar.calendarlist.readonly',
+  ]);
+
   assert.equal(opened?.searchParams.get('access_type'), 'offline');
 
   // A rejected client keeps its tokens: a new registration can't fix it.
