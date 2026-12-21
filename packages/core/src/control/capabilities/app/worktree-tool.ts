@@ -30,7 +30,7 @@ const Input = z.object({
     .string()
     .optional()
     .describe(
-      "create: the new branch's name. Pick one from what you know, e.g. a ticket id and a few words: 'riqwan/ast-1974-fix-login'. With existing, a branch that already exists.",
+      "create: the new branch's name. Pick one from what you know, e.g. a ticket id and a few words: 'fix/login-screen'. With existing, a branch that already exists.",
     ),
   from: z
     .string()
@@ -55,7 +55,7 @@ const Input = z.object({
     .max(500)
     .optional()
     .describe(
-      "create, switch: one sentence for the user on why, e.g. 'To work on AST-1974 without touching your checkout.'",
+      "create, switch: one sentence for the user on why, e.g. 'To work on WER-1974 without touching your checkout.'",
     ),
 });
 
