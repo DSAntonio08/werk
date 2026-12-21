@@ -129,9 +129,9 @@ export const SETTINGS_TABS = [
     id: 'advanced',
     label: 'Advanced',
     icon: WrenchIcon,
-    blurb: 'Reset n8n Werk on this computer.',
+    blurb: 'Import from other tools, or reset n8n Werk on this computer.',
     keywords:
-      'factory reset clear delete erase wipe all data start over onboarding setup',
+      'import migrate bring over claude code codex cursor orca factory reset clear delete erase wipe all data start over onboarding setup',
     localOnly: true,
   },
 ] as const;

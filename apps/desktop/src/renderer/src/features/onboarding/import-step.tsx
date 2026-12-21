@@ -1,6 +1,8 @@
 import type {
   ImportAppId,
+  ImportResult,
   ImportScan,
+  ImportSelection,
 } from '@n8n-werk/protocol/host-api/imports';
 import {
   CheckIcon,
@@ -34,6 +36,7 @@ import {
   appBreakdown,
   appsWithItems,
   chosenItems,
+  detectedApps,
   nextSkippedProjects,
   emptyChoices,
   formatRelativeActivity,
@@ -126,6 +129,18 @@ export function AppLogo({app}: {app: ImportAppId}) {
       </svg>
     );
 
+  if (app === 'orca')
+    return (
+      <svg
+        viewBox="6.67 70.67 318.6 202.67"
+        aria-hidden
+        className="size-5 shrink-0"
+        fill="currentColor"
+      >
+        <path d="m177.813 248.333c23.823-41.298 40.54-66.846 49.512-75.667 6.817-6.702 10.074-8.737 20.073-12.544 34.578-13.167 61.046-26.788 72.372-37.243 9.629-8.89 9.343-9.012-23.437-9.964-35.717-1.038-43.73.421-62.175 11.323-16.721 9.883-34.201 30.112-42.747 49.471-2.574 5.83-14.813 44.306-27.964 87.908-2.86 9.483-3.025 11.716-.862 11.716.444 0 7.297-11.25 15.228-25zM112.667 240.011C120 239.333 130.5 237.51 136 235.96c5.5-1.55 12.25-3.138 15-3.529 2.75-.391 5-.955 5-1.253 0-.298 2.151-7.585 4.781-16.193 8.492-27.802 12.213-40.416 21.137-71.652 4.819-16.867 11.235-39.185 14.258-49.596 5.128-17.661 5.748-23.07 2.643-23.07-1.849 0-4.07 6.908-16.722 52-21.79 77.659-20.808 74.744-26.848 79.722-7.593 6.258-25.039 14.825-36.109 17.73-17.095 4.487-33.411 3.867-53.117-2.016-18.569-5.544-23.143-5.803-33.64-1.904-5.875 2.182-9.864 5.044-16.717 11.991-4.95 5.019-9 10.029-9 11.134 0 1.752 5.928 2.003 46.333 1.964 25.483-.025 52.333-.6 59.667-1.278zM252.695 104.637c12.183-3.487 15.773-7.896 9.638-11.836-10.193-6.547-36.198-1.773-41.194 7.562-1.256 2.346-.987 3.204 1.684 5.375 2.695 2.191 4.6 2.477 12.539 1.882 5.149-.386 12.949-1.728 17.333-2.983z" />
+      </svg>
+    );
+
   return null;
 }
 
@@ -176,21 +191,27 @@ function CheckBox({
   );
 }
 
+/** What an import asked for, from which apps, and what came of it. */
+export interface FinishedImport {
+  apps: ImportAppId[];
+  selection: ImportSelection;
+  result: ImportResult;
+}
+
 /**
- * The last step of setup when other coding agents are on this computer: bring over their MCP servers, projects and
- * skills. Pick the tools to import from, then toggle or expand any category inline to choose specific items. What
- * n8n Werk already has is listed as added and can't be chosen. Nothing in the other apps changes.
+ * Brings over other coding agents' MCP servers, projects and skills. Pick the tools to import from, then toggle or
+ * expand any category inline to choose specific items. What n8n Werk already has is listed as added and can't be
+ * chosen. Nothing in the other apps changes. Setup, Home and Settings all show this one.
  */
-export function ImportStep({
+export function ImportPicker({
   scan,
-  onFinish,
+  onImported,
+  onSkip,
 }: {
   scan: ImportScan;
-  /** Ends setup, after an import or without one. */
-  onFinish: (
-    importedFrom?: string,
-    options?: {skipped?: boolean},
-  ) => Promise<void>;
+  onImported: (done: FinishedImport) => Promise<void> | void;
+  /** Moves on without importing; when absent, the button waits for a selection. */
+  onSkip?: () => Promise<void>;
 }) {
   const [choices, setChoices] = useState(emptyChoices);
   const [explicitProjects, setExplicitProjects] = useState<Set<string>>(
@@ -206,21 +227,17 @@ export function ImportStep({
   const [error, setError] = useState<string | null>(null);
 
   const useful = appsWithItems(scan);
-  const detectedApps = scan.apps.filter(app => useful.has(app.id));
-  const visibleApps = showAllApps
-    ? detectedApps
-    : detectedApps.slice(0, MAX_VISIBLE_APPS);
+  const apps = detectedApps(scan);
+  const visibleApps = showAllApps ? apps : apps.slice(0, MAX_VISIBLE_APPS);
 
-  const hiddenApps = detectedApps.length - visibleApps.length;
+  const hiddenApps = apps.length - visibleApps.length;
   const hiddenSelected = showAllApps
     ? 0
-    : detectedApps
-        .slice(MAX_VISIBLE_APPS)
-        .filter(app => choices.apps.has(app.id)).length;
+    : apps.slice(MAX_VISIBLE_APPS).filter(app => choices.apps.has(app.id))
+        .length;
 
   const allSelected =
-    detectedApps.length > 0 &&
-    detectedApps.every(app => choices.apps.has(app.id));
+    useful.size > 0 && [...useful].every(id => choices.apps.has(id));
 
   let showMoreLabel = 'Show fewer';
 
@@ -264,9 +281,7 @@ export function ImportStep({
 
   const toggleAllApps = () =>
     setChoices(c => {
-      const apps = allSelected
-        ? new Set<ImportAppId>()
-        : new Set<ImportAppId>(detectedApps.map(app => app.id));
+      const apps = allSelected ? new Set<ImportAppId>() : new Set(useful);
 
       return {
         ...c,
@@ -351,42 +366,35 @@ export function ImportStep({
   const runImport = () =>
     run(async () => {
       setImporting(true);
-      const result = await local()?.runImport(selection);
-      const summary = result && importSummary(result);
+      const api = local();
+      if (!api) return;
+      const result = await api.runImport(selection);
+      const summary = importSummary(result);
 
       // Notices are one line each, so the follow-up is its own.
       if (summary) notify(summary);
-      if (result && result.connections > 0)
+      if (result.connections > 0)
         notify('Some connections ask you to sign in on first use', 'info');
-      if (result && result.problems.length > 0)
+      if (result.problems.length > 0)
         notify(
           `Couldn't import ${result.problems.length === 1 ? result.problems[0] : `${result.problems.length} items`}`,
           'warning',
         );
-      await onFinish([...choices.apps].sort().join(',') || 'none');
+      await onImported({apps: [...choices.apps].sort(), selection, result});
     });
 
-  let primaryLabel = 'Continue';
+  let primaryLabel = onSkip ? 'Continue' : 'Import';
   if (totalSelected > 0)
     primaryLabel = `Import ${totalSelected} ${totalSelected === 1 ? 'item' : 'items'}`;
 
   return (
     <McpIconsContext.Provider value={mcpIcons}>
-      <div className="flex flex-1 animate-in flex-col duration-200 fade-in">
-        <div className="text-center">
-          <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
-            Bring your setup with you
-          </h1>
-          <p className="mt-1.5 text-[14px] text-muted-soft">
-            Found existing tools on this computer. Pick what you want to import.
-          </p>
-        </div>
-
-        <div className="mt-4 flex items-center justify-between text-[12px]">
+      <div className="flex flex-col">
+        <div className="flex items-center justify-between text-[12px]">
           <span className="font-medium text-muted-soft">
-            Detected tools ({detectedApps.length})
+            Detected tools ({apps.length})
           </span>
-          {detectedApps.length > 1 && (
+          {useful.size > 1 && (
             <button
               type="button"
               disabled={busy}
@@ -403,7 +411,7 @@ export function ImportStep({
           className="mt-2 overflow-hidden rounded-xl border border-hairline-soft bg-surface/50"
         >
           <div className="divide-y divide-hairline-soft">
-            {/* Apps with nothing to bring aren't shown at all. */}
+            {/* Apps with nothing to bring aren't shown, unless that's because their data couldn't be read. */}
             {visibleApps.map(app => {
               const on = choices.apps.has(app.id);
               const breakdown = appBreakdown(scan, app.id);
@@ -413,7 +421,7 @@ export function ImportStep({
                   key={app.id}
                   type="button"
                   aria-pressed={on}
-                  disabled={busy}
+                  disabled={busy || !useful.has(app.id)}
                   onClick={() => toggleApp(app.id)}
                   className={cn(
                     'flex w-full cursor-pointer items-center gap-3 px-3.5 py-2 text-left transition-colors focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring disabled:cursor-not-allowed disabled:opacity-50',
@@ -431,12 +439,14 @@ export function ImportStep({
                       {breakdown}
                     </span>
                   </span>
-                  <CheckBox state={on ? 'checked' : 'unchecked'} />
+                  {useful.has(app.id) && (
+                    <CheckBox state={on ? 'checked' : 'unchecked'} />
+                  )}
                 </button>
               );
             })}
           </div>
-          {detectedApps.length > MAX_VISIBLE_APPS && (
+          {apps.length > MAX_VISIBLE_APPS && (
             <button
               type="button"
               disabled={busy}
@@ -599,11 +609,9 @@ export function ImportStep({
         <div className="mt-4 flex flex-col items-center gap-2.5">
           <button
             type="button"
-            disabled={busy}
+            disabled={busy || (totalSelected === 0 && !onSkip)}
             onClick={() =>
-              void (totalSelected === 0
-                ? run(() => onFinish(undefined, {skipped: true}))
-                : runImport())
+              void (totalSelected === 0 && onSkip ? run(onSkip) : runImport())
             }
             className="inline-flex h-10 w-[240px] cursor-pointer items-center justify-center gap-2 rounded-lg bg-ink text-[14px] font-medium text-canvas transition-opacity hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-40"
           >
@@ -615,13 +623,11 @@ export function ImportStep({
               primaryLabel
             )}
           </button>
-          {totalSelected > 0 && (
+          {onSkip && totalSelected > 0 && (
             <button
               type="button"
               disabled={busy}
-              onClick={() =>
-                void run(() => onFinish(undefined, {skipped: true}))
-              }
+              onClick={() => void run(onSkip)}
               className="cursor-pointer text-[13px] text-muted-soft transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-50"
             >
               Skip this step
@@ -630,5 +636,36 @@ export function ImportStep({
         </div>
       </div>
     </McpIconsContext.Provider>
+  );
+}
+
+/** The last step of setup when other coding agents are on this computer. */
+export function ImportStep({
+  scan,
+  onFinish,
+}: {
+  scan: ImportScan;
+  /** Ends setup, after an import or without one. */
+  onFinish: (
+    importedFrom?: string,
+    options?: {skipped?: boolean},
+  ) => Promise<void>;
+}) {
+  return (
+    <div className="flex flex-1 animate-in flex-col duration-200 fade-in">
+      <div className="mb-4 text-center">
+        <h1 className="text-[22px] font-semibold tracking-[-0.025em] text-ink">
+          Bring your setup with you
+        </h1>
+        <p className="mt-1.5 text-[14px] text-muted-soft">
+          Found existing tools on this computer. Pick what you want to import.
+        </p>
+      </div>
+      <ImportPicker
+        scan={scan}
+        onImported={({apps}) => onFinish(apps.join(',') || 'none')}
+        onSkip={() => onFinish(undefined, {skipped: true})}
+      />
+    </div>
   );
 }
