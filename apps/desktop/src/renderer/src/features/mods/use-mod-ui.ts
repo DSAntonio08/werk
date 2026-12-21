@@ -83,7 +83,7 @@ export interface ModUiContextValue {
   snapshot: ModUiSnapshot;
   /** True once the initial modsUiList() call has resolved. */
   loaded: boolean;
-  /** Bumps whenever modsUiChanged or modsChanged fires so open slots can re-render on hot-reload. */
+  /** Bumps when a mod starts or is reloaded, or its slots change, so open slots draw again. */
   revision: number;
   /** Subscribe to live `ctx.emit(event, data)` pushes for a specific mod. */
   subscribeEvent: (
@@ -126,8 +126,10 @@ export function useModUi(enabled = true): ModUiContextValue {
 
   const slotKey = (snap: ModUiSnapshot) =>
     [
-      ...snap.panels.map(p => `p:${p.modId}:${p.id}:${p.title}`),
-      ...snap.railPages.map(p => `r:${p.modId}:${p.id}:${p.title}`),
+      ...snap.panels.map(p => `p:${p.modId}:${p.id}:${p.title}:${p.version}`),
+      ...snap.railPages.map(
+        p => `r:${p.modId}:${p.id}:${p.title}:${p.version}`,
+      ),
     ].join('|');
 
   const syncSnapshot = useCallback(
@@ -171,8 +173,9 @@ export function useModUi(enabled = true): ModUiContextValue {
       void syncSnapshot(false);
     });
 
+    // Not a reason to draw every panel again: this also fires when one fails, which would only fail again.
     const offMods = host.onModsChanged(() => {
-      void syncSnapshot(true);
+      void syncSnapshot(false);
     });
 
     const offEvt = host.onModEvent(payload => {

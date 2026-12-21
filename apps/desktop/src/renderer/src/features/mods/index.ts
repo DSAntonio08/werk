@@ -1,7 +1,9 @@
+export {ModBoundary} from './mod-boundary';
 export {ModRightSidebar} from './mod-right-sidebar';
 export {ModSlotRenderer} from './mod-slot-renderer';
 export {ModStatusPills} from './mod-status-pills';
 export {ModsTab} from './mods-tab';
+export {useModNotices} from './use-mod-notices';
 export {
   EMPTY_MOD_UI,
   ModUiContext,

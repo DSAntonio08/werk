@@ -173,6 +173,8 @@ export interface ModPanelContribution {
   order?: number;
   mode: 'view' | 'html';
   when?: ModPanelWhen;
+  /** Changes when the mod starts or is reloaded, so an open panel draws again. */
+  version?: number;
 }
 
 /** A full page contributed by an active mod to the left App Rail. */
@@ -185,6 +187,8 @@ export interface ModRailContribution {
   badge?: string | number;
   order?: number;
   mode: 'view' | 'html';
+  /** Changes when the mod starts or is reloaded, so an open page draws again. */
+  version?: number;
 }
 
 /** A command contributed by an active mod to the Command Palette (Cmd+K). */

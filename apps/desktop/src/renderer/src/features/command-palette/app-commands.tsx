@@ -44,6 +44,7 @@ import {shownTabs} from '@/features/settings/shown-tabs';
 import {ThreadStatusMark} from '@/features/sidebar/thread-row';
 import {host} from '@/lib/host';
 import {local} from '@/lib/host';
+import {ipcErrorMessage} from '@/lib/ipc-error';
 import {capitalize} from '@/lib/model-format';
 import {notify} from '@/lib/notify';
 import {shortcutHint} from '@/lib/shortcuts';
@@ -538,7 +539,7 @@ export function appCommands(a: AppCommandsInput): PaletteCommand[] {
           })
           .catch(err =>
             notify(
-              err instanceof Error ? err.message : `Failed to run ${cmd.title}`,
+              ipcErrorMessage(err) || `Failed to run ${cmd.title}`,
               'error',
             ),
           );

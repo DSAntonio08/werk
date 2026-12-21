@@ -26,7 +26,11 @@ import {fileStorage} from '../src/data/file-storage.ts';
 import {modHandlers} from '../src/handlers/mod-handlers.ts';
 import {createHost} from '../src/index.ts';
 import {KeyCipher} from '../src/key-cipher.ts';
-import {ModManager, type WorkspaceModRoot} from '../src/mods/mod-manager.ts';
+import {
+  ModManager,
+  type ModManagerDeps,
+  type WorkspaceModRoot,
+} from '../src/mods/mod-manager.ts';
 import {ModStore} from '../src/mods/mod-store.ts';
 import {modAppTool} from '../src/mods/mod-tool.ts';
 import type {ModBotInfo, ModDeliverMessage} from '../src/mods/types.ts';
@@ -47,7 +51,10 @@ afterEach(() => {
   }
 });
 
-async function createHarness(workspaceRoots: WorkspaceModRoot[] = []) {
+async function createHarness(
+  workspaceRoots: WorkspaceModRoot[] = [],
+  extra: Partial<ModManagerDeps> = {},
+) {
   const dataDir = makeTempDir();
   const storage = fileStorage(dataDir);
   const cipher = new KeyCipher(randomBytes(32));
@@ -101,6 +108,7 @@ async function createHarness(workspaceRoots: WorkspaceModRoot[] = []) {
       size: 4,
     }),
     workspaceDirs: () => [],
+    ...extra,
   });
 
   return {
@@ -1944,4 +1952,243 @@ test('end-to-end bot and regular sessions execute werk_mods via call_tool, run_s
   } finally {
     await host.dispose();
   }
+});
+
+/** Starts one mod whose `onStart(ctx)` runs `body`. */
+async function startUiMod(body: string, extra: Partial<ModManagerDeps> = {}) {
+  const h = await createHarness([], extra);
+  const dir = join(h.userDir, 'probe');
+  mkdirSync(dir, {recursive: true});
+
+  writeFileSync(
+    join(dir, 'mod.json'),
+    JSON.stringify({
+      id: 'probe',
+      name: 'Probe',
+      description: 'Misbehaves on purpose.',
+      host: 'host.mjs',
+      permissions: ['ui.slots'],
+    }),
+  );
+
+  writeFileSync(
+    join(dir, 'host.mjs'),
+    `export default {onStart(ctx) {${body}}};`,
+  );
+
+  await h.manager.start();
+  assert.equal(h.manager.view().mods[0]!.enabled, true);
+
+  return {...h, mod: () => h.manager.view().mods[0]!};
+}
+
+test('drops only the UI items that cannot be shown, and shortens long text', async () => {
+  const h = await startUiMod(`
+    const pill = {slot: 'windowbar', label: 'ok'};
+    ctx.ui.setStatusPill('object', {...pill, label: {oops: 1}});
+    ctx.ui.setStatusPill('function', {...pill, label: () => 'x'});
+    ctx.ui.setStatusPill('payload', {...pill, rpcMethod: 'm', rpcPayload: {fn() {}}});
+    ctx.ui.setStatusPill('slot', {...pill, slot: 'nowhere'});
+    ctx.ui.setStatusPill('long', {...pill, label: 'x'.repeat(100000), detail: {a: 1}, tone: 'pink'});
+    ctx.ui.setStatusPill('replaced', pill);
+    ctx.ui.setStatusPill('replaced', {...pill, label: null});
+    ctx.ui.setThreadBadge('t1', {label: ['no']});
+    ctx.ui.setThreadBadge('t1', undefined);
+    ctx.ui.registerPanel(null);
+    ctx.ui.registerCommand({id: 'no-run', title: 'No run'});
+    ctx.ui.registerPanel({id: 'p', title: 'Panel', order: NaN, badge: {}, render: () => ({})});
+  `);
+
+  const ui = h.manager.uiSnapshot();
+  assert.doesNotThrow(() => structuredClone(ui));
+  assert.deepEqual(
+    ui.statusPills.map(p => p.id),
+    ['long'],
+  );
+
+  assert.equal(ui.statusPills[0]!.label.length, 40);
+  assert.equal(ui.statusPills[0]!.detail, undefined);
+  assert.equal(ui.statusPills[0]!.tone, 'neutral');
+  assert.deepEqual(ui.threadBadges, []);
+  assert.deepEqual(ui.commands, []);
+  assert.equal(ui.panels.length, 1);
+  assert.equal(ui.panels[0]!.badge, undefined);
+  assert.equal(ui.panels[0]!.order, undefined);
+
+  // Still on, and the author can see what was left out.
+  assert.equal(h.mod().status, 'active');
+  assert.equal(h.mod().errorCount, 0);
+  assert.match(h.mod().error ?? '', /Couldn't show status pill "object"/);
+  await h.manager.stop();
+});
+
+test('caps how much UI one mod can add, while updates to what it has still work', async () => {
+  const h = await startUiMod(`
+    for (let i = 0; i < 100; i++) {
+      ctx.ui.setStatusPill('p' + i, {slot: 'composer', label: 'n' + i});
+      ctx.ui.setThreadBadge('t1', {id: 'b' + i, label: 'n' + i});
+      ctx.ui.registerCommand({id: 'c' + i, title: 'n' + i, run() {}});
+    }
+    ctx.ui.setStatusPill('p0', {slot: 'composer', label: 'updated'});
+  `);
+
+  const ui = h.manager.uiSnapshot();
+  assert.equal(ui.statusPills.length, 3);
+  assert.equal(ui.statusPills.find(p => p.id === 'p0')?.label, 'updated');
+  assert.equal(ui.threadBadges.length, 3);
+  assert.equal(ui.commands.length, 50);
+  await h.manager.stop();
+});
+
+test('stops waiting for a mod that never answers, and does not turn it off for a slow action', async () => {
+  const h = await startUiMod(
+    `
+    const never = () => new Promise(() => {});
+    ctx.ui.registerPanel({id: 'p', title: 'P', render: never});
+    ctx.ui.registerCommand({id: 'c', title: 'C', run: never});
+    ctx.rpc.handle('r', never);
+  `,
+    {timeouts: {renderMs: 20, actionMs: 20}},
+  );
+
+  for (let i = 0; i < 4; i++) {
+    await assert.rejects(
+      h.manager.runUiAction({modId: 'probe', kind: 'command', itemId: 'c'}),
+      /Probe didn't answer .* may still be running/,
+    );
+
+    await assert.rejects(
+      h.manager.callRpc('probe', 'r', null),
+      /may still be running/,
+    );
+  }
+
+  assert.equal(h.mod().status, 'active');
+  assert.equal(h.mod().errorCount, 0);
+
+  for (let i = 0; i < 3; i++) {
+    await assert.rejects(
+      h.manager.renderUi({modId: 'probe', kind: 'panel', slotId: 'p'}),
+      /Probe didn't answer/,
+    );
+  }
+
+  assert.equal(h.mod().status, 'error');
+  await h.manager.stop();
+});
+
+test('only failures in a row of the same thing turn a mod off', async () => {
+  const h = await startUiMod(`
+    let down = true;
+    ctx.rpc.handle('set', value => { down = value; });
+    ctx.rpc.handle('ok', () => 1);
+    ctx.rpc.handle('sometimes', () => { if (down) throw new Error('offline'); });
+  `);
+
+  const fail = () =>
+    assert.rejects(h.manager.callRpc('probe', 'sometimes', null), /offline/);
+
+  for (let i = 0; i < 3; i++) {
+    await h.manager.callRpc('probe', 'set', true);
+    await fail();
+    await fail();
+    assert.equal(h.mod().errorCount, 2);
+    await h.manager.callRpc('probe', 'set', false);
+    await h.manager.callRpc('probe', 'sometimes', null);
+    assert.equal(h.mod().status, 'active');
+    assert.equal(h.mod().errorCount, 0);
+    assert.equal(h.mod().error, undefined);
+  }
+
+  // Something else working in between doesn't hide a part that is always broken.
+  await h.manager.callRpc('probe', 'set', true);
+
+  for (let i = 0; i < 3; i++) {
+    await h.manager.callRpc('probe', 'ok', null);
+    await fail();
+  }
+
+  assert.equal(h.mod().status, 'error');
+  assert.match(h.mod().error ?? '', /3 errors in a row: offline/);
+  await h.manager.stop();
+});
+
+test('a failure from before a reload does not count against the reloaded mod', async () => {
+  const h = await startUiMod(`
+    ctx.rpc.handle('late', () => new Promise((_, reject) => setTimeout(() => reject(new Error('late')), 30)));
+  `);
+
+  const late = [1, 2, 3].map(() =>
+    assert.rejects(h.manager.callRpc('probe', 'late', null), /late/),
+  );
+
+  await h.manager.setEnabled('probe', false);
+  await h.manager.setEnabled('probe', true);
+  await Promise.all(late);
+  assert.equal(h.mod().status, 'active');
+  assert.equal(h.mod().errorCount, 0);
+  await h.manager.stop();
+});
+
+test('a flood of updates reaches the window as a few, ending with the latest', async () => {
+  let pushes = 0;
+  let read = () => '';
+  let last = '';
+
+  const h = await startUiMod(
+    `
+    ctx.rpc.handle('flood', () => {
+      for (let i = 0; i < 1000; i++) ctx.ui.setStatusPill('p', {slot: 'composer', label: 'n' + i});
+    });
+  `,
+    {
+      uiChanged: () => {
+        pushes += 1;
+        last = read();
+      },
+    },
+  );
+
+  read = () => h.manager.uiSnapshot().statusPills[0]?.label ?? '';
+  await new Promise(r => setTimeout(r, 250));
+  pushes = 0;
+  await h.manager.callRpc('probe', 'flood', null);
+  await new Promise(r => setTimeout(r, 250));
+  assert.ok(pushes <= 2, `${pushes} pushes`);
+  assert.equal(last, 'n999');
+  await h.manager.stop();
+});
+
+test('panels draw again after a reload, not after a failure', async () => {
+  const h = await startUiMod(`
+    ctx.ui.registerPanel({id: 'p', title: 'P', render() { throw new Error('offline'); }});
+  `);
+
+  const version = () => h.manager.uiSnapshot().panels[0]!.version;
+  const first = version();
+
+  await assert.rejects(
+    h.manager.renderUi({modId: 'probe', kind: 'panel', slotId: 'p'}),
+  );
+
+  assert.equal(version(), first);
+  await h.manager.refresh();
+  assert.notEqual(version(), first);
+  await h.manager.stop();
+});
+
+test('drops live events whose data cannot reach the window', async () => {
+  const events: unknown[] = [];
+
+  const h = await startUiMod(
+    `
+    ctx.rpc.handle('go', () => { ctx.emit('bad', {fn() {}}); ctx.emit('good', {n: 1}); });
+  `,
+    {emitEvent: payload => events.push(payload.event)},
+  );
+
+  await h.manager.callRpc('probe', 'go', null);
+  assert.deepEqual(events, ['good']);
+  assert.match(h.mod().error ?? '', /event "bad"/);
+  await h.manager.stop();
 });

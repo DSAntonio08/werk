@@ -7,9 +7,11 @@ import {createElement, useState} from 'react';
 
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {host} from '@/lib/host';
+import {ipcErrorMessage} from '@/lib/ipc-error';
 import {notify} from '@/lib/notify';
 import {cn} from '@/lib/utils';
 
+import {ModBoundary} from './mod-boundary';
 import {modIcon, useModUiContext} from './use-mod-ui';
 
 const DOT_TONE: Record<ModUiTone, string> = {
@@ -58,10 +60,7 @@ function PillItem({
         payload: pill.rpcPayload,
       });
     } catch (err) {
-      notify(
-        err instanceof Error ? err.message : `Failed to run ${pill.label}`,
-        'error',
-      );
+      notify(ipcErrorMessage(err) || `Failed to run ${pill.label}`, 'error');
     } finally {
       setBusy(false);
     }
@@ -151,12 +150,13 @@ export function ModStatusPills({
       )}
     >
       {pills.map(pill => (
-        <PillItem
+        <ModBoundary
           key={`${pill.modId}:${pill.id}`}
-          pill={pill}
-          compact={compact}
-          fullWidth={fullWidth}
-        />
+          name={pill.modId}
+          resetKey={pill}
+        >
+          <PillItem pill={pill} compact={compact} fullWidth={fullWidth} />
+        </ModBoundary>
       ))}
     </div>
   );
