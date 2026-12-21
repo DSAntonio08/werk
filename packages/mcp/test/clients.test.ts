@@ -496,12 +496,12 @@ test('OAuthProvider exposes CIMD clientMetadataUrl on both Werk and Loop cloud o
   const werkCustom = new OAuthProvider(
     auth,
     'https://mcp.example/v1',
-    'https://werk.n8n.io/oauth/mcp/callback',
+    'https://n8n-werk.app/oauth/mcp/callback',
   );
 
   assert.equal(
     werkCustom.clientMetadataUrl,
-    'https://werk.n8n.io/oauth/mcp/client-metadata.json',
+    'https://n8n-werk.app/oauth/mcp/client-metadata.json',
   );
 
   const werkRun = new OAuthProvider(
