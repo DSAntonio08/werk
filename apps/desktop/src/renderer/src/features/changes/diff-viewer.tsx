@@ -64,6 +64,11 @@ interface Props {
   lineNumbers?: boolean;
   sideBySide?: boolean;
   notes?: DiffNote[];
+  /**
+   * Kept built away from the view: resizes don't lay it out (with many kept, that made resizing the window lag); it
+   * lays out once when this turns false.
+   */
+  offscreen?: boolean;
   /** Height to hold before Monaco finishes folding unchanged lines, so remounting offscreen diffs never jumps. */
   initialHeight?: number;
   /** Called with the editor's measured height once unchanged lines are folded. */
@@ -115,6 +120,9 @@ export function DiffViewer(props: Props) {
   // In side-by-side mode, the original pane is a full editor too and hosts old-side comments and notes.
   const [origEditor, setOrigEditor] =
     useState<monaco.editor.ICodeEditor | null>(null);
+
+  // Lays out a diff whose host resized while it was offscreen; null while there's no editor.
+  const relayout = useRef<(() => void) | null>(null);
 
   // Handlers change every render; the editor's listeners and zones read the latest through this.
   const latest = useRef(props);
@@ -316,10 +324,18 @@ export function DiffViewer(props: Props) {
       }
     }
 
+    let laidOutWidth = 0;
+    let laidOutHeight = 0;
+    // Resized while offscreen: laid out when it comes near instead.
+    let stale = false;
+
     const layout = () => {
       if (!host.current) return;
       const {clientWidth: width, clientHeight: height} = host.current;
       if (width === 0 || height === 0) return;
+      laidOutWidth = width;
+      laidOutHeight = height;
+      stale = false;
       (diff ?? side).layout({width, height});
     };
 
@@ -359,12 +375,37 @@ export function DiffViewer(props: Props) {
       if (folded) latest.current.onHeightChange?.(next);
     };
 
-    const resizeObserver = new ResizeObserver(() => {
+    const resized = () => {
       if (!host.current || host.current.clientWidth === 0) return;
+      const {clientWidth: width, clientHeight: height} = host.current;
+
+      if (
+        width === laidOutWidth &&
+        height === laidOutHeight &&
+        (revealed || revealFrame !== 0)
+      ) {
+        stale = false;
+
+        return;
+      }
+
+      if (latest.current.offscreen) {
+        stale = true;
+
+        return;
+      }
+
+      stale = false;
       layout();
       fit();
       reveal();
-    });
+    };
+
+    const resizeObserver = new ResizeObserver(resized);
+
+    relayout.current = () => {
+      if (stale) resized();
+    };
 
     resizeObserver.observe(hostEl);
     side.onDidContentSizeChange(fit);
@@ -761,6 +802,7 @@ export function DiffViewer(props: Props) {
     return () => {
       disposed = true;
       resizeObserver.disconnect();
+      relayout.current = null;
 
       if (!sideBySide) {
         document.removeEventListener('copy', onCopy);
@@ -793,6 +835,10 @@ export function DiffViewer(props: Props) {
       }, 0);
     };
   }, [path, original, modified, lineNumbers, sideBySide]);
+
+  useEffect(() => {
+    if (!props.offscreen) relayout.current?.();
+  }, [props.offscreen]);
 
   // In unified mode, a removed line's draft is in Monaco's removed-lines block and can't be decorated; in
   // side-by-side mode, the original pane is a full editor so old-side drafts highlight there.
