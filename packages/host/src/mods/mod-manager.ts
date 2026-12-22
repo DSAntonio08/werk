@@ -166,6 +166,7 @@ interface ActiveMod {
   commands: Map<string, ModCommandDef>;
   threadMenus: Map<string, ModMenuDef>;
   workspaceMenus: Map<string, ModMenuDef>;
+  sourceControlMenus: Map<string, ModMenuDef>;
   threadBadges: Map<string, Map<string, ModThreadBadgeInput>>;
   statusPills: Map<string, ModStatusPillInput>;
   composerBanners: Map<string, ModComposerBannerInput>;
@@ -756,6 +757,7 @@ export class ModManager {
     const threadBadges: ModThreadBadgeContribution[] = [];
     const threadMenus: ModMenuContribution[] = [];
     const workspaceMenus: ModMenuContribution[] = [];
+    const sourceControlMenus: ModMenuContribution[] = [];
     const statusPills: ModStatusPillContribution[] = [];
     const composerBanners: ModComposerBannerContribution[] = [];
 
@@ -820,6 +822,7 @@ export class ModManager {
       for (const [from, to] of [
         [active.threadMenus, threadMenus],
         [active.workspaceMenus, workspaceMenus],
+        [active.sourceControlMenus, sourceControlMenus],
       ] as const) {
         for (const menu of from.values()) {
           to.push({
@@ -867,7 +870,7 @@ export class ModManager {
     railPages.sort(byOrder);
     commands.sort((a, b) => a.title.localeCompare(b.title));
 
-    for (const menu of [threadMenus, workspaceMenus]) {
+    for (const menu of [threadMenus, workspaceMenus, sourceControlMenus]) {
       menu.sort((a, b) => a.label.localeCompare(b.label));
     }
 
@@ -878,6 +881,7 @@ export class ModManager {
       threadBadges,
       threadMenus,
       workspaceMenus,
+      sourceControlMenus,
       statusPills,
       composerBanners,
     };
@@ -1028,6 +1032,7 @@ export class ModManager {
       command: active.commands,
       'thread-menu': active.threadMenus,
       'workspace-menu': active.workspaceMenus,
+      'source-control-menu': active.sourceControlMenus,
     }[input.kind].get(input.itemId);
 
     if (!target) {
@@ -1819,6 +1824,17 @@ export class ModManager {
             atMost(active.workspaceMenus, MOD_UI_LIMITS.menuItems),
           );
         },
+        registerSourceControlMenu: def => {
+          requirePerm('ui.slots');
+
+          return put(
+            active.sourceControlMenus,
+            'Source Control menu item',
+            def?.id,
+            () => cleanMenu(def),
+            atMost(active.sourceControlMenus, MOD_UI_LIMITS.menuItems),
+          );
+        },
         setThreadBadge: (threadId, badge) => {
           requirePerm('ui.slots');
 
@@ -1945,6 +1961,7 @@ export class ModManager {
         commands: new Map(),
         threadMenus: new Map(),
         workspaceMenus: new Map(),
+        sourceControlMenus: new Map(),
         threadBadges: new Map(),
         statusPills: new Map(),
         composerBanners: new Map(),
@@ -2010,6 +2027,7 @@ export class ModManager {
       active.commands.size > 0 ||
       active.threadMenus.size > 0 ||
       active.workspaceMenus.size > 0 ||
+      active.sourceControlMenus.size > 0 ||
       active.threadBadges.size > 0 ||
       active.statusPills.size > 0 ||
       active.composerBanners.size > 0;
@@ -2020,6 +2038,7 @@ export class ModManager {
     active.commands.clear();
     active.threadMenus.clear();
     active.workspaceMenus.clear();
+    active.sourceControlMenus.clear();
     active.threadBadges.clear();
     active.statusPills.clear();
     active.composerBanners.clear();

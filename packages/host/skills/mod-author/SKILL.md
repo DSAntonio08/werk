@@ -128,6 +128,7 @@ export default {
   - `registerCommand({id, title, subtitle?, icon?, group?, run})`
   - `registerThreadMenu({id, label, icon?, run})`: a thread's right-click menu
   - `registerWorkspaceMenu({id, label, icon?, run})`: the workspace's ••• menu; `run` gets `{projectId, workspacePath}`
+  - `registerSourceControlMenu({id, label, run})`: the menu beside Commit in Source Control, without an icon; `run` gets `{projectId, threadId?, branch?}`. For the folder, use `ctx.threads.workspaceDirs(threadId)`, since a thread can work in a worktree. It can't stop or change a commit
   - `setThreadBadge(threadId, {id?, label, icon?, tone?, tooltip?} | null)`: on the thread's sidebar row and its board card
   - `setStatusPill(id, {slot, label, detail?, icon?, tone?, rpcMethod?, rpcPayload?} | null)`
   - `setComposerBanner(id, {text, detail?, icon?, tone?, threadId?, action?: {label, rpcMethod, rpcPayload?}} | null)`: a message above the message box, for something that needs the user now. Clear it with `null` once it's dealt with; the button doesn't clear it. The method receives `rpcPayload` with `threadId` and `projectId` added.

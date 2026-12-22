@@ -259,6 +259,7 @@ export interface ModUiSnapshot {
   threadBadges: ModThreadBadgeContribution[];
   threadMenus: ModMenuContribution[];
   workspaceMenus: ModMenuContribution[];
+  sourceControlMenus: ModMenuContribution[];
   statusPills: ModStatusPillContribution[];
   composerBanners: ModComposerBannerContribution[];
 }
@@ -286,7 +287,12 @@ export type ModUiRenderResult =
 
 export const ModUiActionInput = z.object({
   modId: ModId,
-  kind: z.enum(['command', 'thread-menu', 'workspace-menu']),
+  kind: z.enum([
+    'command',
+    'thread-menu',
+    'workspace-menu',
+    'source-control-menu',
+  ]),
   itemId: z.string().min(1).max(80),
   context: ModRenderContext.optional(),
 });

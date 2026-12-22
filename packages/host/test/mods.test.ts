@@ -2240,10 +2240,11 @@ test('sets, updates and clears composer banners, leaving out ones that cannot be
   await h.manager.stop();
 });
 
-test('adds items to the workspace menu and runs the one that was picked', async () => {
+test('adds items to the workspace and Source Control menus and runs the one that was picked', async () => {
   const h = await startUiMod(`
     ctx.ui.registerWorkspaceMenu({id: 'same', label: 'Workspace', icon: 'rocket', run: c => ['workspace', c]});
     ctx.ui.registerThreadMenu({id: 'same', label: 'Thread', run: c => ['thread', c]});
+    ctx.ui.registerSourceControlMenu({id: 'same', label: 'Source', run: c => ['source', c]});
     ctx.ui.registerWorkspaceMenu({id: 'bad', label: {oops: 1}, run() {}});
     ctx.ui.registerWorkspaceMenu({id: 'no-run', label: 'No run'});
     ctx.ui.setStatusPill('bots', {slot: 'bots', label: 'On call'});
@@ -2257,7 +2258,22 @@ test('adds items to the workspace menu and runs the one that was picked', async 
 
   assert.equal(ui.statusPills[0]?.slot, 'bots');
 
+  assert.deepEqual(
+    ui.sourceControlMenus.map(m => m.label),
+    ['Source'],
+  );
+
   const context = {projectId: 'p1'};
+  assert.deepEqual(
+    await h.manager.runUiAction({
+      modId: 'probe',
+      kind: 'source-control-menu',
+      itemId: 'same',
+      context,
+    }),
+    ['source', context],
+  );
+
   assert.deepEqual(
     await h.manager.runUiAction({
       modId: 'probe',
@@ -2270,5 +2286,6 @@ test('adds items to the workspace menu and runs the one that was picked', async 
 
   await h.manager.setEnabled('probe', false);
   assert.deepEqual(h.manager.uiSnapshot().workspaceMenus, []);
+  assert.deepEqual(h.manager.uiSnapshot().sourceControlMenus, []);
   await h.manager.stop();
 });
