@@ -63,6 +63,7 @@ import {PlaceActionsPicker} from './place-actions-picker';
 import {folderFoldScope, usePlaceFolds} from './place-folds';
 import {
   BRANCH_LINE,
+  type WorktreeFinished,
   branchesOf,
   displayPath,
   repoLine,
@@ -459,7 +460,7 @@ export function PlaceTree({
     pr: BranchPr | null;
     own: ThreadSummary[];
     merged: boolean;
-    finished: 'merged' | 'closed' | 'deleted' | null;
+    finished: WorktreeFinished | null;
   } => {
     const ws = status?.worktrees[w.id];
     const pr = prs[w.id] ?? null;

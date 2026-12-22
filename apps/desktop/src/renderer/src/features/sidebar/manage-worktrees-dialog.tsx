@@ -44,7 +44,12 @@ import {
 import {keyHint} from '@/lib/shortcut-labels';
 import {cn} from '@/lib/utils';
 
-import {branchesOf, displayPath, worktreeFinished} from './place-format';
+import {
+  type WorktreeFinished,
+  branchesOf,
+  displayPath,
+  worktreeFinished,
+} from './place-format';
 
 interface InLoopItem {
   kind: 'in-loop';
@@ -55,7 +60,7 @@ interface InLoopItem {
   path: string;
   adopted: boolean;
   dirty: number;
-  finished: 'merged' | 'closed' | 'deleted' | null;
+  finished: WorktreeFinished | null;
   threadCount: number;
 }
 
@@ -207,7 +212,7 @@ export function ManageWorktreesDialog({
     return initialTab ?? (found.length > 0 ? 'outside' : 'in-loop');
   });
 
-  const [mergedOnly, setMergedOnly] = useState(false);
+  const [closedOnly, setClosedOnly] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
   const [picked, setPicked] = useState<ReadonlySet<string>>(new Set());
@@ -219,7 +224,7 @@ export function ManageWorktreesDialog({
     setTab(next);
     setPicked(new Set());
     setActive(0);
-    setMergedOnly(false);
+    setClosedOnly(false);
   };
 
   const q = query.trim().toLowerCase();
@@ -234,7 +239,7 @@ export function ManageWorktreesDialog({
     }
 
     return inLoop.filter(w => {
-      if (mergedOnly && w.finished !== 'merged') return false;
+      if (closedOnly && !w.finished) return false;
 
       return (
         !q ||
@@ -243,11 +248,11 @@ export function ManageWorktreesDialog({
         w.path.toLowerCase().includes(q)
       );
     });
-  }, [tab, outside, inLoop, mergedOnly, q]);
+  }, [tab, outside, inLoop, closedOnly, q]);
 
   const at = Math.min(active, Math.max(rows.length - 1, 0));
   const row = rows[at];
-  const mergedCount = inLoop.filter(w => w.finished === 'merged').length;
+  const closedCount = inLoop.filter(w => w.finished !== null).length;
 
   useEffect(() => {
     list.current
@@ -432,23 +437,22 @@ export function ManageWorktreesDialog({
           />
           <span className="flex-1" />
           <div className="flex items-center gap-1.5 pb-1.5">
-            {tab === 'in-loop' && mergedCount > 0 && (
+            {tab === 'in-loop' && closedCount > 0 && (
               <button
                 type="button"
-                aria-pressed={mergedOnly}
+                aria-pressed={closedOnly}
                 onClick={() => {
-                  setMergedOnly(v => !v);
+                  setClosedOnly(v => !v);
                   setActive(0);
                 }}
                 className={cn(
                   'inline-flex h-6 cursor-pointer items-center gap-1 rounded-(--radius-sm) border px-2 text-[11px] font-medium transition-colors',
-                  mergedOnly
+                  closedOnly
                     ? 'border-ink/30 bg-selected text-ink'
                     : 'border-hairline text-muted-ink hover:bg-floor-hover hover:text-ink',
                 )}
               >
-                <GitMergeIcon size={11} />
-                Merged ({mergedCount})
+                Closed ({closedCount})
               </button>
             )}
             {tab === 'in-loop' && onNewWorktree && (

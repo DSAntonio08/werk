@@ -44,7 +44,7 @@ import {cn} from '@/lib/utils';
 
 import {type Activity, ActivityLine} from './activity-line';
 import {NeedMark} from './need-mark';
-import {hasConflicts} from './place-format';
+import {type WorktreeFinished, hasConflicts} from './place-format';
 import {
   SidebarAction,
   SidebarMeta,
@@ -53,11 +53,11 @@ import {
 } from './sidebar-parts';
 
 /** Why a worktree is in Closed, in words. */
-const FINISHED_WORD = {
+const FINISHED_WORD: Record<WorktreeFinished, string> = {
   merged: 'Merged',
   closed: 'PR closed',
   deleted: 'Folder deleted',
-} as const;
+};
 
 /** A place heading its own threads in the list: a click on its row folds them or opens them again. */
 export interface PlaceFold {
@@ -136,7 +136,7 @@ export function PlaceHeader({
   base: string | null;
   merged: boolean;
   /** Show a status icon for a merged branch, a closed PR or a folder deleted on disk. */
-  finished?: 'merged' | 'closed' | 'deleted' | null;
+  finished?: WorktreeFinished | null;
   /** Quick clean-up action shown on hover for a finished worktree. */
   onCleanup?: () => void;
   problem?: string | null;
