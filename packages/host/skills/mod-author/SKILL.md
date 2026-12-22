@@ -89,7 +89,8 @@ export default {
       }),
     });
 
-    // Status pill in 'windowbar' | 'composer' | 'sidebar-footer'
+    // Status pill in 'windowbar' | 'composer' | 'sidebar-footer' | 'bots'
+    // ('bots' is the Bots overview, which only people who show Bots in the rail have)
     ctx.ui.setStatusPill('status', {
       slot: 'windowbar',
       label: 'n8n :5678',

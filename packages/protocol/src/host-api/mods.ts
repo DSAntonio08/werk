@@ -159,6 +159,7 @@ export const ModStatusPillSlot = z.enum([
   'windowbar',
   'composer',
   'sidebar-footer',
+  'bots',
 ]);
 export type ModStatusPillSlot = z.infer<typeof ModStatusPillSlot>;
 
@@ -222,7 +223,7 @@ export interface ModThreadMenuContribution {
   icon?: string;
 }
 
-/** A compact status pill contributed by an active mod to the window bar, composer, or sidebar footer. */
+/** A compact status pill contributed by an active mod to the window bar, composer, sidebar footer, or Bots page. */
 export interface ModStatusPillContribution {
   id: string;
   modId: string;

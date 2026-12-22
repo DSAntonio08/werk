@@ -137,7 +137,7 @@ export function ModStatusPills({
   if (pills.length === 0) return null;
 
   const compact = slot === 'windowbar' || slot === 'composer';
-  const fullWidth = slot === 'sidebar-footer';
+  const fullWidth = slot === 'sidebar-footer' || slot === 'bots';
 
   return (
     <div
