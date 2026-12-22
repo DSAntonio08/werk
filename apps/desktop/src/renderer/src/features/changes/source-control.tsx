@@ -72,6 +72,7 @@ import {
   SidebarAction,
   worktreeActions,
 } from '@/features/sidebar';
+import {useAccessibility} from '@/lib/accessibility';
 import {host, local as localHost} from '@/lib/host';
 import {ipcErrorMessage} from '@/lib/ipc-error';
 import {notify} from '@/lib/notify';
@@ -266,6 +267,7 @@ export const SourceControl = memo(function SourceControl({
   /** Bumped when the user opens a PR from the sidebar so the PR tab comes to the front. */
   prTabSignal?: number;
 }) {
+  const {showLineCounts} = useAccessibility();
   const [tab, setTab] = useState<'changes' | 'commits' | 'pr'>('changes');
   useEffect(() => {
     if (prTabSignal) setTab('pr');
@@ -910,6 +912,7 @@ export const SourceControl = memo(function SourceControl({
           status={status}
           additions={lines?.additions}
           deletions={lines?.deletions}
+          showLineCounts={showLineCounts}
           showDir={showDir}
           indented={grouped}
           seen={seen}
@@ -927,6 +930,7 @@ export const SourceControl = memo(function SourceControl({
       diffs,
       notesByPath,
       viewed,
+      showLineCounts,
       showDir,
       grouped,
       openUnstaged,
@@ -949,6 +953,7 @@ export const SourceControl = memo(function SourceControl({
           status={status}
           additions={lines?.additions}
           deletions={lines?.deletions}
+          showLineCounts={showLineCounts}
           showDir={showDir}
           indented={grouped}
           badge={partial ? 'partly' : undefined}
@@ -959,7 +964,7 @@ export const SourceControl = memo(function SourceControl({
         />
       );
     },
-    [showDir, grouped, openStaged, unstageOne, busy],
+    [showLineCounts, showDir, grouped, openStaged, unstageOne, busy],
   );
 
   const renderBranchListRow = useCallback(
@@ -978,6 +983,7 @@ export const SourceControl = memo(function SourceControl({
               status={status}
               additions={lines?.additions}
               deletions={lines?.deletions}
+              showLineCounts={showLineCounts}
               showDir={showDir}
               indented={grouped}
               onSelect={openBranch}
@@ -986,7 +992,7 @@ export const SourceControl = memo(function SourceControl({
         </WithSplitMenu>
       );
     },
-    [showDir, grouped, openBranch, canSplit],
+    [showLineCounts, showDir, grouped, openBranch, canSplit],
   );
 
   const tabs = [
@@ -1186,6 +1192,7 @@ export const SourceControl = memo(function SourceControl({
                     <DiffMeter
                       additions={log.lines.additions}
                       deletions={log.lines.deletions}
+                      showCounts={showLineCounts}
                       detail={
                         log.base
                           ? `Since ${log.base}, uncommitted included`
@@ -2006,6 +2013,7 @@ const FileRow = memo(function FileRow({
   status,
   additions,
   deletions,
+  showLineCounts = false,
   showDir = 'below',
   indented = false,
   seen,
@@ -2023,6 +2031,7 @@ const FileRow = memo(function FileRow({
   status: FileStatus | undefined;
   additions?: number;
   deletions?: number;
+  showLineCounts?: boolean;
   showDir?: 'below' | 'none';
   indented?: boolean;
   seen?: boolean;
@@ -2044,7 +2053,7 @@ const FileRow = memo(function FileRow({
       title={path}
       data-file-path={path}
       className={cn(
-        'group/file flex h-full items-center gap-2 rounded-(--radius-sm) transition-colors hover:bg-floor-hover',
+        'group/file @container/file flex h-full items-center gap-2 rounded-(--radius-sm) transition-colors hover:bg-floor-hover',
         indented ? 'pr-2 pl-4' : 'px-2',
       )}
     >
@@ -2146,7 +2155,13 @@ const FileRow = memo(function FileRow({
         </div>
       )}
       {additions !== undefined && deletions !== undefined && (
-        <DiffMeter additions={additions} deletions={deletions} nativeTooltip />
+        <DiffMeter
+          additions={additions}
+          deletions={deletions}
+          nativeTooltip
+          showCounts={showLineCounts}
+          countsClassName="hidden @[300px]/file:inline"
+        />
       )}
     </div>
   );
