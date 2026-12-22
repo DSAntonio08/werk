@@ -93,7 +93,7 @@ import {
   sourceControlMenuItems,
 } from './source-control-action';
 import {PrTabStatus, SourceControlPrTab} from './source-control-pr';
-import {useBranchLog, useBranchPr, usePlaceStatus} from './use-branch-data';
+import {useBranchComparison, usePlaceStatus} from './use-branch-data';
 import {type FileStatus, type LoadedDiff, lineStats} from './use-file-diffs';
 import type {GitActions} from './use-git-state';
 import {useIndex} from './use-index';
@@ -257,7 +257,8 @@ export const SourceControl = memo(function SourceControl({
     split?: Edge,
   ) => void;
   onViewAll: () => void;
-  onReviewBranch?: (base?: string) => void;
+  /** Opens the branch's review against the picked base; null leaves it automatic, as here. */
+  onReviewBranch?: (base: string | null) => void;
   /** Send a prompt to the agent in the current thread (e.g. to fix a failing CI check). */
   onAskAgent?: (text: string) => void;
   /** Opens the conflicts page for a checkout. */
@@ -333,7 +334,15 @@ export const SourceControl = memo(function SourceControl({
         : `${at.projectId}:${at.worktreeId ?? ''}`
       : null;
 
-  const log = useBranchLog(at, git, base, changes, checkoutKey, active);
+  const {log, pr: branchPr} = useBranchComparison(
+    at,
+    git,
+    base,
+    changes,
+    checkoutKey,
+    {active},
+  );
+
   const {staged, working} = useIndex(
     at,
     changes,
@@ -352,13 +361,6 @@ export const SourceControl = memo(function SourceControl({
   const dirty = placeStatus?.current.dirty ?? 0;
   // Writing a message reads the thread's own changes.
   const threadId = typeof at === 'string' ? at : null;
-  const branchPr = useBranchPr(
-    at,
-    log?.branch ?? null,
-    git.version,
-    checkoutKey,
-    active,
-  );
 
   // Reuse the real Checks API for the PR tab and its inline status badge.
   // Poll actively while the PR tab is open; otherwise use cached / initial load when place is available.
@@ -1754,9 +1756,7 @@ export const SourceControl = memo(function SourceControl({
                       onReviewBranch ? (
                         <button
                           type="button"
-                          onClick={() =>
-                            onReviewBranch(base ?? log?.base ?? undefined)
-                          }
+                          onClick={() => onReviewBranch(base)}
                           className="cursor-pointer rounded-(--radius-xs) px-1.5 py-0.5 type-caption text-muted-ink hover:bg-floor-hover hover:text-ink"
                         >
                           Review
@@ -1832,12 +1832,13 @@ export const SourceControl = memo(function SourceControl({
             branchPr={branchPr}
             onReviewBranch={
               onReviewBranch && branchFiles.length > 0
-                ? () => onReviewBranch(base ?? log?.base ?? undefined)
+                ? () => onReviewBranch(base)
                 : undefined
             }
             branch={log?.branch ?? log?.defaultBranch ?? null}
             defaultBase={
-              base ??
+              // A saved base that no longer exists can't take a pull request.
+              (log && log.base !== base ? null : base) ??
               log?.base?.replace(/^origin\//, '') ??
               log?.defaultBranch ??
               ''
