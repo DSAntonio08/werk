@@ -38,6 +38,7 @@ import {
 } from '../shared/main-calls';
 import {AccountManager, type StoredAccountSession} from './account';
 import {AppBrowser} from './browser';
+import {cliInstallHandlers} from './cli-install';
 import {DataInUseError, DevData} from './dev-data';
 import {registerDevHubImports} from './devhub-import';
 import {
@@ -416,6 +417,7 @@ function bootApp(): void {
     ...devDataHandlers(devData, restart),
     ...updater.handlers(),
     ...fullDiskAccessHandlers(),
+    ...cliInstallHandlers(),
     factoryResetWorktrees: () => worktreesAtRisk(app.getPath('userData')),
     factoryReset,
     takeFactoryReset: () => {
