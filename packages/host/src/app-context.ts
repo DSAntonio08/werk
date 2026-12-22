@@ -464,6 +464,13 @@ export class AppContext {
       this.commitTrackers.delete(id);
     };
 
+    store.onCreated = (thread, source) =>
+      this.telemetry.track('thread_created', {
+        source,
+        has_worktree: Boolean(thread.worktreeId),
+        is_cloud_sandbox: thread.placement === 'cloud',
+      });
+
     store.onArchived = ids => {
       this.loopEvents.archived(ids);
 
@@ -1910,6 +1917,11 @@ export class AppContext {
     this.activate(meta.projectId, threadId);
     // In front of any page, e.g. a bot's card the user was told about while in settings.
     this.events.push('showThread', {threadId});
+  }
+
+  /** How many workspaces the user has; a bot's own folder isn't one. */
+  projectCount(): number {
+    return this.store.projects.filter(p => !this.bots.ofProject(p.id)).length;
   }
 
   /** A checkout's folders, for a terminal opened in it: a worktree's copies of git folders, if it is one. */

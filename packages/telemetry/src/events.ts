@@ -60,6 +60,7 @@ export interface TelemetryEventMap {
   app_opened: {
     is_signed_in: boolean;
     host_mode: 'local-server' | 'in-process' | 'remote-account' | 'web';
+    /** Workspaces the user has, without bots' own. Absent on web, and when the host didn't start in time. */
     project_count?: number;
     startup_ms?: number;
   };

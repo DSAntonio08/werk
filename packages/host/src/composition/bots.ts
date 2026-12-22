@@ -127,6 +127,7 @@ export async function composeBots(ctx: AppContext): Promise<Bots> {
           ...threadOwnSettings(settings, model?.id),
           policy: input.policy,
           mcpServers: input.mcpServers,
+          source: 'bot',
         },
       );
 

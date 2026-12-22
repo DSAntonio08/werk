@@ -12,6 +12,7 @@ import type {
   ThreadIssueLink,
   ThreadTopic,
 } from '@n8n-werk/protocol/host-api/types';
+import type {TelemetryEventMap} from '@n8n-werk/telemetry';
 
 import type {StoredSource, StoredWorktree} from '../../sources';
 
@@ -155,7 +156,11 @@ export type ThreadRunOptions = Pick<
 > & {
   /** The id to give it, when the caller picked one already; a new one when absent. */
   id?: string;
+  /** What started it, for telemetry; the user when absent. Not saved with the thread. */
+  source?: ThreadSource;
 };
+
+export type ThreadSource = TelemetryEventMap['thread_created']['source'];
 
 export interface ThreadData {
   history: History;

@@ -659,6 +659,7 @@ export function threadStarterHost(
               }),
             }),
             id: p.threadId,
+            source: isBotWork(ctx, parentId) ? 'bot' : 'agent',
             ...(linked && {startedBy: parentId}),
             ...(p.orchestratorGroupId &&
               !made && {workspaceGroupId: p.orchestratorGroupId}),

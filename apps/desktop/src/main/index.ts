@@ -485,7 +485,14 @@ function safeDispose(step: () => void): void {
   }
 }
 
+/** Sends `app_opened` once: with the workspace count when the host has it, else without rather than not at all. */
+let reportOpened: (projectCount?: number) => void = () => {};
+
+/** Longest `app_opened` waits for the host to start. */
+const OPENED_WAIT_MS = 15_000;
+
 async function shutdown(): Promise<void> {
+  reportOpened();
   // Let a relaunch wait for the data folder instead of forwarding it to a quitting window.
   if (quitting && app.hasSingleInstanceLock()) app.releaseSingleInstanceLock();
   await account.stopBackgroundSync().catch(() => {});
@@ -688,11 +695,22 @@ app.whenReady().then(async () => {
     feature_flags: savedFeatureFlags(app.getPath('userData')),
   });
 
-  telemetry.track('app_opened', {
+  const opened = {
     is_signed_in: Boolean(signedIn),
-    host_mode: useServer ? 'local-server' : 'in-process',
+    host_mode: useServer ? ('local-server' as const) : ('in-process' as const),
     startup_ms: elapsedMs(),
-  });
+  };
+
+  reportOpened = projectCount => {
+    reportOpened = () => {};
+
+    telemetry.track('app_opened', {
+      ...opened,
+      ...(projectCount !== undefined && {project_count: projectCount}),
+    });
+  };
+
+  setTimeout(() => reportOpened(), OPENED_WAIT_MS).unref();
 
   const remoteStorage =
     signedIn && account.usesRemoteHost
@@ -716,6 +734,11 @@ app.whenReady().then(async () => {
     mark('window-created');
     await runtime.bootLocal(() => tabs, remoteStorage);
   }
+
+  void runtime.projectCount().then(
+    count => reportOpened(count),
+    () => reportOpened(),
+  );
 
   mark('host-built');
   // Read from the data folder directly, so previews never wait on the host (or need it, with the server on).

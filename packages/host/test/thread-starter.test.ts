@@ -300,6 +300,17 @@ test('starting a thread makes it with the planned id, links it to its parent and
   );
 });
 
+test('a started thread is reported as the work of an agent, or of the bot that started it', async () => {
+  for (const asBot of [false, true]) {
+    const {host, store} = await setup({asBot});
+    const sources: string[] = [];
+    store.onCreated = (_, source) => sources.push(source);
+    const plan = await host.plan({title: 't', prompt: 'p', project: 'App'});
+    await host.start({domain: 'thread', ...plan});
+    assert.deepEqual(sources, [asBot ? 'bot' : 'agent']);
+  }
+});
+
 test("a new thread runs on this thread's model, effort and context window unless asked for others", async () => {
   const {host, store, parent} = await setup();
   store.updateThread(parent.id, {effort: 'low', contextLimit: 150_000});

@@ -43,6 +43,7 @@ import type {
   ThreadData,
   ThreadMeta,
   ThreadRunOptions,
+  ThreadSource,
 } from './workspace/types';
 import {WorkspaceRecords} from './workspace/workspace-records';
 
@@ -70,6 +71,8 @@ export class WorkspaceStore {
   onThreadAccessChanged?: () => void;
   /** Told of a thread just deleted, however that happened, so what hangs off it (its schedules) goes too. */
   onDeleted?: (threadId: string) => void;
+  /** Told of every new thread, however it was made, and what started it. */
+  onCreated?: (thread: ThreadMeta, source: ThreadSource) => void;
 
   private constructor(
     legacyWorkspace: string | null,
@@ -556,7 +559,7 @@ export class WorkspaceStore {
       run = {...run, workspaceGroupId: this.threadGroup(projectId, groupId)};
     }
 
-    return this.threadIndex.create(
+    const thread = this.threadIndex.create(
       projectId,
       firstMessage,
       modelId,
@@ -564,6 +567,10 @@ export class WorkspaceStore {
       placement,
       run,
     );
+
+    this.onCreated?.(thread, run?.source ?? 'user');
+
+    return thread;
   }
 
   updateThread(id: string, patch: ThreadPatch): void {
@@ -633,6 +640,7 @@ export class WorkspaceStore {
     const data = cut(id);
     const thread = this.threadIndex.fork(source, id, turns, title);
     const imported = !!source.imported;
+    this.onCreated?.(thread, 'user');
 
     return {
       thread,
@@ -704,6 +712,7 @@ export class WorkspaceStore {
       // Listed first: saveThread only writes threads it knows.
       const thread = this.threadIndex.addImported(projectId, id, input);
       await this.saveThread(id, data);
+      this.onCreated?.(thread, 'import');
 
       return thread;
     } catch (err) {

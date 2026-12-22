@@ -659,12 +659,6 @@ export function threadHandlers(
       }
 
       if (created) {
-        ctx.telemetry.track('thread_created', {
-          source: 'user',
-          has_worktree: Boolean(store.thread(threadId)?.worktreeId),
-          is_cloud_sandbox: placement === 'cloud',
-        });
-
         // Only switch to the new thread if the user is still on the blank draft they sent from; don't yank them back if they navigated away while a worktree was being created.
         const stillOnDraft =
           store.activeProjectId === projectId &&
@@ -941,12 +935,6 @@ export function threadHandlers(
         store.deleteThread(threadId);
         throw err;
       }
-
-      ctx.telemetry.track('thread_created', {
-        source: 'user',
-        has_worktree: false,
-        is_cloud_sandbox: placement === 'cloud',
-      });
 
       ctx.broadcastWorkspace();
       const firstTurn =
