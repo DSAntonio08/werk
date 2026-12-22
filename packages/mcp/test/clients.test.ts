@@ -571,3 +571,55 @@ test('signing out of GitHub revokes the access at GitHub too, and says so when i
 
   assert.equal(signedIn(service).github, false);
 });
+
+test('signing out of Google revokes the access at Google too, and says so when it could not', async t => {
+  const {auth, service} = setup({
+    oauthBrokerUrl: 'https://broker.example/oauth/mcp',
+  });
+
+  const signIn = () =>
+    auth.set(
+      clientAuthKey('google'),
+      JSON.stringify({
+        tokens: {access_token: 'a', refresh_token: 'r', token_type: 'bearer'},
+        redirectUrl: 'http://127.0.0.1:33418/oauth/callback',
+      }),
+    );
+
+  let reply = () => new Response('{}');
+  const seen: {url: string; body: string}[] = [];
+
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (input: string | URL | Request, init?: RequestInit) => {
+      seen.push({url: String(input), body: String(init?.body)});
+
+      return reply();
+    },
+  );
+
+  signIn();
+  await service.handle({type: 'mcp.signOut', name: 'gmail'});
+  assert.deepEqual(seen, [
+    {url: 'https://oauth2.googleapis.com/revoke', body: 'token=r'},
+  ]);
+
+  // One sign-in covers every Google server.
+  assert.equal(signedIn(service).gmail, false);
+  assert.equal(signedIn(service).drive, false);
+
+  // Access that's already gone needs no revoking.
+  reply = () => Response.json({error: 'invalid_token'}, {status: 400});
+  signIn();
+  await service.handle({type: 'mcp.signOut', name: 'gmail'});
+
+  reply = () => new Response(null, {status: 503});
+  signIn();
+  await assert.rejects(
+    service.handle({type: 'mcp.signOut', name: 'gmail'}),
+    /couldn't be revoked/,
+  );
+
+  assert.equal(signedIn(service).gmail, false);
+});

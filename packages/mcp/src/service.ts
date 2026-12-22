@@ -75,6 +75,7 @@ import {
   OAuthCallbackServer,
   OAuthProvider,
   revokeGithubSignIn,
+  revokeGoogleSignIn,
   savedTokens,
   savedRedirect,
   singleFlightRefreshFetch,
@@ -437,6 +438,18 @@ export class McpService {
         }
 
         await this.manager.close(this.key(req.name));
+
+        if (
+          url &&
+          tokens &&
+          signInClientFor(url) === 'google' &&
+          !(await revokeGoogleSignIn(tokens))
+        ) {
+          await this.sync(this.autoStart);
+          throw new Error(
+            "Signed out here, but Google access couldn't be revoked. Remove n8n Werk at https://myaccount.google.com/connections.",
+          );
+        }
 
         const proxy =
           url && tokens && signInClientFor(url) === 'github'
