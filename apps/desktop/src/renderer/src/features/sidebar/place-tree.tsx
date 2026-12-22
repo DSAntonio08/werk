@@ -54,6 +54,7 @@ import {type Activity, ActivityLine} from './activity-line';
 import {BranchPicker} from './branch-picker';
 import {IssueHeading} from './issue-heading';
 import {MoreFewer} from './more-fewer';
+import {NeedMark} from './need-mark';
 
 /** How many worktrees show per page in active and closed lists before expanding with MoreFewer. */
 const WORKTREE_PAGE = 25;
@@ -458,7 +459,7 @@ export function PlaceTree({
     pr: BranchPr | null;
     own: ThreadSummary[];
     merged: boolean;
-    finished: 'merged' | 'deleted' | null;
+    finished: 'merged' | 'closed' | 'deleted' | null;
   } => {
     const ws = status?.worktrees[w.id];
     const pr = prs[w.id] ?? null;
@@ -542,7 +543,9 @@ export function PlaceTree({
           ? pr?.state === 'merged'
             ? `PR #${pr.number} merged.`
             : `Merged into ${base ?? 'its base branch'}.`
-          : null;
+          : finished === 'closed' && pr
+            ? `PR #${pr.number} closed without merging.`
+            : null;
 
     const isBoardWorktree =
       boardOn && Boolean(w.boardManaged || own.some(t => Boolean(t.board)));
@@ -1014,6 +1017,13 @@ export function PlaceTree({
         )
     : finishedEntries.filter(({w, info}) => isPinnedWorktree(w, info));
 
+  // What the folded section keeps out of sight; a row in view shows its own dot.
+  const hiddenFinishedThreads = finishedOpen
+    ? []
+    : finishedEntries
+        .filter(({w, info}) => !isPinnedWorktree(w, info))
+        .flatMap(({info}) => info.own);
+
   const cleanupAllFinished = () => {
     const dirtyCount = finishedEntries.filter(
       ({info}) => (info.ws?.dirty ?? 0) > 0,
@@ -1100,7 +1110,14 @@ export function PlaceTree({
         // The hairline stays at full strength; only what's under it fades, so it matches the sidebar's other dividers. It
         // runs out to the column's left edge like theirs, but stops at the list's scrollbar lane on the right.
         <div className="mt-2 -ml-2 border-t border-hairline-soft pt-1 pl-2">
-          <div className="opacity-[0.72] transition-opacity duration-(--duration-fast) ease-(--ease-out) hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none dark:opacity-[0.52] dark:hover:opacity-[0.92] dark:focus-within:opacity-[0.92]">
+          <div
+            className={cn(
+              'opacity-[0.72] transition-opacity duration-(--duration-fast) ease-(--ease-out) hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none dark:opacity-[0.52] dark:hover:opacity-[0.92] dark:focus-within:opacity-[0.92]',
+              // Folded, a thread in here that needs you shows at full strength.
+              !finishedOpen &&
+                'has-[[data-need]]:opacity-100 dark:has-[[data-need]]:opacity-100',
+            )}
+          >
             <SidebarFoldRow>
               <SidebarFold
                 open={finishedOpen}
@@ -1109,6 +1126,12 @@ export function PlaceTree({
               >
                 Closed
               </SidebarFold>
+              <span className="mr-auto ml-0.5 flex">
+                <NeedMark
+                  threads={hiddenFinishedThreads}
+                  onOpenThread={shared.onOpenThread}
+                />
+              </span>
               <DropdownMenu>
                 <DropdownMenuTrigger
                   render={

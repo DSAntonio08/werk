@@ -83,6 +83,7 @@ import {DraftItem} from './draft-item';
 import {useMachineSide, useSwitchable} from './machine-side';
 import {MachineSwitch} from './machine-switch';
 import {MoreFewer} from './more-fewer';
+import {NeedMark} from './need-mark';
 import {
   requestManageWorktrees,
   requestNewWorktree,
@@ -258,7 +259,7 @@ function localBranchOf(project: Project): string | null {
   return project.worktrees.length || project.cloud ? 'Local' : null;
 }
 
-/** Only worktree threads have a stable branch association; their PR, as the sidebar last read it, says if it merged. */
+/** Only worktree threads have a stable branch association; their PR, as the sidebar last read it, says if it merged or closed. */
 function recentState(thread: ThreadSummary, project: Project | undefined) {
   if (!project || !thread.worktreeId) return {};
   const worktree = project.worktrees.find(w => w.id === thread.worktreeId);
@@ -1196,7 +1197,14 @@ export function HomeColumn({
             />
             {mergedRecent.length > 0 && (
               <div className="mt-2 -ml-2 border-t border-hairline-soft pt-1 pl-2">
-                <div className="opacity-[0.72] transition-opacity duration-(--duration-fast) ease-(--ease-out) hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none dark:opacity-[0.52] dark:hover:opacity-[0.92] dark:focus-within:opacity-[0.92]">
+                <div
+                  className={cn(
+                    'opacity-[0.72] transition-opacity duration-(--duration-fast) ease-(--ease-out) hover:opacity-100 focus-within:opacity-100 motion-reduce:transition-none dark:opacity-[0.52] dark:hover:opacity-[0.92] dark:focus-within:opacity-[0.92]',
+                    // Folded, a thread in here that needs you shows at full strength.
+                    !closedExpanded &&
+                      'has-[[data-need]]:opacity-100 dark:has-[[data-need]]:opacity-100',
+                  )}
+                >
                   <SidebarFoldRow>
                     <SidebarFold
                       open={closedExpanded}
@@ -1205,6 +1213,14 @@ export function HomeColumn({
                     >
                       Closed
                     </SidebarFold>
+                    {!closedExpanded && (
+                      <span className="mr-auto ml-0.5 flex">
+                        <NeedMark
+                          threads={mergedRecent}
+                          onOpenThread={onOpenThread}
+                        />
+                      </span>
+                    )}
                   </SidebarFoldRow>
                   {closedExpanded && (
                     <>
@@ -1261,9 +1277,11 @@ const RecentThreadRow = memo(function RecentThreadRow({
   const note =
     finished === 'merged'
       ? 'Merged'
-      : finished === 'deleted'
-        ? 'Deleted'
-        : null;
+      : finished === 'closed'
+        ? 'PR closed'
+        : finished === 'deleted'
+          ? 'Deleted'
+          : null;
 
   return (
     <ThreadListRow
