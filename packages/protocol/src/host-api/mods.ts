@@ -236,6 +236,20 @@ export interface ModStatusPillContribution {
   rpcPayload?: unknown;
 }
 
+/** A message with an optional button, contributed by an active mod above the message box. */
+export interface ModComposerBannerContribution {
+  id: string;
+  modId: string;
+  modName: string;
+  text: string;
+  detail?: string;
+  icon?: string;
+  tone: ModUiTone;
+  /** Only shown in this thread; in every thread when absent. */
+  threadId?: string;
+  action?: {label: string; rpcMethod: string; rpcPayload?: unknown};
+}
+
 /** Snapshot of all UI contributions currently registered by active mods. */
 export interface ModUiSnapshot {
   panels: ModPanelContribution[];
@@ -244,6 +258,7 @@ export interface ModUiSnapshot {
   threadBadges: ModThreadBadgeContribution[];
   threadMenus: ModThreadMenuContribution[];
   statusPills: ModStatusPillContribution[];
+  composerBanners: ModComposerBannerContribution[];
 }
 
 /** Active UI context passed from the renderer when rendering a mod slot or running a mod UI action. */

@@ -2192,3 +2192,50 @@ test('drops live events whose data cannot reach the window', async () => {
   assert.match(h.mod().error ?? '', /event "bad"/);
   await h.manager.stop();
 });
+
+test('sets, updates and clears composer banners, leaving out ones that cannot be shown', async () => {
+  const h = await startUiMod(`
+    const action = {label: 'Roll back', rpcMethod: 'rollback', rpcPayload: {env: 'staging'}};
+    ctx.ui.setComposerBanner('down', {text: 'Staging is down', tone: 'bad', threadId: 't1', action});
+    ctx.ui.setComposerBanner('plain', {text: 'x'.repeat(100000), tone: 'pink', detail: {}});
+    ctx.ui.setComposerBanner('cleared', {text: 'Gone'});
+    ctx.ui.setComposerBanner('cleared', null);
+    ctx.ui.setComposerBanner('no-text', {text: {oops: 1}});
+    ctx.ui.setComposerBanner('bad-thread', {text: 'hi', threadId: 7});
+    ctx.ui.setComposerBanner('bad-action', {text: 'hi', action: {label: 'Go'}});
+    ctx.ui.setComposerBanner('bad-payload', {text: 'hi', action: {...action, rpcPayload: {fn() {}}}});
+    ctx.ui.setComposerBanner('missing');
+    ctx.rpc.handle('fill', () => {
+      for (let i = 0; i < 100; i++) ctx.ui.setComposerBanner('b' + i, {text: 'n' + i});
+    });
+  `);
+
+  const banners = () => h.manager.uiSnapshot().composerBanners;
+  assert.doesNotThrow(() => structuredClone(banners()));
+  assert.deepEqual(
+    banners().map(b => b.id),
+    ['down', 'plain'],
+  );
+
+  const [down, plain] = banners();
+  assert.equal(down!.modName, 'Probe');
+  assert.equal(down!.threadId, 't1');
+  assert.deepEqual(down!.action, {
+    label: 'Roll back',
+    rpcMethod: 'rollback',
+    rpcPayload: {env: 'staging'},
+  });
+
+  assert.equal(plain!.text.length, 80);
+  assert.equal(plain!.tone, 'neutral');
+  assert.equal(plain!.detail, undefined);
+  assert.equal(h.mod().status, 'active');
+  assert.match(h.mod().error ?? '', /Couldn't show composer banner "no-text"/);
+
+  await h.manager.callRpc('probe', 'fill', null);
+  assert.equal(banners().length, 20);
+
+  await h.manager.setEnabled('probe', false);
+  assert.deepEqual(banners(), []);
+  await h.manager.stop();
+});

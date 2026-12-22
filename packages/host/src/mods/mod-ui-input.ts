@@ -6,6 +6,7 @@ import {
 
 import type {
   ModCommandDef,
+  ModComposerBannerInput,
   ModPanelDef,
   ModRailPageDef,
   ModStatusPillInput,
@@ -22,6 +23,7 @@ export const MOD_UI_LIMITS = {
   badgesPerThread: 3,
   badgedThreads: 1000,
   pillsPerSlot: 3,
+  banners: 20,
 } as const;
 
 const MAX_ID = 80;
@@ -183,6 +185,29 @@ export function cleanStatusPill(input: unknown): ModStatusPillInput {
           rpcMethod: modUiId(pill.rpcMethod, 'rpcMethod'),
           rpcPayload: payload(pill.rpcPayload),
         }),
+  };
+}
+
+export function cleanComposerBanner(input: unknown): ModComposerBannerInput {
+  const banner = record(input);
+  const action =
+    banner.action === undefined ? undefined : record(banner.action);
+
+  return {
+    text: text(banner.text, 'text', 80),
+    detail: optionalText(banner.detail, 120),
+    icon: optionalText(banner.icon, 40),
+    tone: tone(banner.tone),
+    // Refused when wrong, not ignored: a banner for one thread mustn't end up in all of them.
+    threadId:
+      banner.threadId === undefined
+        ? undefined
+        : modUiId(banner.threadId, 'threadId'),
+    action: action && {
+      label: text(action.label, 'action.label', 24),
+      rpcMethod: modUiId(action.rpcMethod, 'action.rpcMethod'),
+      rpcPayload: payload(action.rpcPayload),
+    },
   };
 }
 

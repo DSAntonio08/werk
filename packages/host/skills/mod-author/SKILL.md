@@ -1,6 +1,6 @@
 ---
 name: mod-author
-description: Build, edit, reload, and debug n8n Werk mods (custom sidebar panels, icon-rail pages, status pills, thread badges/menus, Cmd+K commands, bot integrations, and automations). Use whenever the user asks to create, customize, or fix an n8n Werk mod or custom UI panel/sidebar.
+description: Build, edit, reload, and debug n8n Werk mods (custom sidebar panels, icon-rail pages, status pills, composer banners, thread badges/menus, Cmd+K commands, bot integrations, and automations). Use whenever the user asks to create, customize, or fix an n8n Werk mod or custom UI panel/sidebar.
 ---
 
 A **mod** is a folder containing a `mod.json` manifest and a `host.ts` entrypoint (plus optional HTML files for custom UI). No build step or `package.json` is needed — n8n Werk strips TypeScript types and loads `host.ts` directly on Node.
@@ -128,6 +128,7 @@ export default {
   - `registerThreadMenu({id, label, icon?, run})`
   - `setThreadBadge(threadId, {id?, label, icon?, tone?, tooltip?} | null)`
   - `setStatusPill(id, {slot, label, detail?, icon?, tone?, rpcMethod?, rpcPayload?} | null)`
+  - `setComposerBanner(id, {text, detail?, icon?, tone?, threadId?, action?: {label, rpcMethod, rpcPayload?}} | null)`: a message above the message box, for something that needs the user now. Clear it with `null` once it's dealt with; the button doesn't clear it. The method receives `rpcPayload` with `threadId` and `projectId` added.
 - `ctx.workspace`: `projects()` (id, name, dirs), `threads(projectId?)` (id, title, projectId, branch, running, updatedAt)
 - `ctx.onThreadEvent(fn)`, `ctx.onTurnFinished(fn)`, `ctx.onBotEvent(fn)`, `ctx.extendBotPrompt(fn)`
 - `ctx.bots`: `all()`, `get(id)`, `ofThread(threadId)`, `deliver(threadId, {text, attachments?, external?})`
@@ -146,9 +147,10 @@ export default {
 
 ## Good practices
 
+- Use a composer banner sparingly and a status pill for everything else. Only one banner shows at a time across all mods: the most urgent `tone` first, then one for the open thread. A dismissed banner stays away until its `text` or `tone` changes, or it is cleared and set again, so put changing numbers in `detail`. Set `threadId` when it's about one thread. Banners don't show in bot chats or while the thread has merge conflicts.
 - Keep `host.ts` resilient: wrap shell/CLI calls in `try/catch` with timeouts so a missing binary shows a clear status message instead of throwing (mods auto-disable after 3 unhandled errors in a row from the same panel, method or handler).
 - Answer quickly: `render`/`renderHtml` has 5 seconds, and `rpc`, command and menu handlers have 30. For longer work, start it, return, and report progress with `ctx.emit` or a status pill.
 - Labels, titles, details and tooltips must be plain text, and `rpcPayload` and `ctx.emit` data plain data (no functions). Long text is shortened. An item that can't be shown is left out, and `werk_mods` `action: "list"` shows why under `error`.
-- Per mod: 3 status pills per slot, 3 badges per thread, 10 panels, 5 rail pages, 10 thread menu items, 50 commands.
+- Per mod: 3 status pills per slot, 20 composer banners, 3 badges per thread, 10 panels, 5 rail pages, 10 thread menu items, 50 commands.
 - When running local CLIs (e.g. `rig`, `git`, `docker`), prefer `execFile` over `exec` with shell interpolation.
 - After editing a mod, always call `werk_mods` `action: "reload"` and verify `status === "active"` before reporting back to the user.

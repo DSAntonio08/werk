@@ -142,6 +142,7 @@ import {
   useMentionApps,
 } from '@/features/mentions';
 import {
+  ModComposerBanner,
   ModRightSidebar,
   ModUiContext,
   useModNotices,
@@ -3282,6 +3283,13 @@ export function App() {
                     onAgentCommitSeen={() => setAgentCommitAsked(null)}
                     onCommitted={() => closePage('changes')}
                     threadId={session.threadId}
+                  />
+                )}
+                {/* Last, so the app's own bars stay stacked together above it. */}
+                {!orchestratorId && (
+                  <ModComposerBanner
+                    threadId={session.threadId}
+                    projectId={session.projectId}
                   />
                 )}
               </>

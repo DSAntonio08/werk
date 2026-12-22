@@ -18,6 +18,7 @@ import {pathToFileURL} from 'node:url';
 import type {Attachment, ClientMsg, CoreEvent} from '@n8n-werk/protocol';
 import {
   type ModCommandContribution,
+  type ModComposerBannerContribution,
   type ModEventPayload,
   type ModFile,
   ModManifest,
@@ -42,6 +43,7 @@ import type {ShowViewInput} from '@n8n-werk/protocol/host-api/views';
 import {DEFAULT_GROUP_ID, ModStore} from './mod-store';
 import {
   cleanCommand,
+  cleanComposerBanner,
   cleanPanel,
   cleanRailPage,
   cleanStatusPill,
@@ -57,6 +59,7 @@ import type {
   HostModDefinition,
   ModBotInfo,
   ModCommandDef,
+  ModComposerBannerInput,
   ModDeliverMessage,
   ModPanelDef,
   ModProjectInfo,
@@ -164,6 +167,7 @@ interface ActiveMod {
   threadMenus: Map<string, ModThreadMenuDef>;
   threadBadges: Map<string, Map<string, ModThreadBadgeInput>>;
   statusPills: Map<string, ModStatusPillInput>;
+  composerBanners: Map<string, ModComposerBannerInput>;
   starting: boolean;
   /** Changes when the mod starts or is reloaded, so its open panels draw again. */
   version: number;
@@ -751,6 +755,7 @@ export class ModManager {
     const threadBadges: ModThreadBadgeContribution[] = [];
     const threadMenus: ModThreadMenuContribution[] = [];
     const statusPills: ModStatusPillContribution[] = [];
+    const composerBanners: ModComposerBannerContribution[] = [];
 
     for (const [modId, active] of this.active) {
       const modName = this.discovered.get(modId)?.manifest.name ?? modId;
@@ -834,6 +839,16 @@ export class ModManager {
           rpcPayload: pill.rpcPayload,
         });
       }
+
+      for (const [bannerId, banner] of active.composerBanners) {
+        composerBanners.push({
+          ...banner,
+          id: bannerId,
+          modId,
+          modName,
+          tone: banner.tone ?? 'neutral',
+        });
+      }
     }
 
     const byOrder = (
@@ -853,6 +868,7 @@ export class ModManager {
       threadBadges,
       threadMenus,
       statusPills,
+      composerBanners,
     };
   }
 
@@ -1845,6 +1861,23 @@ export class ModManager {
             () => null,
           );
         },
+        setComposerBanner: (id, banner) => {
+          requirePerm('ui.slots');
+
+          if (banner === null) {
+            if (active.composerBanners.delete(id)) notifyUi();
+
+            return;
+          }
+
+          put(
+            active.composerBanners,
+            'composer banner',
+            id,
+            () => cleanComposerBanner(banner),
+            atMost(active.composerBanners, MOD_UI_LIMITS.banners),
+          );
+        },
       },
       workspace: {
         projects: () => {
@@ -1890,6 +1923,7 @@ export class ModManager {
         threadMenus: new Map(),
         threadBadges: new Map(),
         statusPills: new Map(),
+        composerBanners: new Map(),
         starting: true,
         version: ++this.uiVersion,
         failures: new Map(),
@@ -1952,7 +1986,8 @@ export class ModManager {
       active.commands.size > 0 ||
       active.threadMenus.size > 0 ||
       active.threadBadges.size > 0 ||
-      active.statusPills.size > 0;
+      active.statusPills.size > 0 ||
+      active.composerBanners.size > 0;
 
     active.rpcHandlers.clear();
     active.panels.clear();
@@ -1961,6 +1996,7 @@ export class ModManager {
     active.threadMenus.clear();
     active.threadBadges.clear();
     active.statusPills.clear();
+    active.composerBanners.clear();
 
     if (hadUi) this.pushUi();
 
