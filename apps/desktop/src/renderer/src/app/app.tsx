@@ -1038,6 +1038,10 @@ export function App() {
 
   const activePanelTab = resolvePanelTab(panelTab, shownPanelTabs);
 
+  const openableModPanels = modUi.snapshot.panels.filter(p =>
+    shownPanelTabs.includes(modPanelTabId(p.modId, p.id)),
+  );
+
   const reviewBehind = !pageInFront('changes');
   useEffect(() => {
     if (!threadId) return;
@@ -3382,9 +3386,7 @@ export function App() {
       toggleTerminal:
         project && shells ? () => keys.current.toggleTerminal() : undefined,
       modCommands: modUi.snapshot.commands,
-      modPanels: modUi.snapshot.panels.filter(p =>
-        shownPanelTabs.includes(`mod:${p.modId}:${p.id}`),
-      ),
+      modPanels: openableModPanels,
       modRailPages: modUi.snapshot.railPages,
       modContext: {
         threadId: session.threadId ?? undefined,
@@ -5547,6 +5549,7 @@ export function App() {
     closePage,
     newThread: project ? newThread : undefined,
     showFiles: () => showFiles(),
+    openModPanel,
     showTab: setActiveTabId,
     // The pane as this render has it: by the time a terminal or a browser page is there, the page
     // that opened it has closed, and the pane is asked for nothing more.
@@ -5744,6 +5747,7 @@ export function App() {
                   answer={answer}
                   fork={fork}
                   rewind={rewind}
+                  modPanels={orchestratorId ? [] : openableModPanels}
                   nav={mainNav}
                 />
               </div>
@@ -5876,6 +5880,7 @@ export function App() {
               session={session}
               place={where}
               local={Boolean(local)}
+              modPanels={orchestratorId ? [] : openableModPanels}
               nav={mainNav}
             />
           </div>

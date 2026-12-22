@@ -5,6 +5,7 @@ import type {
   BotRoutine,
   BotsView,
 } from '@n8n-werk/protocol/host-api/bots';
+import type {ModPanelContribution} from '@n8n-werk/protocol/host-api/mods';
 import type {
   AppSettings,
   Project,
@@ -43,7 +44,7 @@ import {
 import {HubPages, type HubView} from '@/features/hub';
 import {McpIconsContext} from '@/features/mcp';
 import {MemoryPage, type MemoryView, type useMemory} from '@/features/memory';
-import {ModSlotRenderer, type ModsState} from '@/features/mods';
+import {modIcon, ModSlotRenderer, type ModsState} from '@/features/mods';
 import {
   OverviewPage,
   ProjectPage,
@@ -148,6 +149,8 @@ interface Props {
   mods: ModsState;
   onAskLoopMod(prompt: string): void;
   modPage?: {modId: string; pageId: string; title: string} | null;
+  /** The mod panels that can be opened now. */
+  modPanels: readonly ModPanelContribution[];
   modContext?: {
     threadId?: string;
     projectId?: string;
@@ -229,6 +232,8 @@ interface Props {
     /** Starts a new thread where the open one works; absent without a project. */
     newThread?: () => void;
     showFiles(): void;
+    /** Opens a mod's panel beside the conversation. */
+    openModPanel(modId: string, panelId: string): void;
     /** Brings a tab to the front without making it the one Ctrl+` returns to. */
     showTab(id: string): void;
     /** Puts a tab the new-artefact page just opened in the pane whose + opened the page. */
@@ -691,9 +696,17 @@ export function NewArtifact({
   place,
   local,
   nav,
+  modPanels,
 }: Pick<
   Props,
-  'tabs' | 'project' | 'artifacts' | 'session' | 'place' | 'local' | 'nav'
+  | 'tabs'
+  | 'project'
+  | 'artifacts'
+  | 'session'
+  | 'place'
+  | 'local'
+  | 'nav'
+  | 'modPanels'
 >) {
   const threadId = session.threadId ?? null;
   const {artifactTabs, fileTabs, commandTabs, browserTabs, toolTabs} = tabs;
@@ -787,6 +800,20 @@ export function NewArtifact({
         const open = artifactTabs.tabs.find(t => t.group === group);
         if (open) showTab(open.id);
         else showNew(artifactTabs.open({group, n: null, page: 0}));
+      })}
+      modPanels={modPanels.map(p => {
+        const Icon = modIcon(p.icon);
+
+        return {
+          id: `${p.modId}:${p.id}`,
+          title: p.title,
+          modName: p.modName,
+          icon: <Icon size={16} />,
+        };
+      })}
+      onOpenModPanel={leaving((id: string) => {
+        const panel = modPanels.find(p => `${p.modId}:${p.id}` === id);
+        if (panel) nav.openModPanel(panel.modId, panel.id);
       })}
     />
   );

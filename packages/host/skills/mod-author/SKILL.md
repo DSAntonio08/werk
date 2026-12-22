@@ -122,7 +122,7 @@ export default {
 - `ctx.rpc.handle(method, fn)`: register an RPC handler (callable from UI slots, regular threads, and bots via `werk_mods` `action: "rpc"` — pair with `ctx.extendBotPrompt` to tell a bot which mod id, method, and payload shape to call)
 - `ctx.emit(event, data?)`: push a live update to mounted UI slots (automatically re-renders declarative `render()` panels and delivers to `window.n8nWerkMod.onEvent` in HTML slots)
 - `ctx.ui`:
-  - `registerPanel({id, title, icon?, badge?, order?, when?, render? | htmlFile? | renderHtml?})`
+  - `registerPanel({id, title, icon?, badge?, order?, when?, render? | htmlFile? | renderHtml?})`: also listed on the New artefact page, under From mods
   - `registerRailPage({id, title, icon?, badge?, order?, render? | htmlFile? | renderHtml?})`
   - `registerCommand({id, title, subtitle?, icon?, group?, run})`
   - `registerThreadMenu({id, label, icon?, run})`
