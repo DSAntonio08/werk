@@ -1418,7 +1418,11 @@ export const invokes = {
   browserClose: returns()(z.tuple([BrowserId])),
   /** Loads an address or search terms in a browser tab. */
   browserNavigate: returns<BrowserTab>()(
-    z.tuple([BrowserId, z.string().trim().min(1).max(8192)]),
+    z.tuple([
+      BrowserId,
+      z.string().trim().min(1).max(8192),
+      z.object({loopbackOnly: z.boolean().optional()}).optional(),
+    ]),
   ),
   browserGo: returns<BrowserTab>()(
     z.tuple([BrowserId, z.enum(['back', 'forward', 'reload', 'stop'])]),
@@ -1991,6 +1995,10 @@ export interface ReleaseInfo {
 
 /** A built-in browser tab: it belongs to one thread, like an artifact. */
 export interface BrowserTab extends BrowserState {
+  /** Set on a failed browserNavigate response, not on subsequent tab snapshots. */
+  loadFailed?: boolean;
+  /** Set on a browserNavigate response whose own redirect chain landed on the current URL. */
+  redirected?: boolean;
   /** Starts with `browser:`, so it never clashes with other tab ids. */
   id: string;
   threadId: string;

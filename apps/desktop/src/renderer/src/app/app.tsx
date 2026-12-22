@@ -148,6 +148,7 @@ import {
   ModComposerBanner,
   ModRightSidebar,
   ModUiContext,
+  openModTab,
   useModNotices,
   useMods,
   useModUi,
@@ -1307,6 +1308,60 @@ export function App() {
       await local.browserNavigate(id, url);
     },
     [local, openBrowserTab, openInSplit, openBesideChat, selectTab],
+  );
+
+  const activeLocalThread = useLatest(
+    local && !cloudHere && workspace?.activeThreadId === threadId
+      ? threadId
+      : null,
+  );
+
+  const pendingModTabs = useRef(new Map<string, Promise<string>>());
+  const modTabFocus = useRef(new Map<string, symbol>());
+  const openedModTabs = useRef(new Map<string, {id: string; url: string}>());
+  const modFocusContext = useMemo(
+    () => ({view, activeTabId}),
+    [view, activeTabId],
+  );
+
+  const currentModFocusContext = useLatest(modFocusContext);
+  const openModBrowserTab = useCallback(
+    async (origin: string | undefined, url: unknown) => {
+      if (!local) throw new Error('Browser tabs require Werk desktop.');
+      if (!origin || origin !== threadId)
+        throw new Error('Open a local thread first.');
+      await openModTab(url, {
+        threadId: origin,
+        pending: pendingModTabs.current,
+        focus: modTabFocus.current,
+        opened: openedModTabs.current,
+        view: () => currentModFocusContext.current,
+        list: () => local.browserTabs(),
+        open: () => browserTabs.open('mod'),
+        close: browserTabs.close,
+        current: () => origin === activeLocalThread.current,
+        select: id => {
+          dispatch({type: 'leave'});
+          selectTab(id);
+        },
+        navigate: (id, href) =>
+          local.browserNavigate(id, href, {loopbackOnly: true}),
+      });
+    },
+    [
+      activeLocalThread,
+      browserTabs,
+      currentModFocusContext,
+      dispatch,
+      local,
+      selectTab,
+      threadId,
+    ],
+  );
+
+  const modUiValue = useMemo(
+    () => ({...modUi, openBrowserTab: openModBrowserTab}),
+    [modUi, openModBrowserTab],
   );
 
   const front = frontCover(view);
@@ -6753,7 +6808,7 @@ export function App() {
   );
 
   return (
-    <ModUiContext.Provider value={modUi}>
+    <ModUiContext.Provider value={modUiValue}>
       <McpIconsContext.Provider value={mcpIcons}>
         <Navigation params={navigation} historyRef={navHistoryRef}>
           {shell}
