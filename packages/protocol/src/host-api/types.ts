@@ -404,6 +404,8 @@ export interface Project {
   hooks?: ProjectHook[];
   /** Custom board stages; defaults to Plan -> Build -> Review -> Ship when absent. */
   board?: ProjectBoard;
+  /** Set on a bot's backing project; absent on user workspaces. */
+  botId?: string;
 }
 
 export type ThreadStatus = 'idle' | 'running' | 'waiting';

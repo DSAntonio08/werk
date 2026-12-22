@@ -699,7 +699,7 @@ export function App() {
   );
 
   const allBotPeers = useMemo(() => botPeers(botsView), [botsView]);
-  const botProjectIds = useBotProjectIds(botsView);
+  const botProjectIds = useBotProjectIds(botsView, workspace?.projects);
   // Bots' places and conversations live under Bots, not in the project lists. Kept from one render to the next, so the
   // sidebar's lists re-render when the workspace changes and not with every update of the transcript.
   const listed = useMemo(

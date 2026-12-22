@@ -102,11 +102,14 @@ export async function composeBots(ctx: AppContext): Promise<Bots> {
       mkdirSync(folder, {recursive: true});
       // On cloud-only hosts a bot never mounts arbitrary server folders, only its own scratch folder.
       const folders = env.cloudOnly ? [] : input.folders;
-      const project = store.createProject({
-        name,
-        sources: placeSources(folder, folders),
-        ...(input.icon && {icon: input.icon}),
-      });
+      const project = store.createProject(
+        {
+          name,
+          sources: placeSources(folder, folders),
+          ...(input.icon && {icon: input.icon}),
+        },
+        {botId: id},
+      );
 
       // Bots answer quick questions, so they start on the subagent model when there is one, not the big default.
       const model =
@@ -309,6 +312,17 @@ export async function composeBots(ctx: AppContext): Promise<Bots> {
         : null;
     },
   });
+
+  // Backfill botId on existing bot projects so clients never mistake them for user workspaces before bots load.
+  const allBots = bots.all();
+
+  if (allBots.some(b => store.project(b.projectId)?.botId !== b.id)) {
+    store.file.batch(() => {
+      for (const bot of allBots) {
+        store.setProjectBotId(bot.projectId, bot.id);
+      }
+    });
+  }
 
   // Self-heal any bot project that accumulated duplicate folder sources or lacks a local binding for its own folder.
   if (!env.cloudOnly) {

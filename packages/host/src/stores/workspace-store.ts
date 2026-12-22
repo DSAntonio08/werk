@@ -441,8 +441,12 @@ export class WorkspaceStore {
     this.threadIndex.setProject(threadId, projectId);
   }
 
-  createProject(input: ProjectInput): StoredProject {
-    return this.projectRepo.create(input);
+  createProject(input: ProjectInput, opts?: {botId?: string}): StoredProject {
+    return this.projectRepo.create(input, opts);
+  }
+
+  setProjectBotId(id: string, botId: string): boolean {
+    return this.projectRepo.setBotId(id, botId);
   }
 
   /** An account project's folder for `remote` that has no place on this host yet. */
