@@ -179,8 +179,10 @@ export {
   writeQuickReply,
 } from './intelligence/models/quick-reply.ts';
 export {
+  cleanBranchSlug,
   detectTopicShift,
   extractThreadTopics,
+  generateThreadNames,
   generateThreadTitle,
   isTrivialFollowUp,
   minimalReasoning,
