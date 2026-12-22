@@ -407,6 +407,7 @@ export async function createHost({
           Promise.allSettled([
             context.mods.stop(),
             context.follows?.close(),
+            context.botEvents?.close(),
             context.threads.shutdown(),
             context.releaseAllTurnLeases(),
           ]),

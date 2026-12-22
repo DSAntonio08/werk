@@ -735,6 +735,7 @@ async function invokeTool(
     pinned?: () => boolean;
     label?: string;
     askApproval?: AskApprovalFn;
+    meta?: Record<string, unknown>;
   },
 ): Promise<CallToolResult> {
   const active = conn.current?.() ?? conn;
@@ -752,7 +753,7 @@ async function invokeTool(
       `The definition of ${name} changed. Look it up again before calling it.`,
     );
 
-  const params = {name, arguments: args};
+  const params = {name, arguments: args, ...(opts?.meta && {_meta: opts.meta})};
   const callOptions = {
     ...(signal ? {signal} : {}),
     timeout: CALL_TIMEOUT_MS,
@@ -784,7 +785,11 @@ export type BeforeCall = (
   args: Record<string, unknown>,
   ctx: Parameters<Tool['run']>[1],
 ) =>
-  | Promise<{input: Record<string, unknown>; pinned: () => boolean}>
+  | Promise<{
+      input: Record<string, unknown>;
+      pinned: () => boolean;
+      meta?: Record<string, unknown>;
+    }>
   | undefined;
 
 /** The connection's tools, by their names on the server. */
@@ -937,6 +942,7 @@ function mcpTool(
         steered,
         guard?.pinned,
         readOnly,
+        guard?.meta,
       );
     },
   };
@@ -1083,6 +1089,7 @@ export async function callTool(
   steered?: () => boolean,
   pinned?: () => boolean,
   approvedAsRead = false,
+  meta?: Record<string, unknown>,
 ): Promise<ToolResult> {
   const active = conn.current?.() ?? conn;
   let client = active.client;
@@ -1117,6 +1124,7 @@ export async function callTool(
       pinned,
       label,
       askApproval,
+      meta,
     });
 
   type CallOutcome =

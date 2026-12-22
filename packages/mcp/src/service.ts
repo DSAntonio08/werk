@@ -4,6 +4,7 @@ import {
   auth,
   discoverOAuthProtectedResourceMetadata,
 } from '@modelcontextprotocol/client';
+import {AjvJsonSchemaValidator} from '@modelcontextprotocol/client/validators/ajv';
 import type {
   RemoteSkillSource,
   ToolNamespace,
@@ -26,6 +27,10 @@ import {
   mcpToolName,
   n8nInstanceUrl,
 } from '@n8n-werk/protocol';
+import type {
+  BotAppEvent,
+  McpTriggerWhen,
+} from '@n8n-werk/protocol/host-api/triggers';
 
 import {
   CURATED,
@@ -589,10 +594,12 @@ export class McpService {
 
   /** Pin a follow to this endpoint, expanded headers and OAuth grant, never to a server alias alone. */
   eventAccount(name: string): string | undefined {
-    const plan = this.plan(null, this.files(null)).find(
-      p => p.server.name === name,
+    return this.accountFor(
+      this.plan(null, this.files(null)).find(p => p.server.name === name),
     );
+  }
 
+  private accountFor(plan?: Plan): string | undefined {
     const url = plan?.launch?.config.url;
     if (!plan?.launch || !url) return;
     const grant = hasAuthHeader(plan.launch.config)
@@ -617,6 +624,62 @@ export class McpService {
 
   eventConnection(name: string): Connection | undefined {
     return this.manager.get(this.key('global', name));
+  }
+
+  /** List push only, pinned to the same connected account throughout discovery. */
+  async pushEvents(name: string): Promise<BotAppEvent[]> {
+    const account = this.eventAccount(name);
+    const conn = this.eventConnection(name);
+    const events = conn?.events;
+    if (!account || conn?.state !== 'connected' || !events?.supported)
+      return [];
+    const result: BotAppEvent[] = [];
+    const pages = new Set<string>();
+    let cursor: string | undefined;
+
+    do {
+      const page = await events.list({cursor});
+      if (
+        this.eventConnection(name)?.events !== events ||
+        this.eventAccount(name) !== account
+      )
+        return [];
+
+      for (const e of page.events) {
+        if (e.delivery.includes('push'))
+          result.push({
+            name,
+            account,
+            event: e.name,
+            inputSchema: e.inputSchema,
+            description: e.description,
+          });
+      }
+
+      cursor = page.nextCursor;
+      if (cursor && (pages.has(cursor) || pages.size >= 50))
+        throw new Error('Invalid event list pagination.');
+      if (cursor) pages.add(cursor);
+    } while (cursor);
+
+    return result;
+  }
+
+  async checkEvent(when: McpTriggerWhen): Promise<void> {
+    const descriptor = (await this.pushEvents(when.name)).find(
+      e => e.account === when.account && e.event === when.event,
+    );
+
+    if (!descriptor)
+      throw new Error(
+        'This account no longer offers that push event. Refresh app events.',
+      );
+    const validate = new AjvJsonSchemaValidator().getValidator(
+      descriptor.inputSchema,
+    );
+
+    if (!validate(when.arguments).valid)
+      throw new Error('Event arguments do not match the app’s input schema.');
   }
 
   /** Host-side raw tool call for background services (e.g. Tasks sync). */
@@ -1333,6 +1396,7 @@ export class McpService {
           ? this.icons?.get(server.config.url)
           : undefined),
       signedIn: false,
+      eventAccount: this.accountFor(p),
       tools: [] as McpServerStatus['tools'],
     };
 

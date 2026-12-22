@@ -9,7 +9,7 @@ import {
   writeQuickReply,
 } from '@n8n-werk/core';
 import type {ApprovalPolicy} from '@n8n-werk/protocol';
-import {stripHandoff} from '@n8n-werk/protocol/host-api/bots';
+import {type BotInput, stripHandoff} from '@n8n-werk/protocol/host-api/bots';
 
 import type {AppContext} from '../app-context';
 import {smallModel} from '../bots/bot-gate';
@@ -31,6 +31,40 @@ function placeSources(own: string, folders: readonly string[] = []) {
     kind: 'folder' as const,
     path,
   }));
+}
+
+/** The settings editor and an approved chat proposal go through the same live schema check. */
+export async function saveBot(
+  ctx: Pick<AppContext, 'bots' | 'botEvents'>,
+  id: string | null,
+  input: BotInput,
+) {
+  const old = id ? ctx.bots.all().find(b => b.id === id) : undefined;
+
+  for (const t of input.triggers ?? []) {
+    if (!t.enabled || t.when.source !== 'mcp') continue;
+    const had = old?.triggers?.find(x => x.id === t.id);
+    if (
+      had?.enabled &&
+      isDeepStrictEqual(had.when, t.when) &&
+      had.prompt === t.prompt &&
+      had.gather === t.gather
+    )
+      continue;
+    if (!ctx.botEvents || !input.mcpServers.includes(t.when.name))
+      throw new Error('Give the bot access to the connected app first.');
+    await ctx.botEvents.validate(t.when);
+    if (
+      id &&
+      !isDeepStrictEqual(
+        old,
+        ctx.bots.all().find(b => b.id === id),
+      )
+    )
+      throw new Error('Bot settings changed. Try again.');
+  }
+
+  return ctx.bots.save(id, input);
 }
 
 /** Reconciles a bot's project sources with its folders and own scratch dir, preserving existing source ids. */
@@ -295,6 +329,7 @@ export async function composeBots(ctx: AppContext): Promise<Bots> {
       for (const threadId of threadIds) ctx.threads.invalidate(threadId);
     },
     changed: () => {
+      ctx.botEvents?.sync();
       ctx.events.push('botsChanged', null);
       void ctx.commitWatch?.refresh();
     },
