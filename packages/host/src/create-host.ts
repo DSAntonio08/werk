@@ -180,6 +180,8 @@ export interface HostOptions {
    * - `'on-demand'`: use the bundled snapshot and any on-disk cache; fetch only when a model's price is missing.
    */
   loadCatalog?: boolean | 'background' | 'on-demand' | 'offline';
+  /** How often a background-policy host re-fetches the models.dev catalog while running (default: 6 hours). */
+  catalogRefreshIntervalMs?: number;
   /** Where the host keeps what it saves; files in the data folder for whatever's absent. */
   storage?: Partial<Storage>;
 }
@@ -199,6 +201,8 @@ export interface Host {
 
 /** Longest dispose waits on the last snapshots by default. */
 const DISPOSE_SNAPSHOT_MS = 5000;
+/** How often a running host refreshes the models.dev catalog in the background. */
+const CATALOG_REFRESH_INTERVAL_MS = 6 * 60 * 60 * 1000;
 
 /**
  * Builds a host on `env`: stores, live threads, and handlers for every portable call of the host API. It needs nothing
@@ -208,6 +212,7 @@ export async function createHost({
   env,
   events = new HostEvents(),
   loadCatalog: fetchCatalog = true,
+  catalogRefreshIntervalMs = CATALOG_REFRESH_INTERVAL_MS,
   storage,
 }: HostOptions): Promise<Host> {
   const kept: Storage = {...fileStorage(env.dataDir), ...storage};
@@ -248,13 +253,35 @@ export async function createHost({
         startCredentialCheck(context, c.id);
   };
 
-  if (catalogPolicy === 'background')
-    void context
-      .refreshCatalog()
-      .then(() => context.broadcastSettings())
-      .catch(err => console.error('Catalog refresh failed:', err))
-      .then(refreshGateways);
-  else refreshGateways();
+  let catalogTimer: ReturnType<typeof setInterval> | null = null;
+  let disposed = false;
+
+  if (catalogPolicy === 'background') {
+    const runCatalogRefresh = (force: boolean) =>
+      context
+        .refreshCatalog({force})
+        .then(() => {
+          if (disposed || force) return;
+          context.broadcastSettings();
+        })
+        .catch(err => console.error('Catalog refresh failed:', err))
+        .then(() => {
+          if (!disposed) refreshGateways();
+        });
+
+    void runCatalogRefresh(false);
+
+    if (catalogRefreshIntervalMs > 0) {
+      catalogTimer = setInterval(
+        () => void runCatalogRefresh(true),
+        catalogRefreshIntervalMs,
+      );
+
+      catalogTimer.unref?.();
+    }
+  } else {
+    refreshGateways();
+  }
 
   // Automatically remove archived threads past the configured archive window along with their blobs and orphaned worktrees.
   const archivePurger = new ArchivePurger(context, {
@@ -306,6 +333,13 @@ export async function createHost({
         });
 
       try {
+        disposed = true;
+
+        if (catalogTimer) {
+          clearInterval(catalogTimer);
+          catalogTimer = null;
+        }
+
         archivePurger.stop();
         // Threads in the middle of a turn haven't been snapshotted since their files last changed.
         const busy = store.threads

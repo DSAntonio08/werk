@@ -108,3 +108,89 @@ test('createHost dispose always closes storage even when MCP teardown hangs', as
   assert.equal(storageClosed, true);
   assert.ok(elapsed < 1_500, `dispose took too long: ${elapsed}ms`);
 });
+
+test('createHost refreshes the model catalog periodically in the background and clears the timer on dispose', async t => {
+  let fetches = 0;
+  const origFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    if (String(input) === 'https://models.dev/api.json') {
+      fetches++;
+
+      return new Response(
+        JSON.stringify({
+          anthropic: {
+            id: 'anthropic',
+            name: 'Anthropic',
+            npm: '@ai-sdk/anthropic',
+            env: ['ANTHROPIC_API_KEY'],
+            models: {
+              [`claude-test-${fetches}`]: {
+                id: `claude-test-${fetches}`,
+                name: `Claude Test ${fetches}`,
+                tool_call: true,
+                limit: {context: 200_000, output: 8_192},
+              },
+            },
+          },
+        }),
+        {status: 200, headers: {'content-type': 'application/json'}},
+      );
+    }
+
+    return new Response('not found', {status: 404});
+  }) as typeof fetch;
+
+  t.after(() => {
+    globalThis.fetch = origFetch;
+  });
+
+  const schedule = t.mock.method(globalThis, 'setInterval');
+  const cancel = t.mock.method(globalThis, 'clearInterval');
+  const dataDir = mkdtempSync(join(tmpdir(), 'loop-catalog-refresh-'));
+
+  const host = await createHost({
+    env: testEnv(dataDir),
+    loadCatalog: 'background',
+    catalogRefreshIntervalMs: 123_456,
+  });
+
+  const call = schedule.mock.calls.find(c => c.arguments[1] === 123_456);
+  assert.ok(call, 'expected background catalog refresh interval');
+  const timer = call.result;
+  t.after(() => clearInterval(timer));
+
+  // Wait for the initial boot refresh to settle.
+  await host.context.refreshCatalog();
+  assert.equal(fetches, 1);
+  assert.ok(
+    host.context.catalog.anthropic?.models.some(m => m.id === 'claude-test-1'),
+  );
+
+  // Trigger the periodic tick and verify it bypasses the fresh cache and broadcasts updated settings.
+  let settingsPushes = 0;
+  const off = host.events.subscribe(name => {
+    if (name === 'settingsChanged') settingsPushes++;
+  });
+
+  t.after(off);
+
+  const tick = call.arguments[0] as () => void;
+  tick();
+
+  // Wait for the forced refresh triggered by the tick.
+  for (let i = 0; i < 50 && fetches < 2; i++) {
+    await new Promise(resolve => setTimeout(resolve, 10));
+  }
+
+  await host.context.refreshCatalog();
+
+  assert.equal(fetches, 2);
+  assert.ok(
+    host.context.catalog.anthropic?.models.some(m => m.id === 'claude-test-2'),
+  );
+
+  assert.ok(settingsPushes >= 1, 'expected settingsChanged broadcast');
+
+  await host.dispose(100);
+  assert.ok(cancel.mock.calls.some(c => c.arguments[0] === timer));
+});
