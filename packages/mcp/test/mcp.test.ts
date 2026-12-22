@@ -216,6 +216,56 @@ test('saved secrets fill ${NAME} values, and a missing one is an error rather th
   assert.deepEqual(service.view().secrets, ['LOOP_TEST_PREFIX']);
 });
 
+test("a server whose address isn't a web URL reports it without hiding or stopping the others", async () => {
+  const urls = new Map([['LOOP_TEST_URL', 'internal.example/mcp?key=s3cret']]);
+  const {globalFile, service} = setup({
+    secrets: {names: () => [...urls.keys()], get: n => urls.get(n)},
+  });
+
+  writeJson(globalFile, {
+    mcpServers: {
+      noScheme: {url: 'example.com/mcp'},
+      hostPort: {url: 'localhost:3000/mcp'},
+      fromSecret: {url: '${LOOP_TEST_URL}'},
+      off: {url: 'example.com/mcp', disabled: true},
+      remote: {url: 'https://example.com/mcp?team=1', disabled: true},
+      s: server(),
+    },
+  });
+
+  const states = () =>
+    new Map(service.view().servers.map(s => [s.name, s] as const));
+
+  for (const name of ['noScheme', 'hostPort', 'fromSecret']) {
+    assert.equal(states().get(name)?.state, 'error');
+    assert.match(states().get(name)?.error ?? '', /https:\/\//);
+    assert.doesNotMatch(states().get(name)?.error ?? '', /s3cret/);
+  }
+
+  assert.equal(states().get('off')?.state, 'disabled');
+
+  const connected = await service.connections();
+  assert.deepEqual(
+    connected.map(c => c.server),
+    ['s'],
+  );
+
+  assert.equal(states().get('s')?.state, 'connected');
+  await assert.rejects(service.signIn('noScheme'), /isn't a server you sign/);
+  await service.handle({type: 'mcp.signOut', name: 'noScheme'});
+
+  // Correcting the address, or removing the server, clears the error.
+  await service.handle({
+    type: 'mcp.save',
+    name: 'noScheme',
+    config: {url: 'https://example.com/mcp', disabled: true},
+  });
+
+  await service.handle({type: 'mcp.remove', name: 'hostPort'});
+  assert.equal(states().get('noScheme')?.state, 'disabled');
+  assert.equal(states().has('hostPort'), false);
+});
+
 test("a server that can't start reports why", async () => {
   const {globalFile, service} = setup();
   writeJson(globalFile, {

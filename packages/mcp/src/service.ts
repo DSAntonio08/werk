@@ -1277,6 +1277,18 @@ export class McpService {
           };
         }
 
+        // Checked once filled in: everything after this parses the address, and one that can't be would fail the whole list.
+        if (config.url && !isWebUrl(config.url)) {
+          return {
+            server,
+            key,
+            blocked: {
+              error:
+                "This server's URL isn't valid. Enter the full address, starting with https:// or http://.",
+            },
+          };
+        }
+
         const launch: Launch = {
           config,
           cwd: server.scope === 'project' ? server.dir : os.homedir(),
@@ -1410,6 +1422,12 @@ function signInKey(url: string): string {
   const client = signInClientFor(url);
 
   return client ? clientAuthKey(client) : authKey(url);
+}
+
+function isWebUrl(value: string): boolean {
+  const protocol = URL.parse(value)?.protocol;
+
+  return protocol === 'http:' || protocol === 'https:';
 }
 
 function cleanHttpUrl(value: string): URL | undefined {
