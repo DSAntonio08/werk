@@ -27,5 +27,6 @@ jobs:
           workspace: n8n-werk
       - name: Verify the anonymous feed, release notes, installers and checksums
         env:
+          GH_TOKEN: ${{ github.token }}
           RELEASE_ID: ${{ inputs.release_id }}
         run: node scripts/release-delivery.mjs

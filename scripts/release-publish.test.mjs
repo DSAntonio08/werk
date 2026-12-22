@@ -243,7 +243,7 @@ async function fixture(t, target = 'desktop', previous = legacyRepository) {
       ...options,
     });
 
-  return {dir, write, read, run, data, evidence, request};
+  return {dir, write, read, run, data, evidence, request, token};
 }
 
 test('a nightly stages, promotes and verifies the same native build in one run', async t => {
@@ -268,7 +268,7 @@ test('a nightly stages, promotes and verifies the same native build in one run',
 });
 
 test('private draft → approval → public downloads uses identical bytes, no republish or public credentials', async t => {
-  const {run, data, request} = await fixture(t);
+  const {run, data, request, token} = await fixture(t);
   const draft = await run('build');
   assert.equal(draft.assets.length, 11);
   assert.equal(draft.draft, true);
@@ -282,6 +282,7 @@ test('private draft → approval → public downloads uses identical bytes, no r
   await run('promote');
   data.public = true;
   assert.equal(await verifyDelivery({id: '1', request}), tag);
+  assert.equal(await verifyDelivery({id: '1', token, request}), tag);
   assert.equal(await verifyDelivery({bridge: true, request}), tag);
   data.legacyNotes = 'different';
   await assert.rejects(verifyDelivery({bridge: true, request}), /notes/);

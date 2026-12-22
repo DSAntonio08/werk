@@ -31,8 +31,27 @@ export function github(repo, token, request = fetch) {
     });
 
     if (!response.ok) {
+      const remaining = response.headers?.get('x-ratelimit-remaining');
+      let detail = '';
+
+      try {
+        const text = await response.text();
+
+        if (text) {
+          try {
+            detail = JSON.parse(text).message || text;
+          } catch {
+            detail = text;
+          }
+        }
+      } catch {}
+
+      const suffix = [detail, remaining === '0' ? 'rate limit exhausted' : '']
+        .filter(Boolean)
+        .join('; ');
+
       throw new Error(
-        `GitHub ${method} ${repo}${path} returned ${response.status}`,
+        `GitHub ${method} ${repo}${path} returned ${response.status}${suffix ? `: ${suffix}` : ''}`,
       );
     }
 

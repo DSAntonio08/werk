@@ -1,5 +1,6 @@
-// Exercise the same anonymous web, Atom and API routes as electron-updater
-// and Settings. This script intentionally never reads a GitHub token.
+// Exercise the same anonymous web, Atom and download routes as electron-updater.
+// Uses GH_TOKEN only for api.github.com metadata calls to avoid the 60 req/hr
+// unauthenticated rate limit on shared GitHub Actions runner IPs.
 import assert from 'node:assert/strict';
 import {appendFileSync} from 'node:fs';
 import {setTimeout as sleep} from 'node:timers/promises';
@@ -25,7 +26,7 @@ async function download(request, url, accept = '*/*') {
   return res;
 }
 
-async function checkRoutes(repo, tag, request) {
+async function checkRoutes(repo, tag, token, request) {
   const base = `https://github.com/${repo}/releases`;
   const feed = await download(request, `${base}.atom`, 'application/atom+xml');
   assert(
@@ -35,9 +36,7 @@ async function checkRoutes(repo, tag, request) {
 
   const latest = await download(request, `${base}/latest`, 'application/json');
   assert.equal((await latest.json()).tag_name, tag);
-  const notes = await github(repo, undefined, request).get(
-    '/releases?per_page=10',
-  );
+  const notes = await github(repo, token, request).get('/releases?per_page=10');
 
   const entry = notes.find(
     r => !r.draft && !r.prerelease && versionOf(r.tag_name),
@@ -52,13 +51,21 @@ async function checkRoutes(repo, tag, request) {
   return entry;
 }
 
-async function checkBridge({tag, names, hashes, metadata, notesHash, request}) {
+async function checkBridge({
+  tag,
+  names,
+  hashes,
+  metadata,
+  notesHash,
+  token,
+  request,
+}) {
   for (const repo of [
     legacyRepository,
     'n8n-io/loop-releases',
     'riqwan/loop-releases',
   ]) {
-    const old = await checkRoutes(repo, tag, request);
+    const old = await checkRoutes(repo, tag, token, request);
     checkAssets(old.assets, hashes);
     assert.equal(
       sha256(old.body.replaceAll('\r\n', '\n').trim()),
@@ -90,9 +97,10 @@ async function checkBridge({tag, names, hashes, metadata, notesHash, request}) {
 export async function verifyDelivery({
   id,
   bridge = false,
+  token,
   request = fetch,
 } = {}) {
-  const api = github(repository, undefined, request);
+  const api = github(repository, token, request);
   assert.equal((await api.get('')).visibility, 'public');
   const published = await api.get('/releases?per_page=10');
   const latest = published.find(r => !r.draft && !r.prerelease);
@@ -103,7 +111,7 @@ export async function verifyDelivery({
   const tag = release.tag_name;
   const version = versionOf(tag);
   assert(version, 'Expected a stable desktop release.');
-  const entry = await checkRoutes(repository, tag, request);
+  const entry = await checkRoutes(repository, tag, token, request);
   assert.equal(entry.body, release.body);
   const ref = await api.get(`/git/ref/tags/${tag}`);
   assert.equal(ref.object.sha, release.target_commitish);
@@ -130,18 +138,33 @@ export async function verifyDelivery({
   await verifyMetadata(version, hashes, name => metadata[name]);
   const {notesHash} = publishedReceipt(release, hashes);
   if (bridge)
-    await checkBridge({tag, names, hashes, metadata, notesHash, request});
+    await checkBridge({
+      tag,
+      names,
+      hashes,
+      metadata,
+      notesHash,
+      token,
+      request,
+    });
 
   return tag;
 }
 
 if (import.meta.main) {
-  const {RELEASE_ID, GITHUB_STEP_SUMMARY, GITHUB_ACTIONS} = process.env;
+  const {GH_TOKEN, RELEASE_ID, GITHUB_STEP_SUMMARY, GITHUB_ACTIONS} =
+    process.env;
+
   const bridge = process.argv.includes('--bridge');
 
   for (let attempt = 1; ; attempt++) {
     try {
-      const tag = await verifyDelivery({id: RELEASE_ID, bridge});
+      const tag = await verifyDelivery({
+        id: RELEASE_ID,
+        bridge,
+        token: GH_TOKEN,
+      });
+
       const summary = tag
         ? `Verified anonymous delivery of ${tag}.`
         : 'No stable native release yet. Leave downloads on the existing feed.';
