@@ -73,6 +73,7 @@ test('orchestrator offers scoped reads and coordination without general executio
     'project_files',
     'project_threads',
     'read_project_thread',
+    'remember_in_project',
     'search_workspace_memory',
   ]);
 

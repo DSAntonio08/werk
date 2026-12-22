@@ -58,6 +58,7 @@ import {cn} from '@/lib/utils';
 
 import {CatchUp} from './catch-up';
 import {DeleteProject} from './delete-project';
+import {ProjectMemory} from './discover-memory';
 import {ProjectPRs} from './project-prs';
 import {ProjectTasks} from './project-tasks';
 import {startPlainTask} from './start-plain-task';
@@ -274,6 +275,26 @@ function Details({
   );
 
   const git = plain === false;
+  // "No project" has no memory of its own, and a workspace with memory off keeps none.
+  const hasMemory = group.id !== 'default' && !project.memoryOff;
+  // The section shown; what opened the page may ask for one, e.g. a thread's line about what it remembered.
+  const [tab, setTab] = useState(
+    groupPage?.tab ?? (group.id === 'default' ? 'Resources' : 'Overview'),
+  );
+
+  const [tabSeq, setTabSeq] = useState(groupPage?.seq);
+
+  if (groupPage?.seq !== tabSeq) {
+    setTabSeq(groupPage?.seq);
+    if (groupPage?.tab) setTab(groupPage.tab);
+  }
+
+  const activeTab =
+    (tab === 'Memory' && !hasMemory) || (tab === 'Worktrees' && !git)
+      ? group.id === 'default'
+        ? 'Resources'
+        : 'Overview'
+      : tab;
 
   async function startWork(task: LinearIssue | TodoItem) {
     const direct = await read();
@@ -410,7 +431,8 @@ function Details({
             )}
           </PageHeader>
           <Tabs
-            defaultValue={group.id === 'default' ? 'Resources' : 'Overview'}
+            value={activeTab}
+            onValueChange={value => setTab(String(value))}
             className="gap-6"
           >
             <TabsList
@@ -423,6 +445,7 @@ function Details({
                 'Tasks',
                 ...(git ? ['Worktrees'] : []),
                 'Threads',
+                ...(hasMemory ? ['Memory'] : []),
                 'Resources',
               ].map(tab => (
                 <TabsTrigger value={tab} key={tab}>
@@ -459,6 +482,26 @@ function Details({
             <TabsContent value="Threads">
               <ThreadRows threads={threads} />
             </TabsContent>
+            {hasMemory && (
+              <TabsContent value="Memory" className="flex flex-col gap-4">
+                <ProjectMemory
+                  project={project}
+                  group={group}
+                  projects={workspace.projects}
+                  threads={workspace.threads}
+                  // Discovery reads the Orchestrator conversation too, which the thread list leaves out.
+                  threadCount={
+                    threads.length +
+                    workspace.threads.filter(
+                      t =>
+                        t.projectId === project.id &&
+                        t.orchestratorGroupId === group.id &&
+                        !t.archivedAt,
+                    ).length
+                  }
+                />
+              </TabsContent>
+            )}
             <TabsContent value="Resources" className="space-y-3">
               <label htmlFor="group-notes">Project notes</label>
               <Textarea

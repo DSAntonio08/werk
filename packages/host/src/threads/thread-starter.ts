@@ -14,7 +14,11 @@ import {usesProjectThreads} from '@n8n-werk/protocol/host-api/types';
 import type {AppContext} from '../app-context';
 import {formatQueuedBotItem} from '../bots/bot-guidance';
 import {isBotWork} from '../full-access-gate';
-import {projectsEnabled} from '../issues/projects-flag';
+import {
+  isPastOrchestrator,
+  isProjectMember,
+  orchestratorGroup,
+} from '../issues/project-members';
 import {requireRoots} from '../worktrees/place-machine';
 import {worktreePlaces} from '../worktrees/worktree-service';
 import * as wt from '../worktrees/worktrees';
@@ -190,28 +194,8 @@ export function threadStarterHost(
 
   const own = () => store.thread(parentId);
 
-  const liveGroup = (id: string, includeArchived = false) => {
-    if (!projectsEnabled(ctx)) return;
-    const t = store.thread(id);
-    const groupId = t?.orchestratorGroupId;
-    if (
-      !groupId ||
-      groupId === 'default' ||
-      (!includeArchived && t.archivedAt) ||
-      t.worktreeId ||
-      t.privateTo ||
-      t.automationId ||
-      t.reviewOf ||
-      t.fromBot ||
-      isBotPlace(t.projectId)
-    )
-      return;
-
-    const project = store.project(t.projectId);
-    const group = project?.groups?.find(g => g.id === groupId);
-
-    return project && group && {project, group};
-  };
+  const liveGroup = (id: string, includeArchived = false) =>
+    orchestratorGroup(ctx, id, includeArchived);
 
   const checkRestore = (id: string, archived?: boolean) => {
     if (
@@ -220,6 +204,10 @@ export function threadStarterHost(
       !liveGroup(id, true)
     )
       throw new Error('The orchestrator’s project no longer exists.');
+    if (archived === false && isPastOrchestrator(store, store.thread(id)))
+      throw new Error(
+        'The project’s Orchestrator has a newer conversation. This one stays archived.',
+      );
   };
 
   const orchestration = () => {
@@ -250,17 +238,15 @@ export function threadStarterHost(
     const group = liveGroup(parent.id)?.group;
     if (
       !group ||
-      member.archivedAt ||
-      member.privateTo ||
-      member.automationId ||
-      member.reviewOf ||
-      member.orchestratorGroupId ||
+      !isProjectMember(ctx, member, {
+        projectId: parent.projectId,
+        groupId: group.id,
+        worktreeIds: new Set(group.worktreeIds),
+      }) ||
+      // Contact is stricter than listing: no thread doing a bot's work, and none whose worktree is gone.
       ctx.bots.ofThread(member.id) ||
       isBotWork(ctx, member.id) ||
-      (member.worktreeId
-        ? !group.worktreeIds.includes(member.worktreeId) ||
-          !store.worktreeOf(parent.projectId, member.id)
-        : member.workspaceGroupId !== group.id)
+      (member.worktreeId && !store.worktreeOf(parent.projectId, member.id))
     )
       return;
 
@@ -271,6 +257,33 @@ export function threadStarterHost(
     return {group, direct};
   };
 
+  /**
+   * When the Orchestrator starts a new conversation while a child is working, the child's initial instructions still
+   * name the archived Orchestrator id. Route that child's messages/checks to its reparented live Orchestrator instead.
+   */
+  const resolveRecipient = (threadId: string) => {
+    const sender = own();
+    const target = store.thread(threadId);
+    if (
+      !sender ||
+      sender.orchestratorGroupId ||
+      !target?.archivedAt ||
+      !target.orchestratorGroupId ||
+      !sender.startedBy
+    )
+      return threadId;
+    const current = store.thread(sender.startedBy);
+    if (
+      current &&
+      !current.archivedAt &&
+      current.projectId === target.projectId &&
+      current.orchestratorGroupId === target.orchestratorGroupId
+    )
+      return current.id;
+
+    return threadId;
+  };
+
   const delegation = (threadId: string) => {
     const contact = projectContact(threadId);
 
@@ -278,7 +291,7 @@ export function threadStarterHost(
   };
 
   const autoReplyGroup = (threadId: string) => {
-    const group = delegation(threadId);
+    const group = delegation(resolveRecipient(threadId));
 
     return group?.orchestration?.autoReplies === false ? undefined : group?.id;
   };
@@ -305,7 +318,8 @@ export function threadStarterHost(
       )
       .sort((a, b) => a.createdAt - b.createdAt);
 
-  const describe = async (threadId: string, full: boolean): Promise<string> => {
+  const describe = async (rawId: string, full: boolean): Promise<string> => {
+    const threadId = resolveRecipient(rawId);
     const t = store.thread(threadId)!;
     const status = ctx.threads.status(threadId);
     const digest = runDigest(await ctx.threads.peekEvents(threadId));
@@ -400,12 +414,11 @@ export function threadStarterHost(
           throw new Error(
             'Children share this folder. Omit branch, existing and from.',
           );
-      } else if (group) {
-        if (existing)
-          throw new Error(
-            'A project orchestrator needs a new branch for each child.',
-          );
-        branch ||= 'task/' + randomUUID();
+      } else if (group && existing) {
+        // Without a branch the child runs in the main checkout; with one, always in a new worktree on a new branch.
+        throw new Error(
+          'A project orchestrator starts a child on a new branch, or without one in the main checkout. Omit existing.',
+        );
       }
 
       // This thread's model, effort and context window, unless the agent asked for others. A bot answers on a quick
@@ -540,11 +553,11 @@ export function threadStarterHost(
             (group?.groupId !== p.orchestratorGroupId ||
               current.projectId !== p.projectId ||
               p.worktreeId !== null ||
-              (group.sharedFolder
-                ? Boolean(p.newWorktree) ||
-                  p.placement !==
-                    (ctx.env.cloudOnly ? 'cloud' : current.placement)
-                : !p.newWorktree || p.newWorktree.existing) ||
+              // A new worktree on a new branch, or (the only way in a shared folder) the orchestrator's own checkout.
+              (p.newWorktree
+                ? group.sharedFolder || p.newWorktree.existing
+                : p.placement !==
+                  (ctx.env.cloudOnly ? 'cloud' : current.placement)) ||
               (automatic && group.askBeforeStart)))
         )
           throw new Error(
@@ -609,7 +622,8 @@ export function threadStarterHost(
         childWorktreeId === (parent.worktreeId ?? null) &&
         place.placement === (parent.placement ?? 'local');
 
-      // Orchestrated children stay linked across their separate worktrees.
+      // Orchestrated children stay linked across their separate worktrees. One without a worktree belongs to the
+      // project by its own mark, below.
       const linked = Boolean(bot || p.orchestratorGroupId) || samePlace;
 
       let threadId: string | null = null;
@@ -704,7 +718,9 @@ export function threadStarterHost(
         ? p.newWorktree.existing || !p.newWorktree.base
           ? `a new worktree on ${p.newWorktree.branch}`
           : `a new worktree on ${p.newWorktree.branch}, cut from ${p.newWorktree.base}`
-        : place.name;
+        : p.orchestratorGroupId && !orchestration()?.sharedFolder
+          ? `${place.name} (no worktree)`
+          : place.name;
 
       const where =
         place.projectId === parent.projectId
@@ -764,7 +780,8 @@ export function threadStarterHost(
         .join('\n');
     },
 
-    planMessage(threadId: string, text: string): ThreadPlan {
+    planMessage(rawId: string, text: string): ThreadPlan {
+      const threadId = resolveRecipient(rawId);
       checkRecipient(threadId);
       const t = store.thread(threadId);
       if (!t || t.archivedAt)
@@ -805,7 +822,8 @@ export function threadStarterHost(
       };
     },
 
-    message(threadId: string, text: string, orchestratorGroupId?: string) {
+    message(rawId: string, text: string, orchestratorGroupId?: string) {
+      const threadId = resolveRecipient(rawId);
       checkRecipient(threadId);
       if (
         orchestratorGroupId &&
@@ -832,87 +850,89 @@ export function threadStarterHost(
           `There is no thread with id ${threadId}. List them with action list.`,
         );
 
-      // Bot messages go into the thread's special bot queue so they don't interrupt a user actively working on it.
-      // From a regular thread, it goes into the normal queue and says which thread sent it.
+      // A bot's messages, and those between a project orchestrator and its project's threads (its children's reports
+      // too), wait in the thread's bot queue, which pauses while the user is working or typing there: they never
+      // interrupt the user's own turn. From any other thread, it goes into the normal queue. Either way a thread's
+      // message says which thread sent it.
       const sender = store.thread(parentId);
       const from = sender?.title ?? 'Untitled';
+      const paused = Boolean(bot || projectContact(threadId));
+      const message = {
+        text: bot ? text : threadMessageText(from, parentId, text),
+        attachments: [],
+        intent: bot
+          ? {kind: 'task' as const, fromId: bot.id, fromName: bot.name}
+          : {
+              kind: 'thread' as const,
+              threadId: parentId,
+              title: from.slice(0, 200),
+            },
+      };
 
-      if (bot) {
-        const queuedId = ctx.queue.addBotMessage(threadId, {
-          text,
-          attachments: [],
-          intent: {
-            kind: 'task' as const,
-            fromId: bot.id,
-            fromName: bot.name,
+      const queuedId = paused
+        ? ctx.queue.addBotMessage(threadId, message)
+        : ctx.queue.add(threadId, message);
+
+      if (bot && t.board) {
+        const prevReview = t.board.botReview;
+        const nextReview = prevReview
+          ? {
+              ...prevReview,
+              feedbackBotIds: prevReview.feedbackBotIds.includes(bot.id)
+                ? prevReview.feedbackBotIds
+                : [...prevReview.feedbackBotIds, bot.id],
+            }
+          : undefined;
+
+        store.setThreadBoard(threadId, {
+          ...t.board,
+          ...(nextReview && {botReview: nextReview}),
+          lastBotFeedback: {
+            botId: bot.id,
+            botName: bot.name,
+            at: Date.now(),
           },
         });
-
-        if (t.board) {
-          const prevReview = t.board.botReview;
-          const nextReview = prevReview
-            ? {
-                ...prevReview,
-                feedbackBotIds: prevReview.feedbackBotIds.includes(bot.id)
-                  ? prevReview.feedbackBotIds
-                  : [...prevReview.feedbackBotIds, bot.id],
-              }
-            : undefined;
-
-          store.setThreadBoard(threadId, {
-            ...t.board,
-            ...(nextReview && {botReview: nextReview}),
-            lastBotFeedback: {
-              botId: bot.id,
-              botName: bot.name,
-              at: Date.now(),
-            },
-          });
-        }
-
-        const markedUnread = ctx.attention.markUnread(threadId);
-        if (markedUnread || t.board) ctx.broadcastWorkspace();
-
-        if (queuedId) {
-          const state = ctx.queue.botQueueState(threadId);
-          const why =
-            t.board?.botReview?.phase === 'waiting'
-              ? ' It will be delivered once all stage bots finish checking in.'
-              : state.paused
-                ? state.reason === 'typing'
-                  ? ' The queue is paused while the user is typing and will resume once the input box is empty and activity stalls.'
-                  : state.reason === 'manual'
-                    ? ' The queue is manually paused by the user.'
-                    : ' The queue is paused while the user is working on the thread and will resume when activity stalls.'
-                : '';
-
-          return `Queued it for "${t.title}" (id ${threadId}, message_id ${queuedId}).${why} You can update or remove it with werk_threads (queue_update / queue_remove) before it sends. Its answer arrives as a new message in this conversation, starting "[Message from ${t.title}]", when it's done; end your turn now.`;
-        }
-
-        return `Sent it to "${t.title}" (id ${threadId}). Its answer arrives as a new message in this conversation, starting "[Message from ${t.title}]", when it's done; end your turn now.`;
       }
 
-      const queued = ctx.queue.add(threadId, {
-        text: threadMessageText(from, parentId, text),
-        attachments: [],
-        intent: {
-          kind: 'thread' as const,
-          threadId: parentId,
-          title: from.slice(0, 200),
-        },
-      });
+      const markedUnread = ctx.attention.markUnread(threadId);
+      if (markedUnread || (bot && t.board)) ctx.broadcastWorkspace();
 
-      if (ctx.attention.markUnread(threadId)) ctx.broadcastWorkspace();
+      // Why a message in the bot queue hasn't gone out yet.
+      const state = queuedId && paused && ctx.queue.botQueueState(threadId);
+      const why = !state
+        ? ''
+        : t.board?.botReview?.phase === 'waiting'
+          ? ' It will be delivered once all stage bots finish checking in.'
+          : state.paused
+            ? state.reason === 'typing'
+              ? ' The queue is paused while the user is typing and will resume once the input box is empty and activity stalls.'
+              : state.reason === 'manual'
+                ? ' The queue is manually paused by the user.'
+                : ' The queue is paused while the user is working on the thread and will resume when activity stalls.'
+            : '';
+
+      if (bot)
+        return queuedId
+          ? `Queued it for "${t.title}" (id ${threadId}, message_id ${queuedId}).${why} You can update or remove it with werk_threads (queue_update / queue_remove) before it sends. Its answer arrives as a new message in this conversation, starting "[Message from ${t.title}]", when it's done; end your turn now.`
+          : `Sent it to "${t.title}" (id ${threadId}). Its answer arrives as a new message in this conversation, starting "[Message from ${t.title}]", when it's done; end your turn now.`;
 
       if (delegation(threadId))
         return (
-          (queued ? 'Queued' : 'Sent') +
+          (queuedId ? 'Queued' : 'Sent') +
           ' the message to ' +
           t.title +
-          '. Wait for new information; avoid acknowledgment loops.'
+          '.' +
+          why +
+          ' Wait for new information; avoid acknowledgment loops.'
         );
 
-      return queued
+      if (paused)
+        return queuedId
+          ? `Queued it for "${t.title}" (id ${threadId}).${why || ' It goes out once that thread is free.'} It will see the message came from this thread, but works on its own and doesn't report back.`
+          : `Sent it to "${t.title}" (id ${threadId}). It sees the message came from this thread, but works on its own and doesn't report back.`;
+
+      return queuedId
         ? `Queued it for "${t.title}" (id ${threadId}): that thread is busy, so it reads the message once its current turn ends, unless the user sends it in sooner. It will see the message came from this thread, but works on its own and doesn't report back.`
         : `Sent it to "${t.title}" (id ${threadId}). It sees the message came from this thread, but works on its own and doesn't report back.`;
     },

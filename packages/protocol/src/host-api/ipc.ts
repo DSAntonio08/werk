@@ -13,6 +13,7 @@ import {
   type MemoryEntry,
   type MemoryLearned,
   type MemoryProposal,
+  type MemoryProposalView,
   MemoryQuery,
   type MemoryRevision,
   MemoryScope,
@@ -127,6 +128,12 @@ import {
 } from './inputs.ts';
 import type {invokeChannels, pushChannels} from './ipc-channels.ts';
 import {type LinkPreviewResult, LinkPreviewUrl} from './link-preview.ts';
+import {
+  DiscoveredMemoryItem,
+  MAX_DISCOVERED_ITEMS,
+  type ProjectMemoryDiscovery,
+  type ProjectMemoryDiscoveryProgress,
+} from './memory-discovery.ts';
 import {
   ModCreateGroupInput,
   type ModEventPayload,
@@ -448,6 +455,8 @@ export const invokes = {
     worktrees: number;
     threads: number;
     hasOrchestrator: boolean;
+    /** Active entries in the project's own memory, deleted with it. */
+    memories: number;
     links: number;
     revision: string;
   }>()(z.tuple([Id, GroupId])),
@@ -455,6 +464,8 @@ export const invokes = {
     z.tuple([Id, GroupId, z.string().length(64)]),
   ),
   openProjectOrchestrator: returns<string>()(z.tuple([Id, GroupId])),
+  /** Archives the project's Orchestrator conversation and starts a fresh one, returning its thread id. */
+  newProjectOrchestrator: returns<string>()(z.tuple([Id, GroupId])),
   setProjectOrchestration: returns()(
     z.tuple([
       Id,
@@ -879,6 +890,35 @@ export const invokes = {
   projectCatchUp: returns<ProjectActivity[]>()(
     z.tuple([Id, GroupId, Id.optional()]),
   ),
+  /**
+   * Reviews a named project's existing threads for what its memory should hold, on the memory model, and returns
+   * candidates without saving any. Only when the user asks. One review per project at a time: a second one stops
+   * the first, which then returns `cancelled`.
+   */
+  discoverProjectMemory: returns<ProjectMemoryDiscovery>()(
+    z.tuple([Id, GroupId]),
+  ),
+  /** Stops a running review of the project's threads, if there is one. */
+  cancelProjectDiscovery: returns()(z.tuple([Id, GroupId])),
+  /**
+   * Keeps the candidates the user picked in the project's memory, each with the thread it came from as its source.
+   * Skips what the memory already has and what came from a thread no longer in the project.
+   */
+  saveDiscoveredMemory: returns<{saved: number; skipped: number}>()(
+    z.tuple([
+      Id,
+      GroupId,
+      z.array(DiscoveredMemoryItem).min(1).max(MAX_DISCOVERED_ITEMS),
+    ]),
+  ),
+  /** Notes the candidates the user left out as dismissed, so a later review doesn't bring them back. */
+  dismissDiscoveredMemory: returns<{dismissed: number}>()(
+    z.tuple([
+      Id,
+      GroupId,
+      z.array(DiscoveredMemoryItem).min(1).max(MAX_DISCOVERED_ITEMS),
+    ]),
+  ),
   replyProjectQuestions: returns<{threadId: string; error?: string}[]>()(
     z.tuple([
       Id,
@@ -1101,6 +1141,11 @@ export const invokes = {
   memoryProposals: returns<MemoryProposal[]>()(
     z.tuple([z.array(MemoryScope).max(10).optional()]),
   ),
+  /**
+   * One proposal as its card in a thread shows it, whatever its state: pending, approved, rejected or expired, and
+   * whether it can still be approved. Null once the store no longer holds it (too old, or its project was deleted).
+   */
+  memoryProposal: returns<MemoryProposalView | null>()(z.tuple([Id])),
   /** Approves a proposal, as proposed or as the user changed it; returns the entry, or null when it removed one. */
   memoryApprove: returns<MemoryEntry | null>()(
     z.tuple([Id, MemoryChange.optional()]),
@@ -1148,14 +1193,16 @@ export const invokes = {
   /**
    * Tidies a project's, the user's and the shared memories: files entries under topics, notes when each applies,
    * merges duplicates and marks what the code no longer has (`tidied` changes, made directly and undoable), then
-   * checks what's left against today's rules; what fails waits in the inbox as proposals.
+   * checks what's left against today's rules; what fails waits in the inbox as proposals. The workspace's named
+   * projects' memories are tidied too. With a named project's id, only that project's memory is tidied (a flat
+   * list: no topics), and `checked` is how many entries it has.
    */
   memoryCleanup: returns<{
     checked: number;
     proposed: number;
     skipped: number;
     tidied: number;
-  }>()(z.tuple([Id])),
+  }>()(z.tuple([Id, Id.optional()])),
   /**
    * Where a path the agent mentioned is in the open project, or null when it isn't an existing file there. `dir` is set
    * when it's a folder (local projects only).
@@ -1711,6 +1758,8 @@ export interface Pushes {
   /** The latest turn has a cached outcome. Refresh an open project drawer. */
   projectCatchUpChanged: {threadId: string};
   projectLinearChanged: {projectId: string; groupId: string};
+  /** How far a review of a project's threads for its memory is. */
+  projectMemoryDiscoveryProgress: ProjectMemoryDiscoveryProgress;
   /** A thread's queued messages changed. */
   queueChanged: {
     threadId: string;

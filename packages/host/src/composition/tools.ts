@@ -32,7 +32,12 @@ import {orchestratorHistoryTools} from '../issues/orchestrator-history';
 import {orchestratorMcpTools} from '../issues/orchestrator-mcp';
 import {projectBriefTools} from '../issues/project-brief';
 import {projectsEnabled, requireProjects} from '../issues/projects-flag';
-import {memoryOn, projectMemoryScopes} from '../memory/long-term-memory';
+import {
+  memoryOn,
+  projectMemoryScopes,
+  staleGroupProposal,
+  threadMemoryScopes,
+} from '../memory/long-term-memory';
 import {
   MEMORY_SQL_GUIDANCE,
   memoryScriptNamespace,
@@ -258,6 +263,16 @@ export function sessionTools(ctx: AppContext): ExtraTools {
               }
             },
             ...projectMemoryScopes(store, projectId),
+            // Asked on every call: the thread or its worktree can move to another named project.
+            group: () =>
+              threadMemoryScopes(
+                store,
+                projectId,
+                threadId,
+                projectsEnabled(ctx),
+              ).group,
+            isProposalStale: p =>
+              Boolean(staleGroupProposal(store, p, projectsEnabled(ctx))),
           })
         : undefined,
     ]);
