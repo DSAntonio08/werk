@@ -1,5 +1,6 @@
 export {ModBoundary} from './mod-boundary';
 export {ModComposerBanner} from './mod-composer-banner';
+export {ModMenuItems} from './mod-menu-items';
 export {ModRightSidebar} from './mod-right-sidebar';
 export {ModSlotRenderer} from './mod-slot-renderer';
 export {ModStatusPills} from './mod-status-pills';

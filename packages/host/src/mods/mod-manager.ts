@@ -30,7 +30,7 @@ import {
   type ModStatus,
   type ModStatusPillContribution,
   type ModThreadBadgeContribution,
-  type ModThreadMenuContribution,
+  type ModMenuContribution,
   type ModUiActionInput,
   type ModUiRenderInput,
   type ModUiRenderResult,
@@ -48,7 +48,7 @@ import {
   cleanRailPage,
   cleanStatusPill,
   cleanThreadBadge,
-  cleanThreadMenu,
+  cleanMenu,
   MOD_UI_LIMITS,
   modUiId,
 } from './mod-ui-input';
@@ -68,7 +68,7 @@ import type {
   ModStatusPillInput,
   ModThreadBadgeInput,
   ModThreadInfo,
-  ModThreadMenuDef,
+  ModMenuDef,
   ModThreadOwner,
   ModWorkspaceDir,
 } from './types';
@@ -164,7 +164,8 @@ interface ActiveMod {
   panels: Map<string, ModPanelDef>;
   railPages: Map<string, ModRailPageDef>;
   commands: Map<string, ModCommandDef>;
-  threadMenus: Map<string, ModThreadMenuDef>;
+  threadMenus: Map<string, ModMenuDef>;
+  workspaceMenus: Map<string, ModMenuDef>;
   threadBadges: Map<string, Map<string, ModThreadBadgeInput>>;
   statusPills: Map<string, ModStatusPillInput>;
   composerBanners: Map<string, ModComposerBannerInput>;
@@ -753,7 +754,8 @@ export class ModManager {
     const railPages: ModRailContribution[] = [];
     const commands: ModCommandContribution[] = [];
     const threadBadges: ModThreadBadgeContribution[] = [];
-    const threadMenus: ModThreadMenuContribution[] = [];
+    const threadMenus: ModMenuContribution[] = [];
+    const workspaceMenus: ModMenuContribution[] = [];
     const statusPills: ModStatusPillContribution[] = [];
     const composerBanners: ModComposerBannerContribution[] = [];
 
@@ -815,14 +817,19 @@ export class ModManager {
         }
       }
 
-      for (const menu of active.threadMenus.values()) {
-        threadMenus.push({
-          id: menu.id,
-          modId,
-          modName,
-          label: menu.label,
-          icon: menu.icon,
-        });
+      for (const [from, to] of [
+        [active.threadMenus, threadMenus],
+        [active.workspaceMenus, workspaceMenus],
+      ] as const) {
+        for (const menu of from.values()) {
+          to.push({
+            id: menu.id,
+            modId,
+            modName,
+            label: menu.label,
+            icon: menu.icon,
+          });
+        }
       }
 
       for (const [pillId, pill] of active.statusPills) {
@@ -859,7 +866,10 @@ export class ModManager {
     panels.sort(byOrder);
     railPages.sort(byOrder);
     commands.sort((a, b) => a.title.localeCompare(b.title));
-    threadMenus.sort((a, b) => a.label.localeCompare(b.label));
+
+    for (const menu of [threadMenus, workspaceMenus]) {
+      menu.sort((a, b) => a.label.localeCompare(b.label));
+    }
 
     return {
       panels,
@@ -867,6 +877,7 @@ export class ModManager {
       commands,
       threadBadges,
       threadMenus,
+      workspaceMenus,
       statusPills,
       composerBanners,
     };
@@ -1004,7 +1015,7 @@ export class ModManager {
     );
   }
 
-  /** Runs a mod-registered Command Palette or thread context-menu action. */
+  /** Runs a mod's command or menu item. */
   async runUiAction(input: ModUiActionInput): Promise<unknown> {
     const active = this.active.get(input.modId);
 
@@ -1013,10 +1024,11 @@ export class ModManager {
     }
 
     const context: ModRenderContext = input.context ?? {};
-    const target =
-      input.kind === 'command'
-        ? active.commands.get(input.itemId)
-        : active.threadMenus.get(input.itemId);
+    const target = {
+      command: active.commands,
+      'thread-menu': active.threadMenus,
+      'workspace-menu': active.workspaceMenus,
+    }[input.kind].get(input.itemId);
 
     if (!target) {
       throw new Error(
@@ -1792,8 +1804,19 @@ export class ModManager {
             active.threadMenus,
             'menu item',
             def?.id,
-            () => cleanThreadMenu(def),
-            atMost(active.threadMenus, MOD_UI_LIMITS.threadMenus),
+            () => cleanMenu(def),
+            atMost(active.threadMenus, MOD_UI_LIMITS.menuItems),
+          );
+        },
+        registerWorkspaceMenu: def => {
+          requirePerm('ui.slots');
+
+          return put(
+            active.workspaceMenus,
+            'workspace menu item',
+            def?.id,
+            () => cleanMenu(def),
+            atMost(active.workspaceMenus, MOD_UI_LIMITS.menuItems),
           );
         },
         setThreadBadge: (threadId, badge) => {
@@ -1921,6 +1944,7 @@ export class ModManager {
         railPages: new Map(),
         commands: new Map(),
         threadMenus: new Map(),
+        workspaceMenus: new Map(),
         threadBadges: new Map(),
         statusPills: new Map(),
         composerBanners: new Map(),
@@ -1985,6 +2009,7 @@ export class ModManager {
       active.railPages.size > 0 ||
       active.commands.size > 0 ||
       active.threadMenus.size > 0 ||
+      active.workspaceMenus.size > 0 ||
       active.threadBadges.size > 0 ||
       active.statusPills.size > 0 ||
       active.composerBanners.size > 0;
@@ -1994,6 +2019,7 @@ export class ModManager {
     active.railPages.clear();
     active.commands.clear();
     active.threadMenus.clear();
+    active.workspaceMenus.clear();
     active.threadBadges.clear();
     active.statusPills.clear();
     active.composerBanners.clear();

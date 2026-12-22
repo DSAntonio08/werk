@@ -19,12 +19,7 @@ import {
 import {IssueLinkDialog} from '@/features/issues/issue-link-dialog';
 import {IssueChip} from '@/features/issues/linear';
 import {ProjectIssuesContext} from '@/features/issues/use-project-issues';
-import {
-  ModBoundary,
-  modIcon,
-  ModThreadBadges,
-  useModUiContext,
-} from '@/features/mods';
+import {ModMenuItems, ModThreadBadges, useModUiContext} from '@/features/mods';
 import {archiveThreads} from '@/lib/archive';
 import {host} from '@/lib/host';
 import {ipcErrorMessage} from '@/lib/ipc-error';
@@ -278,42 +273,12 @@ export const ThreadListRow = memo(function ThreadListRow({
           {modMenus.length > 0 && (
             <>
               <ContextMenuSeparator />
-              {modMenus.map(menu => {
-                const Icon = modIcon(menu.icon);
-
-                return (
-                  <ModBoundary
-                    key={`${menu.modId}:${menu.id}`}
-                    name={menu.modId}
-                    resetKey={menu}
-                  >
-                    <ContextMenuItem
-                      onClick={() => {
-                        void host
-                          .modsUiAction({
-                            modId: menu.modId,
-                            kind: 'thread-menu',
-                            itemId: menu.id,
-                            context: {
-                              threadId: thread.id,
-                              projectId: thread.projectId,
-                            },
-                          })
-                          .catch(err =>
-                            notify(
-                              ipcErrorMessage(err) ||
-                                `Failed to run ${menu.label}`,
-                              'error',
-                            ),
-                          );
-                      }}
-                    >
-                      <Icon size={13} />
-                      {menu.label}
-                    </ContextMenuItem>
-                  </ModBoundary>
-                );
-              })}
+              <ModMenuItems
+                items={modMenus}
+                kind="thread-menu"
+                context={{threadId: thread.id, projectId: thread.projectId}}
+                Item={ContextMenuItem}
+              />
             </>
           )}
           <ContextMenuSeparator />

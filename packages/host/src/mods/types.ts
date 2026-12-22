@@ -121,7 +121,7 @@ export interface ModThreadBadgeInput {
   tooltip?: string;
 }
 
-export interface ModThreadMenuDef {
+export interface ModMenuDef {
   id: string;
   label: string;
   icon?: string;
@@ -203,12 +203,13 @@ export interface HostModContext {
   };
   /** Pushes a live event to any mounted UI slot for this mod. */
   emit(event: string, data?: unknown): void;
-  /** Registers native UI slots (right/bottom panel tabs, rail pages, commands, thread badges/menus, status pills, composer banners). */
+  /** Registers native UI slots (right/bottom panel tabs, rail pages, commands, thread badges, thread/workspace menus, status pills, composer banners). */
   readonly ui: {
     registerPanel(def: ModPanelDef): () => void;
     registerRailPage(def: ModRailPageDef): () => void;
     registerCommand(def: ModCommandDef): () => void;
-    registerThreadMenu(def: ModThreadMenuDef): () => void;
+    registerThreadMenu(def: ModMenuDef): () => void;
+    registerWorkspaceMenu(def: ModMenuDef): () => void;
     setThreadBadge(threadId: string, badge: ModThreadBadgeInput | null): void;
     setStatusPill(id: string, pill: ModStatusPillInput | null): void;
     setComposerBanner(id: string, banner: ModComposerBannerInput | null): void;

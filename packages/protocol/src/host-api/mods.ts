@@ -214,8 +214,8 @@ export interface ModThreadBadgeContribution {
   tooltip?: string;
 }
 
-/** An item contributed by an active mod to a thread row's right-click context menu. */
-export interface ModThreadMenuContribution {
+/** An item contributed by an active mod to one of the app's menus. */
+export interface ModMenuContribution {
   id: string;
   modId: string;
   modName: string;
@@ -257,7 +257,8 @@ export interface ModUiSnapshot {
   railPages: ModRailContribution[];
   commands: ModCommandContribution[];
   threadBadges: ModThreadBadgeContribution[];
-  threadMenus: ModThreadMenuContribution[];
+  threadMenus: ModMenuContribution[];
+  workspaceMenus: ModMenuContribution[];
   statusPills: ModStatusPillContribution[];
   composerBanners: ModComposerBannerContribution[];
 }
@@ -285,7 +286,7 @@ export type ModUiRenderResult =
 
 export const ModUiActionInput = z.object({
   modId: ModId,
-  kind: z.enum(['command', 'thread-menu']),
+  kind: z.enum(['command', 'thread-menu', 'workspace-menu']),
   itemId: z.string().min(1).max(80),
   context: ModRenderContext.optional(),
 });

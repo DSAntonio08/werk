@@ -11,7 +11,7 @@ import type {
   ModRailPageDef,
   ModStatusPillInput,
   ModThreadBadgeInput,
-  ModThreadMenuDef,
+  ModMenuDef,
 } from './types';
 
 /** How many of each a single mod can show, so one mod can't crowd out the app or the others. */
@@ -19,7 +19,7 @@ export const MOD_UI_LIMITS = {
   panels: 10,
   railPages: 5,
   commands: 50,
-  threadMenus: 10,
+  menuItems: 10,
   badgesPerThread: 3,
   badgedThreads: 1000,
   pillsPerSlot: 3,
@@ -139,9 +139,9 @@ export function cleanCommand(input: unknown): ModCommandDef {
   };
 }
 
-export function cleanThreadMenu(input: unknown): ModThreadMenuDef {
+export function cleanMenu(input: unknown): ModMenuDef {
   const def = record(input);
-  const run = method<ModThreadMenuDef['run']>(def, 'run');
+  const run = method<ModMenuDef['run']>(def, 'run');
   if (!run) throw new Error('"run" must be a function');
 
   return {
