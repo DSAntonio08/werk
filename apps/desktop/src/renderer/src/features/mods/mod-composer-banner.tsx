@@ -18,6 +18,7 @@ import {cn} from '@/lib/utils';
 
 import {bannerKey, bannerPayload, pickBanner} from './mod-banner';
 import {ModBoundary} from './mod-boundary';
+import {modErrorText} from './mod-display';
 import {modIcon, useModUiContext} from './use-mod-ui';
 
 const ICON_TONE: Record<ModUiTone, string> = {
@@ -52,7 +53,10 @@ function Banner({
         payload: bannerPayload(action.rpcPayload, {threadId, projectId}),
       });
     } catch (err) {
-      notify(ipcErrorMessage(err) || `Failed to run ${action.label}`, 'error');
+      notify(
+        modErrorText(banner.modName, action.label, ipcErrorMessage(err)),
+        'error',
+      );
     } finally {
       setBusy(false);
     }

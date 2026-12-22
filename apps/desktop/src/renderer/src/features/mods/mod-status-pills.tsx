@@ -12,6 +12,7 @@ import {notify} from '@/lib/notify';
 import {cn} from '@/lib/utils';
 
 import {ModBoundary} from './mod-boundary';
+import {modErrorText} from './mod-display';
 import {modIcon, useModUiContext} from './use-mod-ui';
 
 const DOT_TONE: Record<ModUiTone, string> = {
@@ -60,7 +61,10 @@ function PillItem({
         payload: pill.rpcPayload,
       });
     } catch (err) {
-      notify(ipcErrorMessage(err) || `Failed to run ${pill.label}`, 'error');
+      notify(
+        modErrorText(pill.modName, pill.label, ipcErrorMessage(err)),
+        'error',
+      );
     } finally {
       setBusy(false);
     }

@@ -5,11 +5,11 @@ import type {
 } from '@n8n-werk/protocol/host-api/mods';
 import type {ComponentType, ReactNode} from 'react';
 
-import {host} from '@/lib/host';
-import {ipcErrorMessage} from '@/lib/ipc-error';
-import {notify} from '@/lib/notify';
+import {menuMetaClass} from '@/components/ui/menu-styles';
+import {cn} from '@/lib/utils';
 
 import {ModBoundary} from './mod-boundary';
+import {runModAction} from './run-mod-action';
 import {modIcon} from './use-mod-ui';
 
 /** The items mods add to one of the app's menus. `Item` is that menu's own item, so they look like the rest. */
@@ -25,7 +25,11 @@ export function ModMenuItems({
   context: ModRenderContext;
   /** Off in menus whose own items have none. */
   icons?: boolean;
-  Item: ComponentType<{onClick?: () => void; children?: ReactNode}>;
+  Item: ComponentType<{
+    title?: string;
+    onClick?: () => void;
+    children?: ReactNode;
+  }>;
 }) {
   return items.map(item => {
     const Icon = modIcon(item.icon);
@@ -37,24 +41,17 @@ export function ModMenuItems({
         resetKey={item}
       >
         <Item
-          onClick={() => {
-            void host
-              .modsUiAction({
-                modId: item.modId,
-                kind,
-                itemId: item.id,
-                context,
-              })
-              .catch((err: unknown) =>
-                notify(
-                  ipcErrorMessage(err) || `Failed to run ${item.label}`,
-                  'error',
-                ),
-              );
-          }}
+          title={item.label}
+          onClick={() =>
+            void runModAction(item, {kind, itemId: item.id, context})
+          }
         >
           {icons && <Icon size={13} />}
-          {item.label}
+          <span className="min-w-0 truncate">{item.label}</span>
+          {/* Says whose item it is, next to the app's own. */}
+          <span className={cn(menuMetaClass, 'max-w-24 truncate pl-2')}>
+            {item.modName}
+          </span>
         </Item>
       </ModBoundary>
     );

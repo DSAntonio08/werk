@@ -2119,12 +2119,17 @@ test('a failure from before a reload does not count against the reloaded mod', a
   `);
 
   const late = [1, 2, 3].map(() =>
-    assert.rejects(h.manager.callRpc('probe', 'late', null), /late/),
+    assert.rejects(
+      h.manager.callRpc('probe', 'late', null),
+      /Probe stopped before this finished/,
+    ),
   );
 
   await h.manager.setEnabled('probe', false);
   await h.manager.setEnabled('probe', true);
   await Promise.all(late);
+  // Past when the old mod's own failures come in.
+  await new Promise(r => setTimeout(r, 60));
   assert.equal(h.mod().status, 'active');
   assert.equal(h.mod().errorCount, 0);
   await h.manager.stop();
@@ -2287,5 +2292,58 @@ test('adds items to the workspace and Source Control menus and runs the one that
   await h.manager.setEnabled('probe', false);
   assert.deepEqual(h.manager.uiSnapshot().workspaceMenus, []);
   assert.deepEqual(h.manager.uiSnapshot().sourceControlMenus, []);
+  await h.manager.stop();
+});
+
+test('ends what a mod is still doing when it is turned off, without counting it as a failure', async () => {
+  const h = await startUiMod(`
+    ctx.ui.registerWorkspaceMenu({id: 'hang', label: 'Hang', run: () => new Promise(() => {})});
+  `);
+
+  const action = h.manager.runUiAction({
+    modId: 'probe',
+    kind: 'workspace-menu',
+    itemId: 'hang',
+  });
+
+  const ended = assert.rejects(action, /Probe stopped before this finished/);
+  await h.manager.setEnabled('probe', false);
+  await ended;
+  assert.equal(h.mod().status, 'disabled');
+  assert.equal(h.mod().error ?? null, null);
+  await h.manager.stop();
+});
+
+test('keeps the order of what mods show when one restarts', async () => {
+  const h = await startUiMod(`
+    ctx.ui.setStatusPill('p', {slot: 'bots', label: 'Probe'});
+  `);
+
+  const dir = join(h.userDir, 'another');
+  mkdirSync(dir, {recursive: true});
+  writeFileSync(
+    join(dir, 'mod.json'),
+    JSON.stringify({
+      id: 'another',
+      name: 'Another',
+      description: 'Shows a pill.',
+      host: 'host.mjs',
+      permissions: ['ui.slots'],
+    }),
+  );
+
+  writeFileSync(
+    join(dir, 'host.mjs'),
+    `export default {onStart(ctx) {ctx.ui.setStatusPill('p', {slot: 'bots', label: 'Another'});}};`,
+  );
+
+  await h.manager.refresh();
+  await h.manager.setEnabled('another', true);
+  const labels = () => h.manager.uiSnapshot().statusPills.map(p => p.label);
+  assert.deepEqual(labels(), ['Another', 'Probe']);
+
+  await h.manager.setEnabled('another', false);
+  await h.manager.setEnabled('another', true);
+  assert.deepEqual(labels(), ['Another', 'Probe']);
   await h.manager.stop();
 });

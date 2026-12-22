@@ -201,7 +201,11 @@ export const ThreadListRow = memo(function ThreadListRow({
           className="h-5 px-0.5"
         />
       )}
-      <ModThreadBadges threadId={thread.id} className="max-w-[45%] shrink" />
+      <ModThreadBadges
+        threadId={thread.id}
+        max={1}
+        className="max-w-[45%] shrink"
+      />
       {trailing}
       <SidebarRowActions inline>
         <SidebarAction

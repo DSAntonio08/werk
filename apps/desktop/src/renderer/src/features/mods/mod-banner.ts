@@ -1,14 +1,6 @@
-import type {
-  ModComposerBannerContribution,
-  ModUiTone,
-} from '@n8n-werk/protocol/host-api/mods';
+import type {ModComposerBannerContribution} from '@n8n-werk/protocol/host-api/mods';
 
-const URGENCY: Record<ModUiTone, number> = {
-  bad: 0,
-  warn: 1,
-  good: 2,
-  neutral: 3,
-};
+import {URGENCY} from './mod-display.ts';
 
 /** What a dismissal covers: this message. The detail isn't part of it, so it can count up without coming back. */
 export function bannerKey(banner: ModComposerBannerContribution): string {

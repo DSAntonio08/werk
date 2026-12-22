@@ -129,7 +129,7 @@ export default {
   - `registerThreadMenu({id, label, icon?, run})`: a thread's right-click menu
   - `registerWorkspaceMenu({id, label, icon?, run})`: the workspace's ••• menu; `run` gets `{projectId, workspacePath}`
   - `registerSourceControlMenu({id, label, run})`: the menu beside Commit in Source Control, without an icon; `run` gets `{projectId, threadId?, branch?}`. For the folder, use `ctx.threads.workspaceDirs(threadId)`, since a thread can work in a worktree. It can't stop or change a commit
-  - `setThreadBadge(threadId, {id?, label, icon?, tone?, tooltip?} | null)`: on the thread's sidebar row and its board card
+  - `setThreadBadge(threadId, {id?, label, icon?, tone?, tooltip?} | null)`: on the thread's sidebar row and its board card. The sidebar has room for one, the most urgent by `tone`, then "+2", so keep labels short
   - `setStatusPill(id, {slot, label, detail?, icon?, tone?, rpcMethod?, rpcPayload?} | null)`
   - `setComposerBanner(id, {text, detail?, icon?, tone?, threadId?, action?: {label, rpcMethod, rpcPayload?}} | null)`: a message above the message box, for something that needs the user now. Clear it with `null` once it's dealt with; the button doesn't clear it. The method receives `rpcPayload` with `threadId` and `projectId` added.
 - `ctx.workspace`: `projects()` (id, name, dirs), `threads(projectId?)` (id, title, projectId, branch, running, updatedAt)
@@ -152,7 +152,8 @@ export default {
 
 - Use a composer banner sparingly and a status pill for everything else. Only one banner shows at a time across all mods: the most urgent `tone` first, then one for the open thread. A dismissed banner stays away until its `text` or `tone` changes, or it is cleared and set again, so put changing numbers in `detail`. Set `threadId` when it's about one thread. Banners don't show in bot chats or while the thread has merge conflicts.
 - Keep `host.ts` resilient: wrap shell/CLI calls in `try/catch` with timeouts so a missing binary shows a clear status message instead of throwing (mods auto-disable after 3 unhandled errors in a row from the same panel, method or handler).
-- Answer quickly: `render`/`renderHtml` has 5 seconds, and `rpc`, command and menu handlers have 30. For longer work, start it, return, and report progress with `ctx.emit` or a status pill.
+- Answer quickly: `render`/`renderHtml` has 5 seconds, and `rpc`, command and menu handlers have 30. For longer work, start it, return, and report progress with `ctx.emit` or a status pill. A menu item or command that takes more than a moment shows a notice while it runs and can't be started twice; turning the mod off ends the wait.
+- The app shows the mod's name beside its menu items and in front of its errors, so leave it out of labels and messages.
 - Labels, titles, details and tooltips must be plain text, and `rpcPayload` and `ctx.emit` data plain data (no functions). Long text is shortened. An item that can't be shown is left out, and `werk_mods` `action: "list"` shows why under `error`.
 - Per mod: 3 status pills per slot, 20 composer banners, 3 badges per thread, 10 panels, 5 rail pages, 10 items per menu, 50 commands.
 - When running local CLIs (e.g. `rig`, `git`, `docker`), prefer `execFile` over `exec` with shell interpolation.

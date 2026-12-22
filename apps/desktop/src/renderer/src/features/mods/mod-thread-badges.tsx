@@ -3,6 +3,7 @@ import type {ModUiTone} from '@n8n-werk/protocol/host-api/mods';
 import {cn} from '@/lib/utils';
 
 import {ModBoundary} from './mod-boundary';
+import {splitBadges} from './mod-display';
 import {modIcon, useModUiContext} from './use-mod-ui';
 
 const BADGE_TONE: Record<ModUiTone, string> = {
@@ -15,18 +16,23 @@ const BADGE_TONE: Record<ModUiTone, string> = {
 /** The badges mods put on a thread, wherever it's listed: its sidebar row and its board card. */
 export function ModThreadBadges({
   threadId,
+  max = Infinity,
   className,
 }: {
   threadId: string;
+  /** Where room is short, how many to show before "+2"; the most urgent win. */
+  max?: number;
   className?: string;
 }) {
   const {snapshot} = useModUiContext();
   const badges = snapshot.threadBadges.filter(b => b.threadId === threadId);
   if (badges.length === 0) return null;
+  const {shown, hidden} = splitBadges(badges, max);
+  const rest = hidden.map(b => b.label).join(', ');
 
   return (
     <span className={cn('flex min-w-0 items-center gap-1', className)}>
-      {badges.map(badge => {
+      {shown.map(badge => {
         const Icon = badge.icon ? modIcon(badge.icon) : null;
 
         return (
@@ -49,6 +55,12 @@ export function ModThreadBadges({
           </ModBoundary>
         );
       })}
+      {hidden.length > 0 && (
+        <span title={rest} className="shrink-0 type-badge text-muted-ink">
+          <span aria-hidden>+{hidden.length}</span>
+          <span className="sr-only">{rest}</span>
+        </span>
+      )}
     </span>
   );
 }

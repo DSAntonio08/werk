@@ -175,12 +175,17 @@ interface ActiveMod {
   version: number;
   /** What is failing now, by what failed; cleared once the same thing works again. */
   failures: Map<unknown, {count: number; error: string}>;
+  /** Ends each action the mod is still running, so nobody waits on a mod that has stopped. */
+  running: Set<() => void>;
   /** Items the mod asked to show that couldn't be, by item. */
   warnings: Map<string, string>;
 }
 
 /** The mod didn't answer in time. What it was doing may still finish. */
 class ModTimeoutError extends Error {}
+
+/** The mod was turned off or reloaded while it was working. */
+class ModStoppedError extends Error {}
 
 function errorMessage(err: unknown): string {
   if (err instanceof Error) return err.message;
@@ -761,7 +766,10 @@ export class ModManager {
     const statusPills: ModStatusPillContribution[] = [];
     const composerBanners: ModComposerBannerContribution[] = [];
 
-    for (const [modId, active] of this.active) {
+    // By id rather than by when each started, so nothing moves around when one restarts.
+    const mods = [...this.active].sort(([a], [b]) => (a < b ? -1 : 1));
+
+    for (const [modId, active] of mods) {
       const modName = this.discovered.get(modId)?.manifest.name ?? modId;
 
       for (const panel of active.panels.values()) {
@@ -1059,9 +1067,18 @@ export class ModManager {
     const name = this.discovered.get(modId)?.manifest.name ?? modId;
     const ms = this.deps.timeouts?.actionMs ?? ACTION_TIMEOUT_MS;
 
+    let end = () => {};
+
+    const stopped = new Promise<never>((_, reject) => {
+      end = () =>
+        reject(new ModStoppedError(`${name} stopped before this finished.`));
+    });
+
+    active.running.add(end);
+
     try {
       const result = await withTimeout(
-        (async () => run())(),
+        Promise.race([(async () => run())(), stopped]),
         ms,
         key,
         `${name} didn't answer within ${ms / 1000} seconds. It may still be running.`,
@@ -1072,11 +1089,16 @@ export class ModManager {
       return result;
     } catch (err) {
       // A slow action isn't a broken one: counting it could turn a mod off in the middle of its work.
-      if (!(err instanceof ModTimeoutError)) {
+      if (
+        !(err instanceof ModTimeoutError) &&
+        !(err instanceof ModStoppedError)
+      ) {
         this.recordRuntimeError(modId, active, err, key);
       }
 
       throw err;
+    } finally {
+      active.running.delete(end);
     }
   }
 
@@ -1968,6 +1990,7 @@ export class ModManager {
         starting: true,
         version: ++this.uiVersion,
         failures: new Map(),
+        running: new Set(),
         warnings: new Map(),
       };
 
@@ -2017,6 +2040,7 @@ export class ModManager {
     if (!active) return;
 
     this.active.delete(modId);
+    for (const end of active.running) end();
     active.threadEventHandlers.clear();
     active.turnFinishedHandlers.clear();
     active.botEventHandlers.clear();
