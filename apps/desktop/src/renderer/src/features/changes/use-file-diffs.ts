@@ -94,7 +94,7 @@ export function useFileDiffs(
   version = 0,
   /** When false (neither ChangesPage nor SourceControl is visible), defer loading until opened. */
   enabled = true,
-  /** Absent for uncommitted changes; {stage: 'branch', base} for branch-vs-base diffs. */
+  /** Absent for uncommitted changes; {stage: 'branch', base, head} for branch-vs-base diffs at that head. */
   scope?: DiffScope,
 ): Map<string, LoadedDiff> {
   const atKey =
@@ -104,7 +104,11 @@ export function useFileDiffs(
         ? `place:${at.projectId}:${at.worktreeId ?? ''}:${at.placement ?? ''}`
         : null;
 
-  const scopeKey = scope ? `branch:${scope.base}` : 'uncommitted';
+  // A new head (an amend or rebase can keep every count) is another diff, loaded afresh rather than kept.
+  const scopeKey = scope
+    ? `branch:${scope.base}@${scope.head ?? 'HEAD'}`
+    : 'uncommitted';
+
   const cacheKey = atKey ? `${atKey}\0${scopeKey}` : null;
 
   const [entry, setEntry] = useState<{

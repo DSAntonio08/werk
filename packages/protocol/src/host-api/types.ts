@@ -796,6 +796,8 @@ export interface GitState {
 export interface BranchLog {
   /** Null when HEAD is detached. */
   branch: string | null;
+  /** The commit HEAD was at when this was read, which the Changes page reviews; null before the first commit. */
+  head: string | null;
   /** What it's compared with: the override passed to `getBranchLog`, else the default branch or its remote; null when there is none. */
   base: string | null;
   /** The repository's default branch, regardless of `base`; null when it can't be found. */
@@ -895,6 +897,8 @@ export interface PostPrReviewResult {
 export interface DiffScope {
   stage: 'branch';
   base: string;
+  /** The commit the branch was read at, so its diffs show what a review of it will be posted against; HEAD if absent. */
+  head?: string;
 }
 
 /** A file a thread changed that another thread working in the same checkout changed too. */

@@ -48,10 +48,11 @@ async function setup() {
 }
 
 test('getBranchLog reports null upstream counts and no ahead/behind when clean on main', async () => {
-  const {host, id} = await setup();
+  const {host, app, id} = await setup();
   const log = await host.handlers.getBranchLog(id, undefined);
 
   assert.equal(log?.branch, 'main');
+  assert.equal(log?.head, git(app, 'rev-parse', 'HEAD'));
   assert.equal(log?.base, 'origin/main');
   assert.equal(log?.defaultBranch, 'main');
   assert.equal(log?.ahead, 0);
@@ -71,12 +72,19 @@ test('getBranchLog with a base override compares against it instead of the defau
   const auto = await host.handlers.getBranchLog(id, undefined);
   assert.equal(auto?.base, 'origin/main');
   assert.equal(auto?.ahead, 1);
+  // The commit just made: what the branch's diff is read at.
+  assert.equal(auto?.head, git(app, 'rev-parse', 'HEAD'));
 
   const overridden = await host.handlers.getBranchLog(id, 'main');
   assert.equal(overridden?.base, 'main');
   assert.equal(overridden?.defaultBranch, 'main');
   assert.equal(overridden?.ahead, 1);
   assert.equal(overridden?.behind, 0);
+
+  // A saved base that's gone since falls back to the automatic base and still leaves the head.
+  const gone = await host.handlers.getBranchLog(id, 'origin/deleted-since');
+  assert.equal(gone?.base, 'origin/main');
+  assert.equal(gone?.head, git(app, 'rev-parse', 'HEAD'));
 
   await host.dispose(0);
 });
@@ -137,6 +145,27 @@ test('getBranchLog lists the files committed on the branch, and getFileDiff show
   );
 
   assert.deepEqual([deleted.original, deleted.modified], ['bye\n', '']);
+
+  // Read at the head the branch log saw, even after the commit is amended with the same counts.
+  const seen = git(app, 'rev-parse', 'HEAD');
+  writeFileSync(join(app, 'a.txt'), 'one\nTWO\n');
+  git(app, 'commit', '-qam', 'amended', '--amend');
+  const at = (head?: string) =>
+    host.handlers.getFileDiffs(id, ['a.txt'], {
+      stage: 'branch',
+      base: 'main',
+      ...(head && {head}),
+    });
+
+  assert.deepEqual(
+    (await at(seen)).map(d => 'modified' in d && d.modified),
+    ['one\ntwo\n'],
+  );
+
+  assert.deepEqual(
+    (await at()).map(d => 'modified' in d && d.modified),
+    ['one\nTWO\n'],
+  );
 
   // Main has nothing the branch lacks: comparing main with itself lists nothing.
   git(app, 'checkout', '-q', '--', 'a.txt');
