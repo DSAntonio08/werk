@@ -8,7 +8,7 @@
   <p>
     <a href="https://github.com/n8n-io/werk/releases/latest/download/n8n-Werk-mac.dmg"><img src="docs/assets/readme-download.svg" alt="Download for Mac" height="40"></a>
     &nbsp;
-    <a href="https://github.com/n8n-io/werk/releases/latest/download/n8n-Werk-linux-x86_64.AppImage"><img src="docs/assets/readme-download-linux.svg" alt="Download for Linux" height="40"></a>
+    <a href="#linux-x86_64"><img src="docs/assets/readme-download-linux.svg" alt="Download for Linux" height="40"></a>
   </p>
 
   <p>
@@ -57,15 +57,20 @@ Step one of that journey is building n8n Werk and that's where we are.
 
 ### Linux (x86_64)
 
-1. Download the [latest Linux AppImage](https://github.com/n8n-io/werk/releases/latest/download/n8n-Werk-linux-x86_64.AppImage).
-2. Make it executable and run it:
+Install and add **n8n Werk** to your app launcher:
 
-   ```sh
-   chmod +x n8n-Werk-linux-x86_64.AppImage
-   ./n8n-Werk-linux-x86_64.AppImage
-   ```
+```sh
+curl -fsSL https://raw.githubusercontent.com/n8n-io/werk/main/scripts/install-linux.sh | sh
+```
 
-3. n8n Werk keeps itself up to date from then on.
+Or download the [latest Linux AppImage](https://github.com/n8n-io/werk/releases/latest/download/n8n-Werk-linux-x86_64.AppImage) directly, make it executable, and run it:
+
+```sh
+chmod +x n8n-Werk-linux-x86_64.AppImage
+./n8n-Werk-linux-x86_64.AppImage
+```
+
+n8n Werk keeps itself up to date from then on.
 
 ## Getting started
 
