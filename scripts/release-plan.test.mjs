@@ -567,7 +567,7 @@ test('the immutable migration tag uses its source-equivalent commit after the do
   run('checkout', '-q', '--detach', base);
   writeFileSync(app, 'bridge');
   writeFileSync(join(cwd, 'README.md'), 'updated screenshot');
-  const rewritten = commit('switch updater feed');
+  commit('switch updater feed');
   writeFileSync(app, 'next');
   const head = commit('app change\n\nFollow up on switch updater feed.');
   const {api} = githubFixture(head, cwd);
@@ -593,9 +593,10 @@ test('the immutable migration tag uses its source-equivalent commit after the do
   const plan = await planRelease(lookup, env, cwd);
   assert.equal(plan.version, '0.1.96');
   const {notes} = readPlan(artifact(env, plan));
-  assert(notes.includes(`${rewritten}...${head}`));
+  assert(notes.includes(head));
   assert.match(notes, /app change/);
   assert.doesNotMatch(notes, /switch updater feed/);
+  assert.doesNotMatch(notes, /All changes since|\/compare\//);
   tag.commit.sha = head;
   await assert.rejects(planRelease(lookup, env, cwd), /tag does not match/);
   tag.commit.sha = tagSource;

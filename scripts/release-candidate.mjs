@@ -176,11 +176,9 @@ function automaticNotes(cwd, source, previous, version, base) {
       return `- ${subject} ([${sha.slice(0, 7)}](https://github.com/${repository}/commit/${sha}))`;
     });
 
-  const compare = `[All changes since ${previous.tag}](https://github.com/${repository}/compare/${base}...${source})`;
-
   return changes.length
-    ? `### What's new\n\n${changes.join('\n')}\n\n${compare}`
-    : compare;
+    ? `### What's new\n\n${changes.join('\n')}`
+    : `n8n Werk ${version}.`;
 }
 
 function generatedRelease(cwd, source, previous, base) {
