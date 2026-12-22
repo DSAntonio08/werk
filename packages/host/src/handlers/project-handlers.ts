@@ -290,6 +290,7 @@ export function projectHandlers(ctx: AppContext): ProjectHandlers {
       );
 
       if (store.updateProject(id, requireFolder(input, ctx.env.cloudOnly))) {
+        void ctx.mcp?.closeProject?.(id);
         ctx.threads.invalidateAll(id);
 
         if (!ctx.env.ephemeral) {
@@ -470,6 +471,7 @@ export function projectHandlers(ctx: AppContext): ProjectHandlers {
       ctx.scripts.stopProject(id);
 
       const deletedIds = store.deleteProject(id);
+      void ctx.mcp?.closeProject?.(id);
 
       for (const threadId of deletedIds) {
         ctx.threads.discard(threadId);

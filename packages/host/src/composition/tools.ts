@@ -161,7 +161,10 @@ export function sessionTools(ctx: AppContext): ExtraTools {
       dirs: [],
     };
 
-    // Every session is rebuilt, so they pick up the changed tools with their next message. MCP servers are shared by
+    // Cloud checkouts are not host folders, so repository MCP config is local-only.
+    const mcpProject = ctx.isCloudThread(threadId) ? undefined : project;
+
+    // Every session is rebuilt, so they pick up the changed tools with their next message. Global MCP servers are shared by
     // every project.
     const onChanged = () => ctx.threads.invalidateAll();
 
@@ -203,7 +206,10 @@ export function sessionTools(ctx: AppContext): ExtraTools {
       },
       remote: reviewer
         ? undefined
-        : ctx.mcp.skillsForSession(store.thread(threadId)?.mcpServers),
+        : ctx.mcp.skillsForSession(
+            store.thread(threadId)?.mcpServers,
+            mcpProject,
+          ),
       extraGlobalRoots: () => ctx.skillSources.extraRoots(),
       excludeAppSkills: settings.featureFlag('mods')
         ? undefined
@@ -223,6 +229,7 @@ export function sessionTools(ctx: AppContext): ExtraTools {
         store.thread(threadId)?.mcpServers,
         opts?.noWait ? 0 : undefined,
         follows?.beforeCall,
+        mcpProject,
       ),
       memoryOn(store, projectId) && !reviewer
         ? memoryTools({
@@ -394,7 +401,12 @@ export function sessionTools(ctx: AppContext): ExtraTools {
       headless || env.appTools === false || !ctx.mcpService
         ? {tools: {}}
         : appTools({
-            mcp: mcpAppTool({service: ctx.mcpService, onChanged, follows}),
+            mcp: mcpAppTool({
+              service: ctx.mcpService,
+              project: mcpProject,
+              onChanged,
+              follows,
+            }),
             settings: {host: ctx.settingsHost, threadId},
             worktree: threadWorktreeHost(ctx, threadId),
             // Offering a project change waits on a card, which nobody answers while a bot works through a routine; and a
