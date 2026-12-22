@@ -620,7 +620,9 @@ export function ChangesPage({
             ),
           })),
         ]}
-        onDeleteComment={id => onComments(comments.filter(c => c.id !== id))}
+        commentEdits={review.commentEdits}
+        onEditComment={review.updateComment}
+        onDeleteComment={review.removeComment}
       />
     );
   }
@@ -703,6 +705,8 @@ function FileCard({
   onAddComment,
   onAsk,
   notes,
+  commentEdits,
+  onEditComment,
   onDeleteComment,
 }: {
   onAsk?: (key: string, text: string) => void;
@@ -725,6 +729,8 @@ function FileCard({
   onChangeDraft: (key: string, text: string) => void;
   onCancelDraft: (key: string) => void;
   onAddComment: (key: string, text: string) => void;
+  commentEdits: ReviewApi['commentEdits'];
+  onEditComment: ReviewApi['updateComment'];
   onDeleteComment: (id: string) => void;
 }) {
   const section = useRef<HTMLElement>(null);
@@ -756,7 +762,12 @@ function FileCard({
 
   // Only mount Monaco when the card is near the viewport (or has an active unsaved draft); read-only comments and
   // review findings re-render from props when scrolled back into view.
-  const showDiff = open && hasTextDiff && (near || drafts.length > 0);
+  const showDiff =
+    open &&
+    hasTextDiff &&
+    (near ||
+      drafts.length > 0 ||
+      comments.some(c => commentEdits.get(c.id) !== undefined));
 
   const status = fileStatus(diff);
   const isNew = status === 'new';
@@ -888,6 +899,8 @@ function FileCard({
               onAddComment={onAddComment}
               onAsk={onAsk}
               notes={notes}
+              commentEdits={commentEdits}
+              onEditComment={onEditComment}
               onDeleteComment={onDeleteComment}
             />
           )}
