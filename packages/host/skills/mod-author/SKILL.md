@@ -126,7 +126,7 @@ export default {
   - `registerRailPage({id, title, icon?, badge?, order?, render? | htmlFile? | renderHtml?})`
   - `registerCommand({id, title, subtitle?, icon?, group?, run})`
   - `registerThreadMenu({id, label, icon?, run})`
-  - `setThreadBadge(threadId, {id?, label, icon?, tone?, tooltip?} | null)`
+  - `setThreadBadge(threadId, {id?, label, icon?, tone?, tooltip?} | null)`: on the thread's sidebar row and its board card
   - `setStatusPill(id, {slot, label, detail?, icon?, tone?, rpcMethod?, rpcPayload?} | null)`
   - `setComposerBanner(id, {text, detail?, icon?, tone?, threadId?, action?: {label, rpcMethod, rpcPayload?}} | null)`: a message above the message box, for something that needs the user now. Clear it with `null` once it's dealt with; the button doesn't clear it. The method receives `rpcPayload` with `threadId` and `projectId` added.
 - `ctx.workspace`: `projects()` (id, name, dirs), `threads(projectId?)` (id, title, projectId, branch, running, updatedAt)

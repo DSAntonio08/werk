@@ -3,6 +3,7 @@ export {ModComposerBanner} from './mod-composer-banner';
 export {ModRightSidebar} from './mod-right-sidebar';
 export {ModSlotRenderer} from './mod-slot-renderer';
 export {ModStatusPills} from './mod-status-pills';
+export {ModThreadBadges} from './mod-thread-badges';
 export {ModsTab} from './mods-tab';
 export {useModNotices} from './use-mod-notices';
 export {
