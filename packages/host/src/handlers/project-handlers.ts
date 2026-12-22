@@ -35,6 +35,7 @@ type ProjectHandlers = Pick<
   | 'updateProject'
   | 'deleteProject'
   | 'moveProject'
+  | 'moveThreadToGroup'
   | 'moveWorktreesToGroup'
   | 'workspaceGroupImpact'
   | 'deleteWorkspaceGroup'
@@ -136,7 +137,9 @@ export function projectHandlers(ctx: AppContext): ProjectHandlers {
       t =>
         t.projectId === id &&
         !t.orchestratorGroupId &&
-        Boolean(t.worktreeId && trees.has(t.worktreeId)),
+        (t.worktreeId
+          ? trees.has(t.worktreeId)
+          : t.workspaceGroupId === groupId),
     );
 
     const orchestrator = store.threads.find(
@@ -306,6 +309,13 @@ export function projectHandlers(ctx: AppContext): ProjectHandlers {
       if (store.activeProjectId === id) ctx.broadcastSession(false);
     },
 
+    moveThreadToGroup(id, groupId, threadId) {
+      requireProjects(ctx);
+      if (deleting.has(id)) throw new Error('A project is being deleted.');
+      store.moveThreadToGroup(id, groupId, threadId);
+      ctx.broadcastWorkspace();
+    },
+
     moveWorktreesToGroup(id, groupId, worktreeIds) {
       requireProjects(ctx);
       if (deleting.has(id)) throw new Error('A project is being deleted.');
@@ -412,7 +422,8 @@ export function projectHandlers(ctx: AppContext): ProjectHandlers {
       const name = group.name.toLowerCase();
       if (
         mode &&
-        (name === 'default project' ||
+        (name === 'no project' ||
+          name === 'default project' ||
           groups.some(g => g.id !== group.id && g.name.toLowerCase() === name))
       )
         throw new Error('This project name is already in use.');
