@@ -2582,8 +2582,7 @@ export function App() {
     rememberBot(bot.id);
 
     if (bot.threadId === session?.threadId) {
-      dispatch({type: 'uncover', kind: 'hub'});
-      dispatch({type: 'uncover', kind: 'mod'});
+      dispatch({type: 'leave'});
     }
 
     void host.openThread(bot.threadId);
