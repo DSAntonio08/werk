@@ -852,6 +852,10 @@ function Transcript({
 
   const frozen = Boolean(readOnly || archived);
   const cantSend = Boolean(frozen || (!bot && place.conflicts.active));
+  const selectedModel = settings.models.find(m => m.id === session.modelId);
+  const currentModel = selectedModel
+    ? {id: selectedModel.id, name: selectedModel.name}
+    : undefined;
 
   if (thread?.orchestratorGroupId && !hasItems && !opening) {
     const project = workspace.projects.find(p => p.id === thread.projectId);
@@ -939,6 +943,7 @@ function Transcript({
                   })
           }
           onSwitchModel={frozen || bot ? undefined : onSwitchModel}
+          currentModel={currentModel}
           onRetryMemory={
             session.threadId && !frozen
               ? () => void host.send({type: 'memory.retry'})

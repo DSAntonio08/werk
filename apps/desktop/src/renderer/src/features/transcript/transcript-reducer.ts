@@ -148,8 +148,18 @@ export type Item =
       authFailed?: {offer: boolean; resolved?: boolean};
       /** The turn failed in the place the thread runs (its cloud sandbox), not in the model. */
       sandboxFailed?: boolean;
-      /** The provider applied a safety safeguard (blocked, rerouted, or the model reported a safety limit). */
-      safety?: {kind: 'blocked' | 'rerouted' | 'held-back'; reason?: string};
+      /**
+       * The provider applied a safety safeguard (blocked, rerouted, or the model reported a safety limit). `offer` while
+       * it's still on the latest turn so Switch model / Continue can act on it; `resumed` once continued, derived from
+       * events so it survives reloads; `modelId` records the model that hit the safeguard so switching models is detected.
+       */
+      safety?: {
+        kind: 'blocked' | 'rerouted' | 'held-back';
+        reason?: string;
+        offer?: boolean;
+        resumed?: boolean;
+        modelId?: string;
+      };
       /**
        * The turn failed in the model call. `offer` while it can still be continued: only on the latest turn, while nothing
        * came after it; `resumed` once it was, derived from events, so it survives reloads.
@@ -356,7 +366,8 @@ function isOpenOffer(item: Item): boolean {
       item.resumable ||
       item.contextFull?.offer ||
       item.turnFailed?.offer ||
-      item.authFailed?.offer,
+      item.authFailed?.offer ||
+      item.safety?.offer,
     )
   );
 }
@@ -582,34 +593,35 @@ function closeNoticeOffer(
   item: Item,
   intent?: {kind: string; after?: string},
 ): Item {
-  if (
-    item.kind !== 'notice' ||
-    (!item.resumable &&
-      !item.contextFull?.offer &&
-      !item.turnFailed?.offer &&
-      !item.authFailed?.offer)
-  ) {
-    return item;
-  }
+  if (!isOpenOffer(item) || item.kind !== 'notice') return item;
+
+  const isResume = intent?.kind === 'resume';
+  const resumedFailed = isResume && intent.after === 'failed';
 
   return {
     ...item,
     resumable: false,
     ...(item.resumable &&
-      intent?.kind === 'resume' &&
+      isResume &&
       intent.after !== 'context-full' && {resumed: true}),
     ...(item.contextFull && {contextFull: {offer: false}}),
     ...(item.turnFailed && {
       turnFailed: {
         offer: false,
-        resumed:
-          item.turnFailed.offer &&
-          intent?.kind === 'resume' &&
-          intent.after === 'failed',
+        resumed: item.turnFailed.offer && resumedFailed,
       },
     }),
     ...(item.authFailed && {
       authFailed: {...item.authFailed, offer: false},
+    }),
+    ...(item.safety && {
+      safety: {
+        ...item.safety,
+        offer: false,
+        ...(item.safety.kind !== 'rerouted' && {
+          resumed: Boolean(item.safety.offer) && resumedFailed,
+        }),
+      },
     }),
   };
 }
@@ -934,7 +946,12 @@ function applyEvent(state: Transcript, e: CoreEvent): Transcript {
         id: localId(),
         tone: e.kind === 'blocked' ? 'error' : 'info',
         text: e.message,
-        safety: {kind: e.kind, ...(e.reason ? {reason: e.reason} : {})},
+        safety: {
+          kind: e.kind,
+          ...(e.reason ? {reason: e.reason} : {}),
+          offer: true,
+          ...(state.runtime?.model.id ? {modelId: state.runtime.model.id} : {}),
+        },
       };
 
       const pos = items.length;
