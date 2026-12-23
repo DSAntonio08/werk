@@ -188,6 +188,7 @@ export function PrGroupedTree(
                 }
                 listed={new Set(shown.map(w => w.id))}
                 shared={{...shared, threads: shownThreads}}
+                hideClosedSection
               />
             )}
           </div>

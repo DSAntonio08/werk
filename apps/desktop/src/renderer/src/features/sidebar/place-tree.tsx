@@ -185,6 +185,7 @@ export function PlaceTree({
   onRenaming,
   group,
   listed,
+  hideClosedSection,
 }: {
   shared: PlaceShared;
   placement: Placement;
@@ -211,6 +212,8 @@ export function PlaceTree({
    * the main checkout: what blocks a merge, and the worktrees its branch picker goes to.
    */
   listed?: ReadonlySet<string>;
+  /** Keep finished worktrees inline instead of splitting out a nested Closed section (when the caller already groups by PR state). */
+  hideClosedSection?: boolean;
 }): ReactNode {
   const {project, threads, git, placeOf, openConflicts, openPr} = shared;
   /** Drawn as part of a status group, or a folded No issue: only some places, no new or outside worktrees. */
@@ -232,7 +235,7 @@ export function PlaceTree({
   const foldScope = folderFoldScope(pl, shared.groupId);
   // Without project folders, finished work moves to a Closed section, folded to its one line until opened. Folders
   // keep it in place: there a merge changes only the icon.
-  const separatesClosed = !projectsOn && !inStatus;
+  const separatesClosed = !projectsOn && !inStatus && !hideClosedSection;
   const finishedKey = `${pl}:closed-open`;
   const finishedOpen = folds.has(finishedKey);
 
