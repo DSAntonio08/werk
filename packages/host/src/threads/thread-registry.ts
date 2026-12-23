@@ -42,7 +42,46 @@ import {INITIAL_EVENT_TAIL} from '../views/workspace';
 import {reviewerSession} from './agent-review';
 import {attachmentReader, saveAttachment} from './attachments';
 import {rewindThreadData} from './fork';
-import {changedTurnRuntime, turnRuntime} from './turn-runtime';
+import {changedTurnRuntime, lastTurnRuntime, turnRuntime} from './turn-runtime';
+
+/**
+ * The provider-measured context size and exact history position it covers when reopening a saved thread, or undefined
+ * when the model changed, a resume happened after the last measurement, or no positioned measurement was recorded.
+ */
+export function lastMeasuredContextTokens(
+  events: readonly CoreEvent[],
+  history: readonly {role: string}[],
+  currentModelId?: string,
+): {tokens: number; messages: number} | undefined {
+  if (history.length === 0) return undefined;
+
+  if (
+    currentModelId !== undefined &&
+    lastTurnRuntime(events)?.model.id !== currentModelId
+  ) {
+    return undefined;
+  }
+
+  for (let i = events.length - 1; i >= 0; i--) {
+    const event = events[i]!;
+
+    if (event.type === 'memory.updated' && event.phase === 'resumed') {
+      return undefined;
+    }
+
+    if (event.type === 'turn.finished') {
+      const m = event.measuredContext;
+
+      if (m && m.tokens > 0 && m.messages > 0 && m.messages <= history.length) {
+        return m;
+      }
+
+      return undefined;
+    }
+  }
+
+  return undefined;
+}
 
 /** A thread that has been opened since launch. Its session is created lazily and dropped when settings change. */
 /** How long a running turn's write lease stays valid before another host can take over after a crash. */
@@ -768,6 +807,13 @@ export class ThreadRegistry {
       Boolean(this.deps.ephemeral) &&
       (meta.policy ?? this.deps.settings.policy) === 'read-only';
 
+    const history = [...(await this.ensureHistory(threadId, t))];
+    const initialContextTokens = lastMeasuredContextTokens(
+      t.events,
+      history,
+      harness.modelId,
+    );
+
     t.session = new Session({
       ...harness,
       ...(this.deps.ephemeral && {ephemeral: true}),
@@ -817,7 +863,8 @@ export class ThreadRegistry {
           );
         },
       },
-      history: [...(await this.ensureHistory(threadId, t))],
+      history,
+      ...(initialContextTokens !== undefined && {initialContextTokens}),
       loadThreadHistory: this.threadHistoryReader(),
       firstSeq: Math.max(t.events.at(-1)?.seq ?? -1, t.minNextSeq ?? -1) + 1,
       // Read at each turn: the policy and other app-wide settings change without the session being rebuilt.
