@@ -162,6 +162,8 @@ export type ThreadRunOptions = Pick<
 
 export type ThreadSource = TelemetryEventMap['thread_created']['source'];
 
+export type WorktreeSource = TelemetryEventMap['worktree_created']['source'];
+
 export interface ThreadData {
   history: History;
   events: CoreEvent[];

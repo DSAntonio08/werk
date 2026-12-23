@@ -175,7 +175,7 @@ export interface TelemetryEventMap {
   // Git, worktrees & code review
   worktree_created: {
     kind: 'local' | 'cloud';
-    source: 'user' | 'agent' | 'board';
+    source: 'user' | 'agent' | 'bot' | 'board' | 'import';
   };
   worktree_merged: {
     source: 'user';

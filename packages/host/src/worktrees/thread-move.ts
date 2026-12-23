@@ -5,6 +5,7 @@ import type {WorktreeHost} from '@n8n-werk/core';
 import type {Mount} from '@n8n-werk/sandbox';
 
 import type {AppContext} from '../app-context';
+import {isBotWork} from '../full-access-gate';
 import {type Git} from '../git/git';
 import {projectsEnabled, requireProjects} from '../issues/projects-flag';
 import {sandboxMounts, type StoredWorktree} from '../sources';
@@ -399,12 +400,16 @@ export function threadWorktreeHost(
                 {preferRemoteDefault: true},
               );
 
-          store.addWorktree(proj.id, {
-            id,
-            createdAt: Date.now(),
-            repos,
-            ...(placement === 'cloud' && {placement: 'cloud' as const}),
-          });
+          store.addWorktree(
+            proj.id,
+            {
+              id,
+              createdAt: Date.now(),
+              repos,
+              ...(placement === 'cloud' && {placement: 'cloud' as const}),
+            },
+            isBotWork(ctx, t.id) ? 'bot' : 'agent',
+          );
 
           target = worktree(project(proj.id), id);
         } else if (proposal.worktreeId) {

@@ -1084,14 +1084,18 @@ export function worktreeService(ctx: AppContext) {
 
         const on = repos[0]?.branch ?? branch;
         const name = input.name && input.name !== on ? input.name : undefined;
-        store.addWorktree(projectId, {
-          id,
-          ...(name && {name}),
-          createdAt: Date.now(),
-          repos,
-          ...(placement === 'cloud' && {placement: 'cloud' as const}),
-          ...(input.adopt && {adopted: true}),
-        });
+        store.addWorktree(
+          projectId,
+          {
+            id,
+            ...(name && {name}),
+            createdAt: Date.now(),
+            repos,
+            ...(placement === 'cloud' && {placement: 'cloud' as const}),
+            ...(input.adopt && {adopted: true}),
+          },
+          input.adopt ? 'import' : 'user',
+        );
 
         if (activate) ctx.activate(projectId, null, id, placement);
 
@@ -1160,12 +1164,16 @@ export function worktreeService(ctx: AppContext) {
         for (const path of paths) {
           try {
             const repos = await adoptCheckout(projectId, roots, path, m);
-            store.addWorktree(projectId, {
-              id: randomUUID(),
-              createdAt: Date.now(),
-              repos,
-              adopted: true,
-            });
+            store.addWorktree(
+              projectId,
+              {
+                id: randomUUID(),
+                createdAt: Date.now(),
+                repos,
+                adopted: true,
+              },
+              'import',
+            );
 
             added++;
           } catch (err) {

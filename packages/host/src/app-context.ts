@@ -473,6 +473,12 @@ export class AppContext {
         is_cloud_sandbox: thread.placement === 'cloud',
       });
 
+    store.onWorktreeAdded = (worktree, source) =>
+      this.telemetry.track('worktree_created', {
+        kind: worktree.placement === 'cloud' ? 'cloud' : 'local',
+        source,
+      });
+
     store.onArchived = ids => {
       this.loopEvents.archived(ids);
 

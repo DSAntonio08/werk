@@ -44,6 +44,7 @@ import type {
   ThreadMeta,
   ThreadRunOptions,
   ThreadSource,
+  WorktreeSource,
 } from './workspace/types';
 import {WorkspaceRecords} from './workspace/workspace-records';
 
@@ -54,6 +55,7 @@ export type {
   ThreadData,
   ThreadMeta,
   ThreadRunOptions,
+  WorktreeSource,
 } from './workspace/types';
 
 /**
@@ -73,6 +75,8 @@ export class WorkspaceStore {
   onDeleted?: (threadId: string) => void;
   /** Told of every new thread, however it was made, and what started it. */
   onCreated?: (thread: ThreadMeta, source: ThreadSource) => void;
+  /** Told of every new worktree, however it was made, and what started it. */
+  onWorktreeAdded?: (worktree: StoredWorktree, source: WorktreeSource) => void;
 
   private constructor(
     legacyWorkspace: string | null,
@@ -316,8 +320,13 @@ export class WorkspaceStore {
     return this.file.batch(fn, opts);
   }
 
-  addWorktree(projectId: string, worktree: StoredWorktree): void {
+  addWorktree(
+    projectId: string,
+    worktree: StoredWorktree,
+    source: WorktreeSource = 'user',
+  ): void {
     this.projectRepo.addWorktree(projectId, worktree);
+    this.onWorktreeAdded?.(worktree, source);
   }
 
   updateWorktreeRepos(

@@ -105,6 +105,7 @@ export function threadStarterHost(
       existing,
     }: {branch: string; base: string | null; existing?: boolean},
     placement: 'local' | 'cloud',
+    source: 'agent' | 'bot',
   ) {
     return exclusive(projectId, placement, async () => {
       const m = machineFor(projectId, placement);
@@ -133,12 +134,16 @@ export function threadStarterHost(
             {preferRemoteDefault: true},
           );
 
-      store.addWorktree(projectId, {
-        id,
-        createdAt: Date.now(),
-        repos,
-        ...(placement === 'cloud' && {placement: 'cloud' as const}),
-      });
+      store.addWorktree(
+        projectId,
+        {
+          id,
+          createdAt: Date.now(),
+          repos,
+          ...(placement === 'cloud' && {placement: 'cloud' as const}),
+        },
+        source,
+      );
 
       return {id, repos};
     });
@@ -598,7 +603,12 @@ export function threadStarterHost(
       ctx.runtime(p.projectId, null);
 
       const made = p.newWorktree
-        ? await makeWorktree(p.projectId, p.newWorktree, place.placement)
+        ? await makeWorktree(
+            p.projectId,
+            p.newWorktree,
+            place.placement,
+            isBotWork(ctx, parentId) ? 'bot' : 'agent',
+          )
         : null;
 
       // Made just for this thread and still empty, so it goes again when the thread can't start.

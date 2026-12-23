@@ -311,7 +311,7 @@ async function createBoardWorktree(
       ...(placement === 'cloud' && {placement: 'cloud' as const}),
     };
 
-    ctx.store.addWorktree(project.id, stored);
+    ctx.store.addWorktree(project.id, stored, 'board');
 
     return stored;
   });
