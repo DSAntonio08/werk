@@ -551,6 +551,10 @@ export function PlaceTree({
     const isBoardWorktree =
       boardOn && Boolean(w.boardManaged || own.some(t => Boolean(t.board)));
 
+    const showPrBadge = Boolean(
+      pr && !(projectsOn && merged && pr.state === 'merged'),
+    );
+
     // Linked to an issue, the worktree reads as it: its ID, then its title in place of the name (the branch stays in
     // the tooltip). Until the issue is read, just the ID. Under its issue's heading, the heading says it already.
     const issueId =
@@ -589,9 +593,10 @@ export function PlaceTree({
               }
               shortName={issue?.title}
               alias={alias}
+              hideFinishedIcon={showPrBadge}
               trailing={
                 <>
-                  {pr && !(projectsOn && merged && pr.state === 'merged') && (
+                  {showPrBadge && pr && (
                     <PrMark
                       pr={pr}
                       onOpen={

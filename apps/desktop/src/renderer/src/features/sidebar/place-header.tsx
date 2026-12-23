@@ -109,6 +109,7 @@ export function PlaceHeader({
   shortName,
   alias,
   trailing,
+  hideFinishedIcon = false,
 }: {
   kind: 'local' | 'worktree' | 'cloud' | 'folder';
   /** Where this place runs ('local' or 'cloud'). Defaults from `kind`. */
@@ -176,6 +177,8 @@ export function PlaceHeader({
   alias?: string;
   /** At the row's right end, always in view (hover actions keep their own slot before it): a worktree's PR mark. */
   trailing?: ReactNode;
+  /** Keep the normal place icon instead of a merged/closed PR icon when the trailing PR badge already shows it. */
+  hideFinishedIcon?: boolean;
 }): ReactNode {
   const projectsOn = useFeatureFlag('projects');
   const [draft, setDraft] = useState(name);
@@ -229,11 +232,14 @@ export function PlaceHeader({
   const effectivePlacement: Placement =
     placement ?? (kind === 'cloud' ? 'cloud' : 'local');
 
-  // A closed worktree says why with its icon, so its row stays one quiet line: merged, PR closed, or folder deleted.
-  const Icon = finished
-    ? finished === 'merged'
+  // A closed worktree says why with its icon, unless a trailing PR badge already shows the merged/closed PR icon.
+  const finishedIcon =
+    finished && !(hideFinishedIcon && finished !== 'deleted') ? finished : null;
+
+  const Icon = finishedIcon
+    ? finishedIcon === 'merged'
       ? GitMergeIcon
-      : finished === 'closed'
+      : finishedIcon === 'closed'
         ? GitPullRequestClosedIcon
         : FolderXIcon
     : title
@@ -265,11 +271,11 @@ export function PlaceHeader({
     !!removing || (!renaming && (!!branch || !!activity || jobs.length > 0));
 
   const iconTone =
-    finished === 'merged'
+    finishedIcon === 'merged'
       ? projectsOn
         ? 'text-violet-500'
         : 'text-unread'
-      : finished === 'deleted'
+      : finishedIcon === 'deleted'
         ? 'text-attention-ink'
         : active
           ? 'text-ink'
