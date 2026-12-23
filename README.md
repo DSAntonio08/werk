@@ -72,6 +72,23 @@ chmod +x n8n-Werk-linux-x86_64.AppImage
 
 n8n Werk keeps itself up to date from then on.
 
+#### Ubuntu 24.04 and later
+
+Use the install command above. It asks for `sudo` to add an AppArmor profile that lets n8n Werk start.
+
+If you run the AppImage directly instead, add the profile yourself from the folder that holds it:
+
+```sh
+APP=$(readlink -f n8n-Werk-linux-x86_64.AppImage)
+NAME="n8n-werk-$(printf '%s' "$APP" | cksum | cut -d' ' -f1)"
+case "$APP" in
+  *[\"*?@^{}\[\]]*) echo 'Move the AppImage to a path without "*?@^{}[] characters.' ;;
+  *) printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile %s "%s" flags=(unconfined) {\n  userns,\n}\n' "$NAME" "$APP" \
+      | sudo tee "/etc/apparmor.d/$NAME" >/dev/null &&
+      sudo apparmor_parser -r "/etc/apparmor.d/$NAME" ;;
+esac
+```
+
 ## Getting started
 
 It's very easy to get started with n8n Werk:
