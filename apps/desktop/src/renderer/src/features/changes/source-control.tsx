@@ -636,6 +636,7 @@ export const SourceControl = memo(function SourceControl({
   const pl = place?.placement ?? 'local';
 
   const goTo = (name: string) => {
+    if (project?.botId) return;
     const w = worktrees.find(x => x.name === name);
     if (place && w)
       void host
@@ -684,12 +685,15 @@ export const SourceControl = memo(function SourceControl({
     await checks.reload();
   };
 
-  /** Hands a git job to the agent, in a new thread in Local. */
+  /** Hands a git job to the agent, in a new thread in Local (or the bot's own conversation). */
   const askAgent = async (text: string) => {
     if (!local) return;
 
     try {
-      await host.newThread(local.projectId, undefined, pl);
+      if (!project?.botId) {
+        await host.newThread(local.projectId, undefined, pl);
+      }
+
       await host.sendMessage({text, attachments: []});
     } catch (err) {
       setActionNotice({error: ipcErrorMessage(err)});

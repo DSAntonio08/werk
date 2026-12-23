@@ -882,10 +882,17 @@ export function App() {
   const groupPage = projectsOn ? rawGroupPage : null;
 
   useEffect(() => {
-    if (!projectsOn && thread?.orchestratorGroupId && currentProject) {
-      void host.newThread(currentProject.id);
+    if (
+      !projectsOn &&
+      thread?.orchestratorGroupId &&
+      currentProject &&
+      !botProjectIds.has(currentProject.id)
+    ) {
+      void host
+        .newThread(currentProject.id)
+        .catch((err: unknown) => console.error(err));
     }
-  }, [projectsOn, thread?.orchestratorGroupId, currentProject]);
+  }, [projectsOn, thread?.orchestratorGroupId, currentProject, botProjectIds]);
 
   const overviewGroup = useWorkspaceGroup(
     groupPage ? currentProject : undefined,
@@ -2546,7 +2553,10 @@ export function App() {
   const modPanelAllowed = showingMods && Boolean(selectedMod);
 
   function askLoopAboutMod(prompt: string) {
-    const targetProjectId = project?.id ?? listedWorkspace.projects[0]?.id;
+    const targetProjectId =
+      (project && !botProjectIds.has(project.id) ? project.id : undefined) ??
+      listedWorkspace.projects[0]?.id;
+
     if (!targetProjectId) return;
     dispatch({type: 'uncover', kind: 'rail'});
     void host
@@ -3100,12 +3110,18 @@ export function App() {
       if (showingTab && activeTabId) {
         if (!isPinned(activeTabId)) closeStripTab(activeTabId);
       } else if (shownPage) shownPage.close();
-      else if (!split && showingStrip && session.threadId && project)
+      else if (
+        !split &&
+        showingStrip &&
+        session.threadId &&
+        project &&
+        !botProjectIds.has(project.id)
+      )
         newThread();
     },
     // Cmd+N starts a new thread in the open one's project, on its branch or worktree, from wherever the user is.
     newThread: () => {
-      if (project) newThread();
+      if (listedWorkspace.projects.length > 0) newThread();
     },
     // Cmd+T opens the new-artefact tab, from the chat or any other tab.
     newTab: () => {
@@ -3568,8 +3584,9 @@ export function App() {
       projects: workspace?.projects.filter(p => !botProjectIds.has(p.id)),
       currentProjectId: project?.id ?? null,
       switchProject: id => {
+        if (botProjectIds.has(id)) return;
         toThread();
-        void host.newThread(id);
+        void host.newThread(id).catch((err: unknown) => console.error(err));
       },
       files: explorerKey
         ? {
@@ -3619,7 +3636,7 @@ export function App() {
           ? step => keys.current.cycleTab(step)
           : undefined,
       newThread:
-        project && !botProjectIds.has(project.id)
+        listedWorkspace.projects.length > 0
           ? () => {
               toThread();
               newThread();
@@ -4358,7 +4375,15 @@ export function App() {
       }
 
       toThread();
-      const targetId = projectId ?? project?.id;
+      const targetId =
+        projectId ??
+        (project && !botProjectIds.has(project.id)
+          ? project.id
+          : listedWorkspace.projects[0]?.id);
+
+      if (targetId && botProjectIds.has(targetId)) {
+        throw new Error('A bot has just the one conversation.');
+      }
 
       if (targetId) {
         await host.newThread(targetId);
@@ -4528,6 +4553,10 @@ export function App() {
       requestManageWorktrees(targetId);
     },
     switchProject: async projectId => {
+      if (botProjectIds.has(projectId)) {
+        throw new Error('A bot has just the one conversation.');
+      }
+
       toThread();
       await host.newThread(projectId);
     },
@@ -5787,7 +5816,7 @@ export function App() {
       dispatch({type: 'uncover', kind}),
     openPage,
     closePage,
-    newThread: project ? newThread : undefined,
+    newThread: listedWorkspace.projects.length > 0 ? newThread : undefined,
     showFiles: () => showFiles(),
     openModPanel,
     showTab: setActiveTabId,
@@ -6839,11 +6868,14 @@ export function App() {
               projects={listedWorkspace.projects}
               currentProjectId={project?.id ?? null}
               onSwitchProject={id => {
+                if (botProjectIds.has(id)) return;
                 toThread();
-                void host.newThread(id);
+                void host
+                  .newThread(id)
+                  .catch((err: unknown) => console.error(err));
               }}
               places={
-                project
+                project && !botProjectIds.has(project.id)
                   ? quickOpenPlaces(
                       project.worktrees,
                       checkoutGit?.git ? checkoutGit.branch : null,
@@ -6852,13 +6884,13 @@ export function App() {
               }
               currentWorktreeId={placeWorktreeId}
               onSwitchPlace={worktreeId => {
-                if (!project) return;
+                if (!project || botProjectIds.has(project.id)) return;
                 toThread();
                 void returnToPlace(workspace.threads, {
                   projectId: project.id,
                   worktreeId,
                   placement: 'local',
-                });
+                }).catch((err: unknown) => console.error(err));
               }}
               onOpen={path => {
                 toThread();
