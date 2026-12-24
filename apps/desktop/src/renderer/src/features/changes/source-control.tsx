@@ -59,9 +59,15 @@ import {
 import {Tooltip, TooltipContent, TooltipTrigger} from '@/components/ui/tooltip';
 import {VirtualRows} from '@/components/virtual-rows';
 import {useArtifacts} from '@/features/artifacts/context';
+import {fileTabId} from '@/features/artifacts/file-tabs';
 import {useChecks} from '@/features/checks/use-checks';
 import {ModMenuItems, useModUiContext} from '@/features/mods';
-import {type Edge, SplitContextSubmenu, WithSplitMenu} from '@/features/panes';
+import {
+  type Edge,
+  SplitContextSubmenu,
+  usePaneDrag,
+  WithSplitMenu,
+} from '@/features/panes';
 import {
   BranchPicker,
   GitNotice,
@@ -257,6 +263,7 @@ export const SourceControl = memo(function SourceControl({
     base?: string,
     newTab?: boolean,
     split?: Edge,
+    pane?: string,
   ) => void;
   onViewAll: () => void;
   /** Opens the branch's review against the picked base; null leaves it automatic, as here. */
@@ -473,21 +480,21 @@ export const SourceControl = memo(function SourceControl({
   const {canSplit} = useArtifacts();
 
   const openUnstaged = useCallback(
-    (path: string, newTab?: boolean, split?: Edge) =>
-      onOpenFile(path, 'unstaged', undefined, newTab, split),
+    (path: string, newTab?: boolean, split?: Edge, pane?: string) =>
+      onOpenFile(path, 'unstaged', undefined, newTab, split, pane),
     [onOpenFile],
   );
 
   const openStaged = useCallback(
-    (path: string, newTab?: boolean, split?: Edge) =>
-      onOpenFile(path, 'staged', undefined, newTab, split),
+    (path: string, newTab?: boolean, split?: Edge, pane?: string) =>
+      onOpenFile(path, 'staged', undefined, newTab, split, pane),
     [onOpenFile],
   );
 
   const logBase = log?.base ?? undefined;
   const openBranch = useCallback(
-    (path: string, newTab?: boolean, split?: Edge) =>
-      onOpenFile(path, 'branch', logBase, newTab, split),
+    (path: string, newTab?: boolean, split?: Edge, pane?: string) =>
+      onOpenFile(path, 'branch', logBase, newTab, split, pane),
     [onOpenFile, logBase],
   );
 
@@ -930,6 +937,7 @@ export const SourceControl = memo(function SourceControl({
           indented={grouped}
           seen={seen}
           notes={notes}
+          tabId={fileTabId(path, 'unstaged')}
           onSelect={openUnstaged}
           onStage={cloud ? undefined : stageOne}
           onDiscard={discardOne}
@@ -971,6 +979,7 @@ export const SourceControl = memo(function SourceControl({
           indented={grouped}
           badge={partial ? 'partly' : undefined}
           badgeTitle="It has changes that aren't staged too"
+          tabId={fileTabId(path, 'staged')}
           onSelect={openStaged}
           onUnstage={unstageOne}
           stageDisabled={busy}
@@ -999,13 +1008,14 @@ export const SourceControl = memo(function SourceControl({
               showLineCounts={showLineCounts}
               showDir={showDir}
               indented={grouped}
+              tabId={fileTabId(path, 'branch', logBase)}
               onSelect={openBranch}
             />
           </div>
         </WithSplitMenu>
       );
     },
-    [showLineCounts, showDir, grouped, openBranch, canSplit],
+    [showLineCounts, showDir, grouped, openBranch, logBase, canSplit],
   );
 
   const tabs = [
@@ -2060,6 +2070,7 @@ const FolderRow = memo(function FolderRow({dir}: {dir: string}) {
 });
 
 const FileRow = memo(function FileRow({
+  tabId,
   path,
   status,
   additions,
@@ -2079,6 +2090,7 @@ const FileRow = memo(function FileRow({
   discardDisabled = false,
 }: {
   path: string;
+  tabId: string;
   status: FileStatus | undefined;
   additions?: number;
   deletions?: number;
@@ -2089,7 +2101,12 @@ const FileRow = memo(function FileRow({
   notes?: number;
   badge?: string;
   badgeTitle?: string;
-  onSelect: (path: string, newTab?: boolean) => void;
+  onSelect: (
+    path: string,
+    newTab?: boolean,
+    split?: Edge,
+    pane?: string,
+  ) => void;
   onStage?: (path: string) => void;
   onUnstage?: (path: string) => void;
   onDiscard?: (path: string) => void;
@@ -2097,6 +2114,10 @@ const FileRow = memo(function FileRow({
   discardDisabled?: boolean;
 }) {
   const {name, dir} = splitPath(path);
+  const drag = usePaneDrag();
+  // Virtualization can remove the source button before it receives dragend.
+  const cancelDrag = useRef<(() => void) | undefined>(undefined);
+  useEffect(() => () => cancelDrag.current?.(), [tabId]);
   const hasActions = Boolean(onStage || onUnstage || onDiscard);
 
   return (
@@ -2112,6 +2133,14 @@ const FileRow = memo(function FileRow({
     >
       <button
         type="button"
+        draggable={Boolean(drag)}
+        onDragStart={e => {
+          cancelDrag.current = drag?.start(
+            {id: tabId, open: (pane, edge) => onSelect(path, true, edge, pane)},
+            e,
+          );
+        }}
+        onDragEnd={() => cancelDrag.current?.()}
         onPointerEnter={preloadDiffViewer}
         onClick={e => onSelect(path, e.metaKey || e.ctrlKey)}
         onContextMenu={e => {

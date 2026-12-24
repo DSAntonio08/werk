@@ -165,6 +165,7 @@ import {
   type Edge,
   keptFront,
   paneBodyStyle,
+  PaneDragProvider,
   PaneFrames,
   type ShownPane,
   type TabDrag,
@@ -2168,6 +2169,7 @@ export function App() {
     [runInTerminal],
   );
 
+  const {focus: focusedPane, putIn} = panes;
   const onOpenDiffFile = useCallback(
     (
       path: string,
@@ -2175,17 +2177,40 @@ export function App() {
       base?: string,
       newTab?: boolean,
       split?: Edge,
+      targetPane?: string,
     ) => {
+      const pane = targetPane ?? focusedPane;
       const id = openFileTab(path, {
-        ...(newTab || split ? {} : {from: 'tree', keep: isFileTabDirty}),
+        from: newTab || split ? undefined : 'tree',
+        keep: isFileTabDirty,
+        inPane: tab => paneOfTab.current(tab.id)?.id === pane,
         diff: stage,
         base,
       });
 
-      if (split) openInSplit(id, split);
-      else setActiveTabId(id);
+      if (split) openInSplit(id, split, pane);
+      else {
+        // A click activates an existing diff where it lives. Only a drop moves it.
+        if (
+          explorerKey &&
+          (targetPane !== undefined || !paneOfTab.current(id))
+        ) {
+          putIn(id, {key: explorerKey, pane});
+        }
+
+        setActiveTabId(id);
+      }
     },
-    [setActiveTabId, openFileTab, openInSplit, isFileTabDirty],
+    [
+      focusedPane,
+      setActiveTabId,
+      openFileTab,
+      openInSplit,
+      isFileTabDirty,
+      paneOfTab,
+      explorerKey,
+      putIn,
+    ],
   );
 
   const onViewAllChanges = useCallback(() => {
@@ -6919,7 +6944,9 @@ export function App() {
     <ModUiContext.Provider value={modUiValue}>
       <McpIconsContext.Provider value={mcpIcons}>
         <Navigation params={navigation} historyRef={navHistoryRef}>
-          {shell}
+          <PaneDragProvider enabled={stripsShown && !isMobile}>
+            {shell}
+          </PaneDragProvider>
         </Navigation>
       </McpIconsContext.Provider>
     </ModUiContext.Provider>
