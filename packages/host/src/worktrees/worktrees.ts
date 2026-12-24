@@ -716,6 +716,9 @@ export async function mergeWorktrees(
     // Uncommitted work in the main checkout travels with it to the other branch and back.
     const moving = here !== target;
     const mainDirty = moving && (await g.changedFiles(r.repoRoot)).length > 0;
+    const before =
+      here ?? (await g.git(r.repoRoot, ['rev-parse', 'HEAD'])).trim();
+
     const sha = mainDirty
       ? await g.stash(
           r.repoRoot,
@@ -730,7 +733,14 @@ export async function mergeWorktrees(
       throw err;
     }
 
-    const conflicts = await g.integrate(r.repoRoot, r.branch, 'merge');
+    let conflicts: string[];
+
+    try {
+      conflicts = await g.integrate(r.repoRoot, r.branch, 'merge');
+    } catch (err) {
+      if (moving) await switchBack(r.repoRoot, before, target, sha, err, g);
+      throw err;
+    }
 
     if (conflicts.length) {
       report.conflicts.push(...conflicts.map(f => `${name(r.repoRoot)}/${f}`));
@@ -746,6 +756,44 @@ export async function mergeWorktrees(
   }
 
   return report;
+}
+
+/**
+ * After a merge into `target` failed with `err`, returns the main checkout to the branch or commit it was on, with its
+ * uncommitted work. When that can't be done, throws `err` again with where the checkout and the work are now.
+ */
+async function switchBack(
+  repoRoot: string,
+  before: string,
+  target: string,
+  sha: string | null,
+  err: unknown,
+  g: Git,
+): Promise<void> {
+  const failed = (left: string) =>
+    new Error(
+      `${err instanceof Error ? err.message : String(err)}\n\n${left}`,
+      {
+        cause: err,
+      },
+    );
+
+  try {
+    await g.checkout(repoRoot, before);
+  } catch {
+    throw failed(
+      `Local is still on ${target}, because ${before} couldn't be checked out again.${sha ? ' Your uncommitted work is in the stash list (git stash list).' : ''}`,
+    );
+  }
+
+  if (!sha) return;
+
+  if (!(await g.stashApply(repoRoot, sha)))
+    throw failed(
+      "Your uncommitted work couldn't be put back, so it was kept in the stash list (git stash list).",
+    );
+
+  await g.stashDrop(repoRoot, sha);
 }
 
 /**

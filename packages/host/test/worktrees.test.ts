@@ -754,3 +754,73 @@ test('syncWorktrees and mergeWorktrees fail with a clear message when a rebase i
     /has 1 conflicted file. Resolve them or abort the rebase first./,
   );
 });
+
+/** A worktree ready to merge into `main`, which has moved on, and a hook that refuses the merge commit. */
+async function refusedMerge() {
+  const {root, dir} = repo();
+  const [r] = await createWorktrees([root], dir('refused'), 'feat');
+  commit(r!.path, 'feat.txt', 'feature\n');
+  commit(root, 'main.txt', 'moved on\n');
+  writeFileSync(
+    path.join(root, '.git', 'hooks', 'pre-merge-commit'),
+    '#!/bin/sh\necho lint failed >&2\nexit 1\n',
+    {mode: 0o755},
+  );
+
+  return {root, r: r!};
+}
+
+test('a merge that fails without conflicts puts the branch and uncommitted work back', async () => {
+  const {root, r} = await refusedMerge();
+  sh(root, 'checkout', '-qb', 'other');
+  writeFileSync(path.join(root, 'a.txt'), 'uncommitted\n');
+  writeFileSync(path.join(root, 'new.txt'), 'untracked\n');
+
+  await assert.rejects(
+    mergeWorktrees([r], {commit: false, switchMain: true}),
+    /lint failed/,
+  );
+
+  assert.equal(await currentBranch(root), 'other');
+  assert.equal(readFileSync(path.join(root, 'a.txt'), 'utf8'), 'uncommitted\n');
+  assert.equal(readFileSync(path.join(root, 'new.txt'), 'utf8'), 'untracked\n');
+  assert.equal(sh(root, 'stash', 'list'), '');
+});
+
+test('a merge that fails from a detached HEAD goes back to the same commit', async () => {
+  const {root, r} = await refusedMerge();
+  const before = sh(root, 'rev-parse', 'HEAD~1');
+  sh(root, 'checkout', '-q', '--detach', before);
+  writeFileSync(path.join(root, 'a.txt'), 'uncommitted\n');
+
+  await assert.rejects(
+    mergeWorktrees([r], {commit: false, switchMain: true}),
+    /lint failed/,
+  );
+
+  assert.equal(await currentBranch(root), null);
+  assert.equal(sh(root, 'rev-parse', 'HEAD'), before);
+  assert.equal(readFileSync(path.join(root, 'a.txt'), 'utf8'), 'uncommitted\n');
+});
+
+test("a failed merge says where uncommitted work is when it can't be put back", async () => {
+  const {root, r} = await refusedMerge();
+  sh(root, 'checkout', '-qb', 'other');
+  writeFileSync(path.join(root, 'a.txt'), 'uncommitted\n');
+
+  // The hook also leaves a file in the way of going back to `other`, which has its own version of it.
+  commit(root, 'blocker.txt', 'on other\n');
+  writeFileSync(path.join(root, 'a.txt'), 'uncommitted again\n');
+  writeFileSync(
+    path.join(root, '.git', 'hooks', 'pre-merge-commit'),
+    '#!/bin/sh\necho in the way > blocker.txt\necho lint failed >&2\nexit 1\n',
+    {mode: 0o755},
+  );
+
+  await assert.rejects(
+    mergeWorktrees([r], {commit: false, switchMain: true}),
+    /lint failed[\s\S]*git stash list/,
+  );
+
+  assert.match(sh(root, 'stash', 'list'), /merging feat into main/);
+});
