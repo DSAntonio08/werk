@@ -1827,6 +1827,8 @@ export function App() {
     toggleTerminal(): void;
     close(): void;
     newThread(): void;
+    newSubThread(): void;
+    archiveThread(): void;
     newTab(): void;
     split(edge: 'right' | 'bottom'): void;
     settings(): void;
@@ -1840,6 +1842,8 @@ export function App() {
     toggleTerminal: () => {},
     close: () => {},
     newThread: () => {},
+    newSubThread: () => {},
+    archiveThread: () => {},
     newTab: () => {},
     split: () => {},
     settings: () => {},
@@ -1862,6 +1866,8 @@ export function App() {
     },
     onPanelKey: action => keys.current.panel(action),
     onNewKey: () => keys.current.newThread(),
+    onNewSubThreadKey: () => keys.current.newSubThread(),
+    onArchiveThreadKey: () => keys.current.archiveThread(),
     onNewTabKey: () => {
       flushSync(followFrame);
       keys.current.newTab();
@@ -3172,6 +3178,43 @@ export function App() {
     newThread: () => {
       if (listedWorkspace.projects.length > 0) newThread();
     },
+    // Cmd+Shift+N starts a sub-thread under the open thread when it can take one.
+    newSubThread: () => {
+      if (
+        !thread ||
+        thread.startedBy ||
+        thread.archivedAt ||
+        thread.privateTo ||
+        openBotOf
+      )
+        return;
+      dispatch({type: 'to-thread'});
+      void host
+        .newThread(
+          thread.projectId,
+          thread.worktreeId,
+          thread.placement ?? 'local',
+          thread.id,
+        )
+        .catch(err =>
+          showNotice({
+            tone: 'error',
+            title: "Couldn't open the sub-thread",
+            lines: [ipcErrorMessage(err)],
+          }),
+        );
+    },
+    // Cmd+Shift+A archives the open thread (with an Undo toast).
+    archiveThread: () => {
+      if (
+        !thread ||
+        thread.archivedAt ||
+        openBotOf ||
+        botProjectIds.has(thread.projectId)
+      )
+        return;
+      void archiveThreads([thread.id]);
+    },
     // Cmd+T opens the new-artefact tab, from the chat or any other tab.
     newTab: () => {
       if (!showingStrip) return;
@@ -3682,6 +3725,21 @@ export function App() {
               toThread();
               newThread();
             }
+          : undefined,
+      newSubThread:
+        thread &&
+        !thread.startedBy &&
+        !thread.archivedAt &&
+        !thread.privateTo &&
+        !openBotOf
+          ? () => keys.current.newSubThread()
+          : undefined,
+      archiveThread:
+        thread &&
+        !thread.archivedAt &&
+        !openBotOf &&
+        !botProjectIds.has(thread.projectId)
+          ? () => keys.current.archiveThread()
           : undefined,
       nextNeedy: needy.next ? openNextNeedy : undefined,
       newWorktree:
