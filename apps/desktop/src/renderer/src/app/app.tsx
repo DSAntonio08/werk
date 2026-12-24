@@ -1044,7 +1044,7 @@ export function App() {
       !!currentProject &&
       (placeWorktreeId === null ||
         (placement === 'local' && hasLocalWorktrees)),
-    `${currentProject?.worktrees.map(w => w.id).join()}|${transcript.running}`,
+    `${currentProject?.worktrees.map(w => w.id).join()}|${transcript.running}|${where.gitThreads.filter(t => t.status !== 'idle').length}`,
   );
 
   // Source Control and Ports only appear in workspaces that have git.
