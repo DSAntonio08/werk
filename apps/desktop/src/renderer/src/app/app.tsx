@@ -6593,10 +6593,23 @@ export function App() {
                       void host.openBoard(p.id);
                     }}
                     onEditProject={openProject}
-                    onTodos={openTodos}
-                    onMemory={openMemory}
-                    onScratchpad={openScratchpad}
-                    onSettings={() => openSettings()}
+                    // A rail button closes its page when the rail marks it as the page in front.
+                    onTodos={() =>
+                      railView.kind === 'todos' ? closeRail() : openTodos()
+                    }
+                    onMemory={() =>
+                      railView.kind === 'memory' ? closeRail() : openMemory()
+                    }
+                    onScratchpad={() =>
+                      railView.kind === 'scratchpad'
+                        ? closeRail()
+                        : openScratchpad()
+                    }
+                    onSettings={() =>
+                      railView.kind === 'settings'
+                        ? closeRail()
+                        : openSettings()
+                    }
                     onAccountSettings={() => openSettings('cloud')}
                     onOpenModRail={openModRail}
                   />
