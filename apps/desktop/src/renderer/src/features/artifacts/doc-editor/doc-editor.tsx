@@ -3,7 +3,7 @@ import Placeholder from '@tiptap/extension-placeholder';
 import {TableKit} from '@tiptap/extension-table';
 import TaskItem from '@tiptap/extension-task-item';
 import TaskList from '@tiptap/extension-task-list';
-import {EditorContent, useEditor} from '@tiptap/react';
+import {EditorContent, type JSONContent, useEditor} from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import {ImageIcon, UploadIcon} from 'lucide-react';
 import {useCallback, useEffect, useMemo, useRef, useState} from 'react';
@@ -34,7 +34,8 @@ import {
   SuperscriptMark,
   WorkspaceImageNode,
 } from './extensions';
-import {parseMarkdownToDoc, serializeDocToMarkdown} from './markdown-codec';
+import {parseMarkdownToDoc} from './markdown-codec';
+import {trackMarkdownSource} from './markdown-source';
 import {OutlineMinimap} from './outline-minimap';
 import {SlashMenu, type SlashState} from './slash-menu';
 
@@ -103,6 +104,9 @@ export function DocEditor({
   const containerRef = useRef<HTMLDivElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const lastEmitted = useRef(value);
+  // The Markdown last loaded into the editor, and what writes edits of it back; made on the first edit.
+  const loaded = useRef(value);
+  const toMarkdown = useRef<((doc: JSONContent) => string) | null>(null);
   const suppressUpdate = useRef(false);
 
   const [slash, setSlash] = useState<SlashState | null>(null);
@@ -250,7 +254,13 @@ export function DocEditor({
     },
     onUpdate: ({editor: ed}) => {
       if (suppressUpdate.current) return;
-      const md = serializeDocToMarkdown(ed.getJSON());
+
+      toMarkdown.current ??= trackMarkdownSource(
+        loaded.current,
+        doc => ed.schema.nodeFromJSON(doc).toJSON() as JSONContent,
+      );
+
+      const md = toMarkdown.current(ed.getJSON());
 
       if (md !== lastEmitted.current) {
         lastEmitted.current = md;
@@ -264,6 +274,8 @@ export function DocEditor({
     if (!editor) return;
     if (value === lastEmitted.current) return;
     lastEmitted.current = value;
+    loaded.current = value;
+    toMarkdown.current = null;
     suppressUpdate.current = true;
     editor.commands.setContent(parseMarkdownToDoc(value), {emitUpdate: false});
     suppressUpdate.current = false;

@@ -437,8 +437,20 @@ function buildListNodes(entries: ListEntry[]): JSONContent[] {
   return root;
 }
 
-/** Parse a Markdown document into Tiptap JSONContent, preserving frontmatter, HTML comments, raw HTML, and GFM tables. */
-export function parseMarkdownToDoc(markdown: string): JSONContent {
+/** Where a piece of Markdown starts: its line, and the index of the first block it became (a mixed list becomes several). */
+export interface BlockStart {
+  line: number;
+  block: number;
+}
+
+/**
+ * Parse a Markdown document into Tiptap JSONContent, preserving frontmatter, HTML comments, raw HTML, and GFM tables.
+ * `starts`, when given, is filled with where each block came from.
+ */
+export function parseMarkdownToDoc(
+  markdown: string,
+  starts: BlockStart[] = [],
+): JSONContent {
   const normalized = markdown.replace(/\r\n/g, '\n');
   const lines = normalized.split('\n');
   const content: JSONContent[] = [];
@@ -457,6 +469,7 @@ export function parseMarkdownToDoc(markdown: string): JSONContent {
 
     if (end > 0) {
       const yaml = lines.slice(1, end).join('\n');
+      starts.push({line: 0, block: 0});
       content.push({type: 'frontmatter', attrs: {content: yaml}});
       i = end + 1;
     }
@@ -470,6 +483,8 @@ export function parseMarkdownToDoc(markdown: string): JSONContent {
       i++;
       continue;
     }
+
+    starts.push({line: i, block: content.length});
 
     // Fenced code block
     const fence = /^(`{3,}|~{3,})([\w+-]*)/.exec(trimmed);
@@ -840,7 +855,7 @@ function serializeTable(node: JSONContent): string {
   return [header, sep, ...body].join('\n');
 }
 
-function serializeBlock(node: JSONContent): string {
+export function serializeBlock(node: JSONContent): string {
   switch (node.type) {
     case 'frontmatter': {
       const yaml = String(node.attrs?.content ?? '');
