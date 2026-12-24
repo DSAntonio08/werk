@@ -92,7 +92,6 @@ export function WindowBar({
   children?: ReactNode;
 }) {
   const history = useContext(History);
-
   const need =
     !panelOpen && onTogglePanel && panelNeed?.count ? panelNeed : null;
 

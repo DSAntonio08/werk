@@ -74,7 +74,7 @@ export async function worktreesAtRisk(
         const {stdout} = await run(
           'git',
           ['-C', path, 'status', '--porcelain', '--branch'],
-          {timeout: 15_000, maxBuffer: 64 * 1024 * 1024},
+          {timeout: 15_000, maxBuffer: 64 * 1024 * 1024, windowsHide: true},
         );
 
         const [head = '', ...files] = stdout.trimEnd().split('\n');
@@ -114,7 +114,13 @@ function unregisterWorktree(path: string): void {
     );
 
     // Only the entry that points back here; anything else belongs to another worktree.
-    if (realpathSync(back) !== realpathSync(dotGit)) return;
+    const norm = (p: string) => {
+      const r = realpathSync.native(p);
+
+      return process.platform === 'win32' ? r.toLowerCase() : r;
+    };
+
+    if (norm(back) !== norm(dotGit)) return;
     rmSync(admin, {recursive: true, force: true});
   } catch {
     // Its repository is gone or unreadable; `git worktree prune` there clears it later.

@@ -14,9 +14,116 @@ import {test} from 'node:test';
 
 import {
   assertSupportedCluster,
+  classifyPostgresDataDir,
   clearStalePid,
+  commandMatchesDataDir,
+  isPostgresCommand,
   startEmbeddedPostgres,
 } from '../src/data/pg/local-pg.ts';
+
+test('isPostgresCommand handles NUL-delimited Linux /proc cmdline argv[0]', () => {
+  assert.equal(
+    isPostgresCommand(
+      ['/usr/lib/postgresql/17/bin/postgres', '-D', '/tmp/pg'].join('\0'),
+    ),
+    true,
+  );
+
+  assert.equal(
+    isPostgresCommand(['/usr/bin/python3', '-c', 'postgres'].join('\0')),
+    false,
+  );
+
+  assert.equal(
+    isPostgresCommand('"C:\\Program Files\\n8n Werk\\postgres.exe" -D C:\\pg'),
+    true,
+  );
+});
+
+test('commandMatchesDataDir matches exact -D/--pgdata argument and rejects prefix collisions', () => {
+  assert.equal(
+    commandMatchesDataDir(
+      '"C:\\Program Files\\n8n Werk\\postgres.exe" -D "C:\\data\\pg" -p 5432',
+      'C:\\data\\pg',
+      'C:\\data\\pg',
+    ),
+    true,
+  );
+
+  assert.equal(
+    commandMatchesDataDir(
+      '"C:\\Program Files\\n8n Werk\\postgres.exe" -D "C:\\data\\pg-backup" -p 5432',
+      'C:\\data\\pg',
+      'C:\\data\\pg',
+    ),
+    false,
+  );
+
+  assert.equal(
+    commandMatchesDataDir(
+      ['postgres', '--pgdata=/tmp/pg-data', '-p', '5432'].join('\0'),
+      '/tmp/pg-data',
+      '/tmp/pg-data',
+    ),
+    true,
+  );
+
+  // Unquoted POSIX ps output without exact boundaries or liveCwd returns unknown (preserves lock).
+  assert.equal(
+    classifyPostgresDataDir(
+      '/Applications/n8n Werk.app/postgres -D /tmp/My Database - backup -p 5432',
+      '/tmp/My Database',
+      '/tmp/My Database',
+    ),
+    'unknown',
+  );
+
+  // Kernel-verified liveCwd distinguishes spaces + dashes unambiguously on macOS.
+  assert.equal(
+    classifyPostgresDataDir(
+      '/Applications/n8n Werk.app/postgres -D /tmp/My Database -p 5432',
+      '/tmp/My Database',
+      '/tmp/My Database',
+      '/tmp/My Database',
+    ),
+    'match',
+  );
+
+  assert.equal(
+    classifyPostgresDataDir(
+      '/Applications/n8n Werk.app/postgres -D /tmp/My Database - backup -p 5432',
+      '/tmp/My Database',
+      '/tmp/My Database',
+      '/tmp/My Database - backup',
+    ),
+    'other',
+  );
+
+  // Linux /proc/<pid>/cmdline NUL-delimited argv preserves exact boundaries.
+  assert.equal(
+    classifyPostgresDataDir(
+      [
+        '/usr/bin/postgres',
+        '-D',
+        '/tmp/My Database - backup',
+        '-p',
+        '5432',
+      ].join('\0'),
+      '/tmp/My Database',
+      '/tmp/My Database',
+    ),
+    'other',
+  );
+
+  assert.equal(
+    classifyPostgresDataDir(
+      '/usr/bin/postgres',
+      '/Users/alice/Library/Application Support/n8n Werk/pg',
+      '/Users/alice/Library/Application Support/n8n Werk/pg',
+    ),
+    'unknown',
+  );
+});
 
 test('assertSupportedCluster refuses an old PGlite (Postgres 18) folder with upgrade steps', () => {
   const dir = mkdtempSync(join(tmpdir(), 'n8n-loop-pg-old-'));
@@ -137,4 +244,24 @@ test('startEmbeddedPostgres stops an orphaned postgres holding the same database
     await second?.stop().catch(() => {});
     rmSync(dir, {recursive: true, force: true});
   }
+});
+
+test('classifyPostgresDataDir matches unquoted Windows drive command lines', () => {
+  assert.equal(
+    classifyPostgresDataDir(
+      'C:\\data\\pg\\bin\\postgres.exe -D C:\\data\\pg\\db',
+      'C:\\data\\pg\\db',
+      'C:\\data\\pg\\db',
+    ),
+    'match',
+  );
+
+  assert.equal(
+    classifyPostgresDataDir(
+      'C:\\data\\pg\\bin\\postgres.exe -D C:\\other\\db',
+      'C:\\data\\pg\\db',
+      'C:\\data\\pg\\db',
+    ),
+    'other',
+  );
 });
