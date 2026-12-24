@@ -61,6 +61,7 @@ import type {
   ModCommandDef,
   ModComposerBannerInput,
   ModDeliverMessage,
+  ModDraftThreadInput,
   ModPanelDef,
   ModProjectInfo,
   ModRailPageDef,
@@ -134,6 +135,7 @@ export interface ModManagerDeps {
     input: ModSaveAttachmentInput,
   ): Promise<Attachment>;
   workspaceDirs(threadId: string): ModWorkspaceDir[];
+  draftThread(input: ModDraftThreadInput, modName: string): void;
   /** Shorter waits for tests. */
   timeouts?: {renderMs?: number; actionMs?: number};
 }
@@ -172,6 +174,8 @@ interface ActiveMod {
   statusPills: Map<string, ModStatusPillInput>;
   composerBanners: Map<string, ModComposerBannerInput>;
   starting: boolean;
+  /** Commands, menu items and RPC calls being handled now: what a user's click runs. */
+  handling: number;
   /** Changes when the mod starts or is reloaded, so its open panels draw again. */
   version: number;
   /** What is failing now, by what failed; cleared once the same thing works again. */
@@ -180,6 +184,33 @@ interface ActiveMod {
   running: Set<() => void>;
   /** Items the mod asked to show that couldn't be, by item. */
   warnings: Map<string, string>;
+}
+
+const MAX_DRAFT = 50_000;
+
+/** Checks what a mod passed to `ctx.threads.draft`, which arrives from untyped JS. */
+function parseDraftInput(input: unknown): ModDraftThreadInput {
+  if (!input || typeof input !== 'object')
+    throw new Error('threads.draft: expected an object with a prompt.');
+  const raw = input as Record<string, unknown>;
+
+  for (const key of ['prompt', 'projectId', 'threadId'])
+    if (raw[key] !== undefined && typeof raw[key] !== 'string')
+      throw new Error(`threads.draft: ${key} must be a string.`);
+
+  const {prompt, projectId, threadId} = raw as Partial<ModDraftThreadInput>;
+  const text = prompt?.trim();
+  if (!text) throw new Error('threads.draft: prompt is required.');
+  if (text.length > MAX_DRAFT)
+    throw new Error(
+      `threads.draft: prompt is longer than ${MAX_DRAFT} characters.`,
+    );
+
+  return {
+    prompt: text,
+    ...(projectId && {projectId}),
+    ...(threadId && {threadId}),
+  };
 }
 
 /** The mod didn't answer in time. What it was doing may still finish. */
@@ -1089,6 +1120,7 @@ export class ModManager {
     });
 
     active.running.add(end);
+    active.handling += 1;
 
     try {
       const result = await withTimeout(
@@ -1112,6 +1144,7 @@ export class ModManager {
 
       throw err;
     } finally {
+      active.handling -= 1;
       active.running.delete(end);
     }
   }
@@ -1786,6 +1819,17 @@ export class ModManager {
 
           return this.deps.workspaceDirs(threadId);
         },
+        draft: async input => {
+          requirePerm('threads.draft');
+
+          // It takes over the window, so only in answer to something: not from a timer or a finished turn.
+          if (!active.handling)
+            throw new Error(
+              'threads.draft only works while the mod handles a command, menu item or RPC call.',
+            );
+
+          this.deps.draftThread(parseDraftInput(input), item.manifest.name);
+        },
       },
       emit: (event, data) => {
         if (this.active.get(modId) !== active) return;
@@ -2004,6 +2048,7 @@ export class ModManager {
         statusPills: new Map(),
         composerBanners: new Map(),
         starting: true,
+        handling: 0,
         version: ++this.uiVersion,
         failures: new Map(),
         running: new Set(),

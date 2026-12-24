@@ -417,6 +417,7 @@ export const pushChannels = {
   modsChanged: 'mods:changed',
   modsUiChanged: 'mods:ui-changed',
   modEvent: 'mods:event',
+  modThreadDraft: 'mods:thread-draft',
   threadImportRequested: 'thread:import-requested',
   mcpInstallRequested: 'mcp:install-requested',
   voiceToggle: 'voice:toggle',
