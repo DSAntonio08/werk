@@ -13,6 +13,7 @@ import {
   multiEdit,
 } from '../../src/control/capabilities/tools/multi-edit.ts';
 import {search} from '../../src/control/capabilities/tools/search.ts';
+import {writeFile} from '../../src/control/capabilities/tools/write-file.ts';
 
 function ctx(sandbox: LocalSandbox, callId = 'test-call') {
   return {
@@ -273,4 +274,83 @@ test('list_files supports offset/limit pagination, continuation hints, and sorte
   assert.equal(fallbackPage.ok, true);
   const lines = fallbackPage.output.split('\n').slice(0, 3);
   assert.deepEqual(lines, ['file-03.txt', 'file-04.txt', 'file-05.txt']);
+});
+
+test('parallel edits to one file all land, however its path is written', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'loop-parallel-edits-'));
+
+  try {
+    const sandbox = new LocalSandbox({root: dir, isolation: 'none'});
+    await sandbox.writeFile('f.txt', 'one\ntwo\nthree\n');
+
+    const results = await Promise.all([
+      editFile.run(
+        {path: 'f.txt', old_string: 'one', new_string: 'ONE'},
+        ctx(sandbox),
+      ),
+      editFile.run(
+        {path: './f.txt', old_string: 'two', new_string: 'TWO'},
+        ctx(sandbox),
+      ),
+      multiEdit.run(
+        {
+          path: path.join(dir, 'f.txt'),
+          edits: [{old_string: 'three', new_string: 'THREE'}],
+        },
+        ctx(sandbox),
+      ),
+    ]);
+
+    assert.deepEqual(
+      results.map(r => r.ok),
+      [true, true, true],
+    );
+
+    assert.equal(await sandbox.readFile('f.txt'), 'ONE\nTWO\nTHREE\n');
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('a write sent after an edit to the same file is not undone by it', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'loop-edit-then-write-'));
+
+  try {
+    const sandbox = new LocalSandbox({root: dir, isolation: 'none'});
+    await sandbox.writeFile('f.txt', 'one\n');
+
+    await Promise.all([
+      editFile.run(
+        {path: 'f.txt', old_string: 'one', new_string: 'ONE'},
+        ctx(sandbox),
+      ),
+      writeFile.run({path: 'f.txt', content: 'replaced\n'}, ctx(sandbox)),
+    ]);
+
+    assert.equal(await sandbox.readFile('f.txt'), 'replaced\n');
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
+});
+
+test('an edit that fails does not hold up the next one to the same file', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'loop-failed-edit-'));
+
+  try {
+    const sandbox = new LocalSandbox({root: dir, isolation: 'none'});
+
+    const [missing, written] = await Promise.allSettled([
+      editFile.run(
+        {path: 'new.txt', old_string: 'a', new_string: 'b'},
+        ctx(sandbox),
+      ),
+      writeFile.run({path: 'new.txt', content: 'made\n'}, ctx(sandbox)),
+    ]);
+
+    assert.equal(missing.status, 'rejected');
+    assert.equal(written.status, 'fulfilled');
+    assert.equal(await sandbox.readFile('new.txt'), 'made\n');
+  } finally {
+    rmSync(dir, {recursive: true, force: true});
+  }
 });

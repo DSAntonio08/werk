@@ -7,6 +7,7 @@ import {
   matchLineNumbers,
   nearestLineHint,
 } from './edit-diagnostics.ts';
+import {queueFileChange} from './file-queue.ts';
 
 const Edit = z.object({
   old_string: z.string().min(1),
@@ -93,16 +94,18 @@ export const multiEdit = toolFromDef({
   },
   files: ({path}) => [path],
   async run({path: p, edits}, {sandbox}) {
-    const text = await sandbox.readFile(p);
-    const result = applyEdits(text, edits);
-    if (!result.ok) return fail(`${p}: ${result.error}`);
-    await sandbox.writeFile(p, result.text);
-    const n = edits.length;
+    return queueFileChange(sandbox, p, async () => {
+      const text = await sandbox.readFile(p);
+      const result = applyEdits(text, edits);
+      if (!result.ok) return fail(`${p}: ${result.error}`);
+      await sandbox.writeFile(p, result.text);
+      const n = edits.length;
 
-    return ok(
-      `Edited ${p} (${n} edit${n > 1 ? 's' : ''}, ${result.replacements} replacement${result.replacements > 1 ? 's' : ''}).`,
-      `Edited ${p}`,
-    );
+      return ok(
+        `Edited ${p} (${n} edit${n > 1 ? 's' : ''}, ${result.replacements} replacement${result.replacements > 1 ? 's' : ''}).`,
+        `Edited ${p}`,
+      );
+    });
   },
 });
 

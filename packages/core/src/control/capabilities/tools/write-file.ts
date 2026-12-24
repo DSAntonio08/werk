@@ -2,6 +2,7 @@ import {z} from 'zod';
 
 import {decideWrite} from '../../policy/approval-policy.ts';
 import {clip, toolFromDef, ok} from './define-tool.ts';
+import {queueFileChange} from './file-queue.ts';
 
 export const writeFile = toolFromDef({
   description:
@@ -22,7 +23,7 @@ export const writeFile = toolFromDef({
   },
   files: ({path}) => [path],
   async run({path: p, content}, {sandbox}) {
-    await sandbox.writeFile(p, content);
+    await queueFileChange(sandbox, p, () => sandbox.writeFile(p, content));
 
     return ok(`Wrote ${p}.`, `Wrote ${p}`);
   },
