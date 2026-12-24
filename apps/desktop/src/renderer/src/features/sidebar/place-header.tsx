@@ -33,6 +33,11 @@ import {
   MoreIcon,
 } from '@/components/icons';
 import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+} from '@/components/ui/context-menu';
+import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuTrigger,
@@ -348,7 +353,7 @@ export function PlaceHeader({
       </span>
     );
 
-  return (
+  const row = (
     <SidebarRow
       active={active}
       header={Boolean(fold)}
@@ -368,7 +373,7 @@ export function PlaceHeader({
           // Heading its threads, the place sits back as a quiet monospace section divider so the thread titles lead.
           fold
             ? cn(
-                'font-mono text-[11.5px] leading-4 font-medium tracking-[0.01em] hover:text-ink in-[[data-project-group]]:type-caption in-[[data-project-group]]:font-[450]',
+                'font-mono text-[11.5px] leading-4 font-medium tracking-[0.01em] hover:text-ink group-data-popup-open/row:text-ink in-[[data-project-group]]:type-caption in-[[data-project-group]]:font-[450]',
                 active ? 'text-ink' : 'text-muted-soft',
               )
             : 'type-small text-body-strong in-[[data-project-group]]:type-caption',
@@ -520,6 +525,7 @@ export function PlaceHeader({
                       <DropdownMenuContent
                         align="end"
                         sideOffset={6}
+                        finalFocus={false}
                         className="min-w-56"
                       >
                         {menu}
@@ -586,6 +592,7 @@ export function PlaceHeader({
             <DropdownMenuContent
               align="end"
               sideOffset={6}
+              finalFocus={false}
               className="min-w-56"
             >
               {menu}
@@ -594,6 +601,17 @@ export function PlaceHeader({
         </SidebarRowActions>
       )}
     </SidebarRow>
+  );
+
+  if (renaming || removing || !menu) return row;
+
+  return (
+    <ContextMenu>
+      <ContextMenuTrigger render={row} />
+      <ContextMenuContent finalFocus={false} className="min-w-56">
+        {menu}
+      </ContextMenuContent>
+    </ContextMenu>
   );
 }
 
