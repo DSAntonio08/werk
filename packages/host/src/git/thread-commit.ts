@@ -535,6 +535,11 @@ export async function stage(
     );
   }
 
+  if (whole.length === files.length) return;
+
+  // Unlike the commands that take pathspecs, update-index --cacheinfo wants paths from the top of the repository.
+  const prefix = (await git(root, ['rev-parse', '--show-prefix'])).trim();
+
   for (const f of files) {
     if (f.content === null) continue;
     const blob = join(tmpdir(), `n8n-werk-blob-${randomUUID()}`);
@@ -555,7 +560,12 @@ export async function stage(
 
       await git(
         root,
-        ['update-index', '--add', '--cacheinfo', `${mode},${sha},${f.rel}`],
+        [
+          'update-index',
+          '--add',
+          '--cacheinfo',
+          `${mode},${sha},${prefix}${f.rel}`,
+        ],
         env,
       );
     } finally {

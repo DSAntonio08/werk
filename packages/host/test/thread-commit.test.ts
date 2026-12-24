@@ -518,3 +518,39 @@ test('stageFiles unstages non-ASCII and special filenames without leaking them i
 
   assert.deepEqual(cached, ['a.txt']);
 });
+
+test("in a folder below the repository root, a shared file's own part is committed and staged at its real path", async () => {
+  const {root} = repo();
+  const sub = path.join(root, 'pkg');
+  mkdirSync(sub);
+  writeFileSync(path.join(sub, 'c.txt'), 'one\ntwo\nthree\n');
+  sh(root, 'add', '.');
+  sh(root, 'commit', '-qm', 'pkg');
+
+  const folders = [{name: 'pkg', path: sub}];
+  const mine = edits(sub, [{path: 'c.txt', old: 'one', new: 'ONE'}]);
+  const others = [
+    {
+      id: 't2',
+      title: 'Other',
+      edits: editsIn(edits(sub, [{path: 'c.txt', old: 'three', new: '3'}])),
+    },
+  ];
+
+  const shared = await sharedFiles(folders, ['c.txt'], mine, others);
+  const [r, files] = only(plan(folders, ['c.txt'], shared, 'own'));
+
+  await stageFiles(r, files, 'include');
+  assert.equal(sh(root, 'diff', '--cached', '--name-only'), 'pkg/c.txt');
+  assert.equal(sh(root, 'show', ':pkg/c.txt'), 'ONE\ntwo\nthree');
+  sh(root, 'reset', '-q');
+
+  assert.ok(await commitFiles(r, files, 'mine'));
+  assert.equal(
+    sh(root, 'show', '--format=', '--name-only', 'HEAD'),
+    'pkg/c.txt',
+  );
+
+  assert.equal(sh(root, 'show', 'HEAD:pkg/c.txt'), 'ONE\ntwo\nthree');
+  assert.equal(sh(root, 'status', '--porcelain'), 'M pkg/c.txt');
+});
