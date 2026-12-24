@@ -956,7 +956,8 @@ export function useAppState(callbacks: Callbacks) {
    * Sends a message. If the user stops it before a turn starts, the message is given back through `restored`; messages
    * the app wrote (with an intent) are just dropped. With `threadId` it goes to that thread even if another one was
    * opened since it was asked for, e.g. an agent commit that waited for git to stage its files. Resolves whether a
-   * turn started with it.
+   * turn started with it. `typed` is passed only by the composer, for text the user wrote there: never for a prompt
+   * the app wrote.
    */
   const send = useCallback(
     async (
@@ -964,6 +965,7 @@ export function useAppState(callbacks: Callbacks) {
       attachments: PendingAttachment[],
       intent?: MessageIntent,
       threadId?: string | null,
+      typed?: boolean,
     ): Promise<boolean> => {
       const attempt = {stopped: false};
       attemptRef.current = attempt;
@@ -992,6 +994,8 @@ export function useAppState(callbacks: Callbacks) {
           projectId &&
           !ws.activeThreadId &&
           !ws.activeWorktreeId &&
+          // A thread started in a project keeps to the main checkout.
+          !ws.activeDraftGroupId &&
           freshWorktree(projectId, placement),
         );
 
@@ -1000,6 +1004,7 @@ export function useAppState(callbacks: Callbacks) {
           attachments: inputs,
           ...(intent ? {intent} : {}),
           ...(wantFresh ? {freshWorktree: true} : {}),
+          ...(typed && !intent ? {typed: true as const} : {}),
         };
 
         const started = await (threadId
@@ -1054,6 +1059,8 @@ export function useAppState(callbacks: Callbacks) {
       intent?: MessageIntent,
       mode?: MessageWhileRunning,
       threadId?: string | null,
+      /** As for `send`: only the composer passes it. */
+      typed?: boolean,
     ): Promise<boolean> => {
       try {
         await host.queueMessage({
@@ -1062,6 +1069,7 @@ export function useAppState(callbacks: Callbacks) {
           ...(intent ? {intent} : {}),
           ...(mode ? {mode} : {}),
           ...(threadId ? {threadId} : {}),
+          ...(typed && !intent ? {typed: true as const} : {}),
         });
 
         return true;
