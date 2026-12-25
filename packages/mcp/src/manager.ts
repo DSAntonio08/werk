@@ -740,6 +740,30 @@ function schemaError(err: unknown): boolean {
   );
 }
 
+class ReadOnlyToolError extends Error {}
+
+function assertReadOnlyTool(active: Connection, name: string): void {
+  const matches = active.tools.filter(t => t.name === name);
+
+  if (matches.length === 0) {
+    throw new ReadOnlyToolError(
+      `Tool "${name}" was not found on MCP server "${active.server}".`,
+    );
+  }
+
+  if (matches.length > 1) {
+    throw new ReadOnlyToolError(
+      `Tool "${name}" on MCP server "${active.server}" is ambiguous.`,
+    );
+  }
+
+  if (!isReadableTool(active, matches[0]!)) {
+    throw new ReadOnlyToolError(
+      `Tool "${name}" on MCP server "${active.server}" is not marked read-only and cannot be called by mods.`,
+    );
+  }
+}
+
 async function invokeTool(
   conn: Connection,
   client: Client,
@@ -748,17 +772,50 @@ async function invokeTool(
   signal?: AbortSignal,
   opts?: {
     approvedAsRead?: boolean;
+    readOnlyOnly?: boolean;
     pinned?: () => boolean;
     label?: string;
     askApproval?: AskApprovalFn;
     meta?: Record<string, unknown>;
   },
 ): Promise<CallToolResult> {
-  const active = conn.current?.() ?? conn;
+  let active = conn.current?.() ?? conn;
+
+  const isStable = (c: Connection) =>
+    c.state === 'connected' && c.client === client && !c.reconnecting;
+
+  if (opts?.readOnlyOnly && !isStable(active)) {
+    throw new Error(
+      `The ${active.server} MCP server connection changed before calling "${name}".`,
+    );
+  }
+
   if (active.client === client) await active.refreshTools?.();
+  active = conn.current?.() ?? active;
 
   if (opts?.pinned && !opts.pinned())
     throw new Error('The followed account or connection changed.');
+
+  if (opts?.readOnlyOnly) {
+    if (!isStable(active)) {
+      throw new Error(
+        `The ${active.server} MCP server connection changed before calling "${name}".`,
+      );
+    }
+
+    if (!active.tools.some(t => t.name === name) && active.refreshTools) {
+      await active.refreshTools(true).catch(() => {});
+      active = conn.current?.() ?? active;
+    }
+
+    if (!isStable(active)) {
+      throw new Error(
+        `The ${active.server} MCP server connection changed before calling "${name}".`,
+      );
+    }
+
+    assertReadOnlyTool(active, name);
+  }
 
   // A pinned wrapper may have passed approval as a read before discovery changed.
   if (
@@ -849,7 +906,7 @@ const notionReads = new Set([
   'notion-get-comments',
 ]);
 
-function readable(conn: Connection, info: McpToolInfo): boolean {
+export function isReadableTool(conn: Connection, info: McpToolInfo): boolean {
   const hints = info.annotations;
   if (hints?.destructiveHint) return false;
   if (hints?.readOnlyHint !== undefined) return hints.readOnlyHint === true;
@@ -879,7 +936,7 @@ export function readOnlyMcpTool(
     conn.current?.() === conn &&
     conn.tools.includes(info) &&
     !conn.tools.some(other => other !== info && other.name === info.name) &&
-    readable(conn, info) &&
+    isReadableTool(conn, info) &&
     allowed(conn.server);
 
   if (!current()) return;
@@ -1252,10 +1309,16 @@ export async function callToolRaw(
   tool: string,
   input: Record<string, unknown>,
   signal?: AbortSignal,
+  opts?: {readOnlyOnly?: boolean},
 ): Promise<RawToolResult> {
-  const active = conn.current?.() ?? conn;
-  let client = active.client;
-  if (!client && active.reconnecting) client = await active.reconnecting;
+  let active = conn.current?.() ?? conn;
+
+  if (active.reconnecting) {
+    await active.reconnecting;
+    active = conn.current?.() ?? active;
+  }
+
+  const client = active.client;
 
   if (active.state === 'needs-auth') {
     return {
@@ -1274,7 +1337,15 @@ export async function callToolRaw(
     };
   }
 
-  const invoke = (c: Client) => invokeTool(active, c, tool, input, signal);
+  const invoke = (c: Client) =>
+    invokeTool(
+      active,
+      c,
+      tool,
+      input,
+      signal,
+      opts?.readOnlyOnly ? {readOnlyOnly: true} : undefined,
+    );
 
   let result: CallToolResult;
 
@@ -1282,6 +1353,7 @@ export async function callToolRaw(
     result = await withReadRetries(active, client, tool, signal, invoke);
   } catch (err) {
     if (
+      err instanceof ReadOnlyToolError ||
       err instanceof TemporaryToolError ||
       schemaError(err) ||
       signal?.aborted
