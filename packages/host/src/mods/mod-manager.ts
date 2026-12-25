@@ -12,7 +12,7 @@ import {
   statSync,
   writeFileSync,
 } from 'node:fs';
-import {stripTypeScriptTypes} from 'node:module';
+import * as nodeModule from 'node:module';
 import {dirname, extname, isAbsolute, join, relative, resolve} from 'node:path';
 import {pathToFileURL} from 'node:url';
 
@@ -144,7 +144,15 @@ export interface ModManagerDeps {
   /** Broadcasts a live event emitted by an active mod via ctx.emit(event, data). */
   emitEvent?(payload: ModEventPayload): void;
   /** Stages rendered mod HTML on disk so the preview protocol serves it across processes. */
-  stageHtml?(html: string): string;
+  stageHtml?(
+    html: string,
+    opts?: {
+      assetsDir?: string;
+      assetsRoot?: string;
+      exclude?: string[];
+      pinKey?: string;
+    },
+  ): string;
   projects?(): ModProjectInfo[];
   threads?(projectId?: string): ModThreadInfo[];
   allBots(): ModBotInfo[];
@@ -610,6 +618,81 @@ function readModFiles(folderPath: string): ModFile[] {
 const MOD_CACHE_PREFIX = '.n8n-werk-mod-cache-';
 const LEGACY_MOD_CACHE_PREFIX = '.n8n-loop-mod-cache-';
 const MOD_START_TIMEOUT_MS = 15_000;
+const MOD_RELOAD_PARAM = 'werkModV';
+let modResolveHookInstalled = false;
+
+/**
+ * Propagates `?werkModV=<n>` from a mod entrypoint to every local `file://` dependency it imports
+ * (excluding `node_modules`), so hot-reloading a mod also reloads edited helper modules.
+ */
+function ensureModResolveHook(): void {
+  if (modResolveHookInstalled || typeof nodeModule.registerHooks !== 'function')
+    return;
+  modResolveHookInstalled = true;
+  nodeModule.registerHooks({
+    resolve(specifier, context, nextResolve) {
+      const res = nextResolve(specifier, context);
+      if (!context.parentURL || !res.url.startsWith('file:')) return res;
+
+      try {
+        const parent = new URL(context.parentURL);
+        const version = parent.searchParams.get(MOD_RELOAD_PARAM);
+        if (!version) return res;
+
+        const target = new URL(res.url);
+
+        if (
+          target.searchParams.has(MOD_RELOAD_PARAM) ||
+          target.pathname.toLowerCase().includes('/node_modules/')
+        ) {
+          return res;
+        }
+
+        target.searchParams.set(MOD_RELOAD_PARAM, version);
+
+        return {...res, url: target.href};
+      } catch {
+        return res;
+      }
+    },
+  });
+}
+
+const MAX_MOD_LOGS = 100;
+const MAX_MOD_LOG_MESSAGE_CHARS = 2_000;
+const FINGERPRINT_EXTS = new Set([
+  '.ts',
+  '.tsx',
+  '.js',
+  '.mjs',
+  '.cjs',
+  '.json',
+]);
+
+const MAX_FINGERPRINT_DEPTH = 4;
+const MAX_FINGERPRINT_FILES = 200;
+
+export interface ModLogEntry {
+  at: number;
+  level: 'info' | 'warn' | 'error';
+  source: 'host' | 'ui';
+  message: string;
+}
+
+function formatLogArgs(args: unknown[]): string {
+  return args
+    .map(arg => {
+      if (typeof arg === 'string') return arg;
+      if (arg instanceof Error) return arg.stack ?? arg.message;
+
+      try {
+        return JSON.stringify(arg);
+      } catch {
+        return String(arg);
+      }
+    })
+    .join(' ');
+}
 
 function isInsideDir(root: string, target: string): boolean {
   const rel = relative(root, target);
@@ -734,6 +817,26 @@ function wrapModSlotHtml(
   };
   // Legacy alias for mods written before the n8n Loop -> n8n Werk rename.
   window.n8nLoopMod = window.n8nWerkMod;
+  var reportedErrors = 0;
+  function reportUiError(msg) {
+    if (!NONCE || reportedErrors >= 20) return;
+    reportedErrors++;
+    try {
+      window.parent.postMessage({ __loopModNonce: NONCE, type: 'ui-error', message: String(msg || 'Unknown error').slice(0, 1000) }, '*');
+    } catch (_) {}
+  }
+  window.addEventListener('error', function(e) {
+    var el = e.target;
+    if (el && el !== window && (el.src || el.href)) {
+      reportUiError('Failed to load asset: ' + (el.src || el.href));
+      return;
+    }
+    reportUiError(e.error ? (e.error.stack || e.error.message || e.error) : e.message);
+  }, true);
+  window.addEventListener('unhandledrejection', function(e) {
+    var r = e.reason;
+    reportUiError(r ? (r.stack || r.message || r) : 'Unhandled promise rejection');
+  });
   window.parent.postMessage({ __loopModNonce: NONCE, type: 'ready' }, '*');
 })();
 </script>`;
@@ -759,6 +862,7 @@ function wrapModSlotHtml(
 export class ModManager {
   private readonly discovered = new Map<string, DiscoveredMod>();
   private readonly active = new Map<string, ActiveMod>();
+  private readonly logs = new Map<string, ModLogEntry[]>();
   private readonly runtimeErrors = new Map<
     string,
     {
@@ -846,12 +950,13 @@ export class ModManager {
     this.deps.uiChanged?.();
   }
 
-  /** Rescans disk and reconciles active mods. */
-  async refresh(): Promise<ModsView> {
+  /** Rescans disk and reconciles active mods. Pass `forceIds` to force-restart specific mods even if mtimes match. */
+  async refresh(opts?: {forceIds?: string[]}): Promise<ModsView> {
     this.scan();
 
     if (this.started) {
-      await this.syncAllActive();
+      const force = opts?.forceIds?.length ? new Set(opts.forceIds) : undefined;
+      await this.syncAllActive(undefined, force);
 
       // A panel's HTML file isn't part of what restarts a mod, so a reload redraws them all.
       for (const active of this.active.values()) {
@@ -864,6 +969,164 @@ export class ModManager {
     this.deps.changed();
 
     return this.view();
+  }
+
+  private appendLog(
+    modId: string,
+    level: ModLogEntry['level'],
+    source: ModLogEntry['source'],
+    message: string,
+  ): void {
+    const trimmed =
+      message.length > MAX_MOD_LOG_MESSAGE_CHARS
+        ? `${message.slice(0, MAX_MOD_LOG_MESSAGE_CHARS)}…`
+        : message;
+
+    let buf = this.logs.get(modId);
+
+    if (!buf) {
+      buf = [];
+      this.logs.set(modId, buf);
+    }
+
+    buf.push({at: Date.now(), level, source, message: trimmed});
+
+    if (buf.length > MAX_MOD_LOGS) {
+      buf.splice(0, buf.length - MAX_MOD_LOGS);
+    }
+  }
+
+  /** Records a runtime error reported by a mod's sandboxed HTML UI slot. */
+  recordUiError(modId: string, message: string): void {
+    if (!this.discovered.has(modId)) return;
+    const text = String(message || 'Unknown UI error').trim();
+    if (!text) return;
+    this.appendLog(modId, 'error', 'ui', text);
+  }
+
+  /** Returns recent host logs and UI errors for one mod (or all mods when `modId` is omitted). */
+  getLogs(
+    modId?: string,
+    opts?: {limit?: number; clear?: boolean},
+  ): Array<ModLogEntry & {modId: string}> {
+    const limit = Math.max(1, Math.min(200, opts?.limit ?? 50));
+    const entries: Array<ModLogEntry & {modId: string}> = [];
+
+    if (modId) {
+      const buf = this.logs.get(modId) ?? [];
+      for (const e of buf) entries.push({...e, modId});
+      if (opts?.clear) this.logs.delete(modId);
+    } else {
+      for (const [id, buf] of this.logs.entries()) {
+        for (const e of buf) entries.push({...e, modId: id});
+      }
+
+      entries.sort((a, b) => a.at - b.at);
+      if (opts?.clear) this.logs.clear();
+    }
+
+    return entries.slice(-limit);
+  }
+
+  /** Asks the renderer to open a mod's rail page or panel (defaults to the first rail page, then first panel). */
+  openSlot(
+    modId: string,
+    opts?: {kind?: 'panel' | 'rail'; slotId?: string},
+  ): {kind: 'panel' | 'rail'; slotId: string; title: string} {
+    const active = this.active.get(modId);
+    const item = this.discovered.get(modId);
+
+    if (!active || !item) {
+      throw new Error(`Mod "${modId}" is not active.`);
+    }
+
+    const modName = item.manifest.name;
+
+    const pickRail = () => {
+      if (opts?.slotId) {
+        const def = active.railPages.get(opts.slotId);
+
+        if (!def) {
+          throw new Error(`Mod "${modId}" has no rail page "${opts.slotId}".`);
+        }
+
+        return def;
+      }
+
+      return active.railPages.values().next().value;
+    };
+
+    const pickPanel = () => {
+      if (opts?.slotId) {
+        const def = active.panels.get(opts.slotId);
+
+        if (!def) {
+          throw new Error(`Mod "${modId}" has no panel "${opts.slotId}".`);
+        }
+
+        return def;
+      }
+
+      return active.panels.values().next().value;
+    };
+
+    if (opts?.kind === 'rail') {
+      const rail = pickRail();
+      if (!rail) throw new Error(`Mod "${modId}" registers no rail pages.`);
+      this.deps.uiEffect?.({
+        kind: 'open-rail',
+        modId,
+        modName,
+        pageId: rail.id,
+      });
+
+      return {kind: 'rail', slotId: rail.id, title: rail.title};
+    }
+
+    if (opts?.kind === 'panel') {
+      const panel = pickPanel();
+      if (!panel) throw new Error(`Mod "${modId}" registers no panels.`);
+      this.deps.uiEffect?.({
+        kind: 'open-panel',
+        modId,
+        modName,
+        panelId: panel.id,
+      });
+
+      return {kind: 'panel', slotId: panel.id, title: panel.title};
+    }
+
+    const rail = opts?.slotId
+      ? active.railPages.get(opts.slotId)
+      : active.railPages.values().next().value;
+
+    if (rail) {
+      this.deps.uiEffect?.({
+        kind: 'open-rail',
+        modId,
+        modName,
+        pageId: rail.id,
+      });
+
+      return {kind: 'rail', slotId: rail.id, title: rail.title};
+    }
+
+    const panel = opts?.slotId
+      ? active.panels.get(opts.slotId)
+      : active.panels.values().next().value;
+
+    if (panel) {
+      this.deps.uiEffect?.({
+        kind: 'open-panel',
+        modId,
+        modName,
+        panelId: panel.id,
+      });
+
+      return {kind: 'panel', slotId: panel.id, title: panel.title};
+    }
+
+    throw new Error(`Mod "${modId}" registers no panels or rail pages.`);
   }
 
   /** Current snapshot of all mods, groups, and global pause state for the renderer. */
@@ -1597,8 +1860,11 @@ export class ModManager {
     };
   }
 
-  /** Renders a mod's registered panel or rail page. */
-  async renderUi(input: ModUiRenderInput): Promise<ModUiRenderResult> {
+  /** Renders a mod's registered panel or rail page. Pass `diagnostic: true` to skip mutating live failure counters or pinned staging keys. */
+  async renderUi(
+    input: ModUiRenderInput,
+    opts?: {diagnostic?: boolean},
+  ): Promise<ModUiRenderResult> {
     const active = this.active.get(input.modId);
     const item = this.discovered.get(input.modId);
 
@@ -1618,21 +1884,22 @@ export class ModManager {
     }
 
     const key = `${input.kind}:${input.slotId}`;
+    const diagnostic = Boolean(opts?.diagnostic);
 
     try {
       const ms = this.deps.timeouts?.renderMs ?? RENDER_TIMEOUT_MS;
       const result = await withTimeout(
-        this.renderSlot(input, item, def, active.canOpenBrowserTab),
+        this.renderSlot(input, item, def, active.canOpenBrowserTab, diagnostic),
         ms,
         key,
         `${item.manifest.name} didn't answer within ${ms / 1000} seconds.`,
       );
 
-      this.recordSuccess(input.modId, active, key);
+      if (!diagnostic) this.recordSuccess(input.modId, active, key);
 
       return result;
     } catch (err) {
-      this.recordRuntimeError(input.modId, active, err, key);
+      if (!diagnostic) this.recordRuntimeError(input.modId, active, err, key);
       throw err;
     }
   }
@@ -1642,8 +1909,19 @@ export class ModManager {
     item: DiscoveredMod,
     def: ModPanelDef | ModRailPageDef,
     canOpenBrowserTab: boolean,
+    diagnostic = false,
   ): Promise<ModUiRenderResult> {
     const context: ModRenderContext = input.context ?? {};
+
+    let hostExclude: string[] | undefined;
+
+    if (item.manifest.host) {
+      try {
+        hostExclude = [safeResolveEntry(item.folderPath, item.manifest.host)];
+      } catch {
+        // Ignore invalid host path here.
+      }
+    }
 
     if (def.render) {
       const out = (await def.render(context)) as
@@ -1661,10 +1939,19 @@ export class ModManager {
 
           const wrapped = wrapModSlotHtml(out.html, context, canOpenBrowserTab);
 
+          const pinKey = diagnostic
+            ? undefined
+            : `mod:${input.modId}:${input.kind}:${input.slotId}:${input.context?.threadId ?? ''}`;
+
           return {
             kind: 'html',
             html: wrapped,
-            url: this.deps.stageHtml?.(wrapped),
+            url: this.deps.stageHtml?.(wrapped, {
+              assetsDir: item.folderPath,
+              assetsRoot: item.folderPath,
+              exclude: hostExclude,
+              pinKey,
+            }),
           };
         }
 
@@ -1701,10 +1988,19 @@ export class ModManager {
 
       const wrapped = wrapModSlotHtml(raw, context, canOpenBrowserTab);
 
+      const pinKey = diagnostic
+        ? undefined
+        : `mod:${input.modId}:${input.kind}:${input.slotId}:${input.context?.threadId ?? ''}`;
+
       return {
         kind: 'html',
         html: wrapped,
-        url: this.deps.stageHtml?.(wrapped),
+        url: this.deps.stageHtml?.(wrapped, {
+          assetsDir: item.folderPath,
+          assetsRoot: item.folderPath,
+          exclude: hostExclude,
+          pinKey,
+        }),
       };
     }
 
@@ -1718,10 +2014,19 @@ export class ModManager {
       const raw = readFileSync(full, 'utf8');
       const wrapped = wrapModSlotHtml(raw, context, canOpenBrowserTab);
 
+      const pinKey = diagnostic
+        ? undefined
+        : `mod:${input.modId}:${input.kind}:${input.slotId}:${input.context?.threadId ?? ''}`;
+
       return {
         kind: 'html',
         html: wrapped,
-        url: this.deps.stageHtml?.(wrapped),
+        url: this.deps.stageHtml?.(wrapped, {
+          assetsDir: dirname(full),
+          assetsRoot: item.folderPath,
+          exclude: hostExclude,
+          pinKey,
+        }),
       };
     }
 
@@ -2203,6 +2508,59 @@ export class ModManager {
       }
     }
 
+    // Also include sibling source/JSON files so multi-file host mods reload when helper modules change.
+    const seenFiles: Array<{rel: string; mtimeMs: number; size: number}> = [];
+
+    const walk = (dir: string, depth: number) => {
+      if (
+        depth > MAX_FINGERPRINT_DEPTH ||
+        seenFiles.length >= MAX_FINGERPRINT_FILES
+      )
+        return;
+      let entries;
+
+      try {
+        entries = readdirSync(dir, {withFileTypes: true});
+      } catch {
+        return;
+      }
+
+      for (const entry of entries) {
+        if (seenFiles.length >= MAX_FINGERPRINT_FILES) break;
+        if (
+          entry.name.startsWith('.') ||
+          entry.name.toLowerCase() === 'node_modules'
+        )
+          continue;
+        const full = join(dir, entry.name);
+
+        if (entry.isDirectory()) {
+          walk(full, depth + 1);
+        } else if (entry.isFile()) {
+          const ext = extname(entry.name).toLowerCase();
+          if (!FINGERPRINT_EXTS.has(ext)) continue;
+
+          try {
+            const st = statSync(full);
+            seenFiles.push({
+              rel: relative(item.folderPath, full).replace(/\\/g, '/'),
+              mtimeMs: st.mtimeMs,
+              size: st.size,
+            });
+          } catch {
+            // Skip unreadable files.
+          }
+        }
+      }
+    };
+
+    walk(item.folderPath, 0);
+    seenFiles.sort((a, b) => a.rel.localeCompare(b.rel));
+
+    for (const f of seenFiles) {
+      parts.push(`${f.rel}:${f.mtimeMs}:${f.size}`);
+    }
+
     return parts.join('|');
   }
 
@@ -2277,8 +2635,11 @@ export class ModManager {
     }
   }
 
-  private async syncAllActive(skipStartId?: string): Promise<void> {
-    // Stop mods that were removed, disabled, unapproved, or changed on disk.
+  private async syncAllActive(
+    skipStartId?: string,
+    forceIds?: ReadonlySet<string>,
+  ): Promise<void> {
+    // Stop mods that were removed, disabled, unapproved, changed on disk, or explicitly force-reloaded.
     for (const [id, active] of Array.from(this.active.entries())) {
       const item = this.discovered.get(id);
       const rec = this.store.record(id);
@@ -2288,6 +2649,7 @@ export class ModManager {
         item.parseError ||
         !rec?.enabled ||
         !this.isApproved(item, rec) ||
+        forceIds?.has(id) ||
         active.fingerprint !== this.modFingerprint(item)
       ) {
         await this.stopMod(id);
@@ -2310,7 +2672,7 @@ export class ModManager {
       const fp = this.modFingerprint(item);
 
       if (errState) {
-        if (errState.fingerprint === fp) continue;
+        if (errState.fingerprint === fp && !forceIds?.has(item.id)) continue;
         // Source changed on disk — clear stale error and re-enable if it was auto-disabled.
         this.runtimeErrors.delete(item.id);
 
@@ -2344,7 +2706,7 @@ export class ModManager {
       // Write next to the original entrypoint so relative imports (./lib.ts) resolve against the mod folder.
       const entryDir = dirname(entryPath);
       const source = readFileSync(entryPath, 'utf8');
-      const stripped = stripTypeScriptTypes(source, {mode: 'strip'});
+      const stripped = nodeModule.stripTypeScriptTypes(source, {mode: 'strip'});
       importPath = join(
         entryDir,
         `${MOD_CACHE_PREFIX}${item.id}-${version}.mjs`,
@@ -2355,7 +2717,8 @@ export class ModManager {
       this.pruneCacheForMod(item.id, importPath);
     }
 
-    const url = `${pathToFileURL(importPath).href}?v=${version}`;
+    ensureModResolveHook();
+    const url = `${pathToFileURL(importPath).href}?${MOD_RELOAD_PARAM}=${version}`;
     let mod: {
       default?: HostModDefinition;
     } & HostModDefinition;
@@ -3298,9 +3661,18 @@ export class ModManager {
         };
       })(),
       log: {
-        info: (...args) => console.info(`[mod:${modId}]`, ...args),
-        warn: (...args) => console.warn(`[mod:${modId}]`, ...args),
-        error: (...args) => console.error(`[mod:${modId}]`, ...args),
+        info: (...args) => {
+          console.info(`[mod:${modId}]`, ...args);
+          this.appendLog(modId, 'info', 'host', formatLogArgs(args));
+        },
+        warn: (...args) => {
+          console.warn(`[mod:${modId}]`, ...args);
+          this.appendLog(modId, 'warn', 'host', formatLogArgs(args));
+        },
+        error: (...args) => {
+          console.error(`[mod:${modId}]`, ...args);
+          this.appendLog(modId, 'error', 'host', formatLogArgs(args));
+        },
       },
     };
   }
@@ -3388,6 +3760,7 @@ export class ModManager {
       });
 
       this.store.updateRecord(item.id, {enabled: false});
+      this.appendLog(item.id, 'error', 'host', `Failed to start: ${msg}`);
       console.error(`[mod:${item.id}] failed to start:`, err);
     }
   }
@@ -3560,6 +3933,13 @@ export class ModManager {
     // Deleted first so the latest failure is the last one in the map.
     active.failures.delete(key);
     active.failures.set(key, {count, error: msg});
+    this.appendLog(
+      modId,
+      'error',
+      'host',
+      `Runtime error (${String(key)}): ${msg}`,
+    );
+
     console.error(`[mod:${modId}] runtime error (${count}):`, err);
 
     if (count >= MAX_RUNTIME_ERRORS) {
