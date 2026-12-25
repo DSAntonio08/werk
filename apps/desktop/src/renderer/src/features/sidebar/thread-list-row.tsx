@@ -118,6 +118,8 @@ export const ThreadListRow = memo(function ThreadListRow({
   const mainRef = useRef<HTMLButtonElement>(null);
   const [renaming, setRenaming] = useState(false);
   const [linking, setLinking] = useState(false);
+  const [dropdownOpen, setDropdownOpen] = useState(false);
+  const [contextOpen, setContextOpen] = useState(false);
   const topicHover = useThreadTopicHover(thread, renaming);
   // Its age moves on with nothing else to re-render the row.
   useRelativeTimeTick();
@@ -347,7 +349,7 @@ export const ThreadListRow = memo(function ThreadListRow({
         <PinIcon size={11} />
       </button>
       <SidebarRowActions inline>
-        <DropdownMenu>
+        <DropdownMenu open={dropdownOpen} onOpenChange={setDropdownOpen}>
           <DropdownMenuTrigger
             render={
               <SidebarAction
@@ -364,7 +366,7 @@ export const ThreadListRow = memo(function ThreadListRow({
             finalFocus={false}
             className="min-w-48"
           >
-            {menuItems('dropdown')}
+            {dropdownOpen ? menuItems('dropdown') : null}
           </DropdownMenuContent>
         </DropdownMenu>
       </SidebarRowActions>
@@ -394,10 +396,10 @@ export const ThreadListRow = memo(function ThreadListRow({
 
   return (
     <li data-archive-row={thread.id}>
-      <ContextMenu>
+      <ContextMenu open={contextOpen} onOpenChange={setContextOpen}>
         <ContextMenuTrigger render={row} />
         <ContextMenuContent finalFocus={false} className="min-w-48">
-          {menuItems('context')}
+          {contextOpen ? menuItems('context') : null}
         </ContextMenuContent>
       </ContextMenu>
       {topicHover.open && topicHover.pos && (
